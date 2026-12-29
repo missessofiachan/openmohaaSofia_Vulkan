@@ -17,6 +17,7 @@ A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, S
 | OpenGL1 (Vanilla 1.0x Fog) | Vulkan (`r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1` + `r_sofiaNoVis -1` + Reversed-Z) |
 | :---: | :---: |
 | ![OpenGL1 1.0x Vanilla Fog](docs/assets/images/sofia/opengl1_viewdist_1x.jpg) | ![Vulkan 8.0x View Distance](docs/assets/images/sofia/vulkan_viewdist_8x.jpg) |
+| ![OpenGL1 1.0x Town](docs/assets/images/sofia/opengl1_town_1x.jpg) | ![Vulkan 8.0x Town](docs/assets/images/sofia/vulkan_town_8x.jpg) |
 
 ### Graphics (Vulkan Default + OpenGL1 Fallback)
 
