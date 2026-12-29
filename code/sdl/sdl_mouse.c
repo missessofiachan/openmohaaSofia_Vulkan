@@ -33,11 +33,15 @@ static SDL_Surface *cursor_surface = NULL;
 static byte *cursor_image_data = NULL;
 static pCursorFree cursor_free = NULL;
 
+extern SDL_Window *SDL_window;
+
 void IN_GetMousePosition(int *x, int *y) {
     float fx = 0.0f, fy = 0.0f;
+    float density = SDL_window ? SDL_GetWindowPixelDensity(SDL_window) : 1.0f;
+    if (density <= 0.0f) density = 1.0f;
     SDL_GetMouseState(&fx, &fy);
-    if (x) *x = (int)fx;
-    if (y) *y = (int)fy;
+    if (x) *x = (int)(fx * density + 0.5f);
+    if (y) *y = (int)(fy * density + 0.5f);
 }
 
 qboolean IN_SetCursorFromImage(const byte *pic, int width, int height, pCursorFree cursorFreeFn) {

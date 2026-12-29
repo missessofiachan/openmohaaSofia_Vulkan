@@ -727,11 +727,16 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, contexts[type].majorVersion );
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, contexts[type].minorVersion );
 
-			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
-					glConfig.vidWidth, glConfig.vidHeight, flags ) ) == NULL )
 			{
-				ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
-				break;
+				float density = ( desktopMode.pixel_density > 0.0f ) ? desktopMode.pixel_density : 1.0f;
+				int winW = fullscreen && desktopMode.w > 0 ? desktopMode.w : (int)( (float)glConfig.vidWidth / density + 0.5f );
+				int winH = fullscreen && desktopMode.h > 0 ? desktopMode.h : (int)( (float)glConfig.vidHeight / density + 0.5f );
+				if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
+						winW, winH, flags ) ) == NULL )
+				{
+					ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
+					break;
+				}
 			}
 			SDL_SetWindowPosition( SDL_window, x, y );
 			SDL_GetWindowSizeInPixels( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
