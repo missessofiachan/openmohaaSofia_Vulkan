@@ -48,7 +48,7 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 
 #### View-Distance & Pop-In Comparison (OpenGL1 1.0x vs. Vulkan `r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1`)
 
-| OpenGL1 (Vanilla 1.0x Fog) | Vulkan (`r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1` + Reversed-Z) |
+| OpenGL1 (Vanilla 1.0x Fog) | Vulkan (`r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1` + `r_sofiaNoVis -1` + Reversed-Z) |
 | :---: | :---: |
 | ![OpenGL1 1.0x Vanilla Fog](docs/assets/images/sofia/opengl1_viewdist_1x.jpg) | ![Vulkan 8.0x View Distance](docs/assets/images/sofia/vulkan_viewdist_8x.jpg) |
 
