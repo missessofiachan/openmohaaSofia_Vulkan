@@ -22,6 +22,31 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 
 *OpenMoHAA is an independent project and is not affiliated with or endorsed by Electronic Arts.*
 
+## Sofia Edition Enhancements & Build Pipeline
+
+### Engine & Input
+- **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
+- **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Migrated from SDL2 to native SDL3 with `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
+- **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `pk3cache.dat` across `main`, `mainta`, and `maintt`.
+- **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
+- **Cross-Expansion Shared Config (`main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) so Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`) stay synced.
+
+### Audio (OpenAL Soft)
+- **Cubic / BSinc24 Resampling (`s_sofiaResampler 2`):** Live-updatable `AL_SOFT_source_resampler` presets (`0`=default, `1`=Linear, `2`=Cubic, `3`=BSinc12, `4`=BSinc24) for 22 kHz WWII gunshots and voices.
+- **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Restores wall-clock `AL_SEC_OFFSET` when ambient loops re-enter audible range.
+- **Device Hot-Plug (`s_sofiaHotplug 1`):** Automatic `ALC_SOFT_reopen_device` recovery on output switch/disconnect (plus manual `s_sofia_reopen` console command).
+- **Soft Output Limiter (`s_sofiaLimiter 1`):** Enables `ALC_OUTPUT_LIMITER_SOFT` on context creation.
+
+### Build & Packaging (`./build.sh`)
+Containerized Fedora Distrobox build (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), GOG staging (`OPENMOHAA_INSTALL_DIR`), `$ORIGIN/lib` bundling + `patchelf`, and host `ldd` portability verification:
+
+```bash
+./build.sh             # Full 2-pass PGO build + GOG staging
+./build.sh --no-pgo    # Fast incremental build (~4s)
+```
+
+Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-march=x86-64-v3`), `--clean`, `--no-stage`, `--test` (`ctest` + standalone `tests/test_sofia_*.c`), `--sanitizers` (ASan + UBSan), `--compile-db`, `--tidy`, `--format-check`, `-v`/`--verbose`.
+
 ## Getting started
 
 - 📦 [Installing OpenMoHAA](docs/markdown/01-intro/01-installation.md)
