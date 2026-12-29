@@ -23,9 +23,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_staticmodels.cpp -- static model rendering
 
 #include "tr_local.h"
+#include "vk_m4_math.h"
 #include "../corepp/tiki.h"
 
-#define MAX_STATIC_MODELS_SURFS    8192
+#define MAX_STATIC_MODELS_SURFS    16384
 #define MAX_DISTINCT_STATIC_MODELS 1000
 
 int             g_nStaticSurfaces;
@@ -397,10 +398,15 @@ void R_AddStaticModelSurfaces(void)
                     shader = tr.shaders[dsurf->hShader[0]];
 
                     if (shader->numUnfoggedPasses == 1 && !r_nocull->integer) {
+                        float fadeScale = 1.0f;
+                        if (r_sofiaPopInFix && r_sofiaPopInFix->integer) {
+                            float vs = R_SofiaClampViewDistScale(r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f);
+                            fadeScale = (vs > 1.25f) ? vs : 1.25f;
+                        }
                         switch (shader->unfoggedStages[0]->alphaGen) {
                         case AGEN_DIST_FADE:
                             if (R_DistanceCullPointAndRadius(
-                                    shader->fDistNear + shader->fDistRange, tiki_worldorigin, SM->cull_radius
+                                    (shader->fDistNear + shader->fDistRange) * fadeScale, tiki_worldorigin, SM->cull_radius
                                 )
                                 == CULL_OUT) {
                                 continue;
@@ -413,7 +419,7 @@ void R_AddStaticModelSurfaces(void)
                             }
                             break;
                         case AGEN_TIKI_DIST_FADE:
-                            fDist = (shader->fDistNear + shader->fDistRange);
+                            fDist = (shader->fDistNear + shader->fDistRange) * fadeScale;
                             VectorSubtract(tiki_worldorigin, tr.viewParms.ori.origin, vDelta);
                             if (VectorLengthSquared(vDelta) >= Square(fDist)) {
                                 continue;

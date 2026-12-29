@@ -11,8 +11,8 @@
 #define VK_MAX_TEXTURES         4096
 #define VK_MAX_PIPELINES        128
 #define VK_MAX_PIPELINES_3D     256
-#define VK_RING_VB_SIZE         (16 * 1024 * 1024)
-#define VK_RING_IB_SIZE         (4 * 1024 * 1024)
+#define VK_RING_VB_SIZE         (32 * 1024 * 1024)
+#define VK_RING_IB_SIZE         (8 * 1024 * 1024)
 #define VK_STAGING_SIZE         (8 * 1024 * 1024)
 
 /* Dynamic Vulkan function pointers */
@@ -2121,6 +2121,12 @@ void VK_Draw2D(
     ibOff   = (f->ibOffset + 15u) & ~15u;
 
     if (vbOff + vbBytes > VK_RING_VB_SIZE || ibOff + ibBytes > VK_RING_IB_SIZE) {
+        static qboolean warnedRingOverflow = qfalse;
+        if (!warnedRingOverflow) {
+            ri.Printf(PRINT_WARNING, "Vulkan: 3D ring buffer overflow (vb=%u/%u ib=%u/%u), dropping draw\n",
+                vbOff + vbBytes, (unsigned)VK_RING_VB_SIZE, ibOff + ibBytes, (unsigned)VK_RING_IB_SIZE);
+            warnedRingOverflow = qtrue;
+        }
         return;
     }
 
@@ -2838,6 +2844,12 @@ void VK_Draw3D(
     ibOff   = (f->ibOffset + 15u) & ~15u;
 
     if (vbOff + vbBytes > VK_RING_VB_SIZE || ibOff + ibBytes > VK_RING_IB_SIZE) {
+        static qboolean warnedRingOverflow = qfalse;
+        if (!warnedRingOverflow) {
+            ri.Printf(PRINT_WARNING, "Vulkan: 3D ring buffer overflow (vb=%u/%u ib=%u/%u), dropping draw\n",
+                vbOff + vbBytes, (unsigned)VK_RING_VB_SIZE, ibOff + ibBytes, (unsigned)VK_RING_IB_SIZE);
+            warnedRingOverflow = qtrue;
+        }
         return;
     }
 

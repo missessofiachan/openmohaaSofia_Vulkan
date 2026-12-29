@@ -738,6 +738,10 @@ typedef struct {
     float		farplane_bias; // added in 2.0
 	float		farplane_color[3];
     int			farplane_cull;
+    float		sofiaBaseFarplaneDist;
+    float		sofiaBaseFarplaneBias;
+    float		sofiaCullDist;
+    qboolean	sofiaBaseCaptured;
     qboolean	renderTerrain; // added in 2.0
 } viewParms_t;
 
@@ -1494,6 +1498,8 @@ extern cvar_t	*r_ext_max_anisotropy;
 extern cvar_t	*r_mipLodBias;
 extern cvar_t	*r_alphaToCoverage;
 extern cvar_t	*r_sofiaRenderScale;
+extern cvar_t	*r_sofiaViewDistScale;
+extern cvar_t	*r_sofiaPopInFix;
 extern cvar_t	*r_hdr;
 extern cvar_t	*r_forceClampToEdge;
 extern cvar_t	*r_geForce3WorkAround;

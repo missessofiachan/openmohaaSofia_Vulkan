@@ -564,6 +564,26 @@ void R_SetupProjection( void ) {
 	// dynamically compute far clip plane distance
 	SetFarClip();
 
+	{
+		float viewScale = r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f;
+		int popInFix = (r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0;
+		float baseDist = tr.viewParms.sofiaBaseCaptured ? tr.viewParms.sofiaBaseFarplaneDist : tr.viewParms.farplane_distance;
+		float baseBias = tr.viewParms.sofiaBaseCaptured ? tr.viewParms.sofiaBaseFarplaneBias : tr.viewParms.farplane_bias;
+		sofiaViewDistResult_t vd = R_SofiaComputeViewDistances(
+			baseDist,
+			baseBias,
+			tr.viewParms.farplane_cull,
+			tr.viewParms.zFar,
+			tr.viewParms.isPortalSky ? 1 : 0,
+			viewScale,
+			popInFix,
+			1);
+		tr.viewParms.zFar = vd.effectiveZFar;
+		if (tr.viewParms.zFar < r_znear->value + 1.0f) {
+			tr.viewParms.zFar = 2048.0f;
+		}
+	}
+
 	//
 	// set up projection matrix
 	//
@@ -641,11 +661,18 @@ void R_SetupFrustum (void) {
 		SetPlaneSignbits( &tr.viewParms.frustum[i] );
 	}
 
+	if (!tr.viewParms.sofiaBaseCaptured) {
+		tr.viewParms.sofiaBaseFarplaneDist = tr.viewParms.farplane_distance;
+		tr.viewParms.sofiaBaseFarplaneBias = tr.viewParms.farplane_bias;
+		tr.viewParms.sofiaBaseCaptured = qtrue;
+	}
+
 	if (tr.viewParms.isPortalSky) {
 		// Added in 2.0
         //  skybox farplane
 		if (r_skybox_farplane->integer) {
 			tr.viewParms.farplane_distance = r_skybox_farplane->value;
+			tr.viewParms.sofiaBaseFarplaneDist = tr.viewParms.farplane_distance;
 
             sscanf(
                 r_farplane_color->string,
@@ -668,6 +695,8 @@ void R_SetupFrustum (void) {
 	{
 		tr.viewParms.farplane_distance = r_farplane->value;
 		tr.viewParms.farplane_bias = r_farplane_bias->value;
+		tr.viewParms.sofiaBaseFarplaneDist = tr.viewParms.farplane_distance;
+		tr.viewParms.sofiaBaseFarplaneBias = tr.viewParms.farplane_bias;
 
 		sscanf(
 			r_farplane_color->string,
@@ -685,16 +714,34 @@ void R_SetupFrustum (void) {
             }
 	}
 
+	{
+		float viewScale = r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f;
+		int popInFix = (r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0;
+		sofiaViewDistResult_t vd = R_SofiaComputeViewDistances(
+			tr.viewParms.sofiaBaseFarplaneDist,
+			tr.viewParms.sofiaBaseFarplaneBias,
+			tr.viewParms.farplane_cull,
+			tr.viewParms.zFar,
+			tr.viewParms.isPortalSky ? 1 : 0,
+			viewScale,
+			popInFix,
+			1);
+		tr.viewParms.farplane_distance = vd.effectiveFogDist;
+		tr.viewParms.farplane_bias     = vd.effectiveFogBias;
+		tr.viewParms.sofiaCullDist     = vd.effectiveCullDist;
+	}
+
 	if (tr.viewParms.farplane_distance)
 	{
 		vec3_t farPoint;
 		float realPlaneLen;
 		float tmp;
 		vec4_t fogColor;
+		float cullDist = (tr.viewParms.sofiaCullDist > 0.0f) ? tr.viewParms.sofiaCullDist : tr.viewParms.farplane_distance;
 
 		tr.viewParms.fog.len = tr.viewParms.farplane_distance;
 		tr.viewParms.fog.oolen = 1.0 / tr.viewParms.farplane_distance;
-		VectorMA(tr.viewParms.ori.origin, tr.viewParms.farplane_distance, tr.viewParms.ori.axis[0], farPoint);
+		VectorMA(tr.viewParms.ori.origin, cullDist, tr.viewParms.ori.axis[0], farPoint);
 
 		VectorNegate(tr.viewParms.ori.axis[0], tr.viewParms.frustum[4].normal);
 		tr.viewParms.frustum[4].type = PLANE_NON_AXIAL;

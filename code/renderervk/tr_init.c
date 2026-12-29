@@ -93,6 +93,8 @@ cvar_t	*r_ext_max_anisotropy;
 cvar_t	*r_mipLodBias;
 cvar_t	*r_alphaToCoverage;
 cvar_t	*r_sofiaRenderScale;
+cvar_t	*r_sofiaViewDistScale;
+cvar_t	*r_sofiaPopInFix;
 cvar_t	*r_hdr;
 cvar_t	*r_forceClampToEdge;
 cvar_t	*r_geForce3WorkAround;
@@ -1558,6 +1560,9 @@ void R_Register( void )
 	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	r_alphaToCoverage = ri.Cvar_Get("r_alphaToCoverage", "0", CVAR_ARCHIVE);
 	r_sofiaRenderScale = ri.Cvar_Get("r_sofiaRenderScale", "1.0", CVAR_ARCHIVE);
+	r_sofiaViewDistScale = ri.Cvar_Get("r_sofiaViewDistScale", "1.25", CVAR_ARCHIVE);
+	ri.Cvar_CheckRange(r_sofiaViewDistScale, 1.0f, 2.0f, qfalse);
+	r_sofiaPopInFix = ri.Cvar_Get("r_sofiaPopInFix", "1", CVAR_ARCHIVE);
 	r_hdr = ri.Cvar_Get("r_hdr", "1", CVAR_ARCHIVE);
 	r_noborder = ri.Cvar_Get("r_noborder", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	r_ext_texture_filter_anisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic",

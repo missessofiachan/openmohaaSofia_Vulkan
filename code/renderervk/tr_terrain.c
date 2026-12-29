@@ -1213,7 +1213,16 @@ void R_TerrainPrepareFrame()
         fFov = 1.0;
     }
 
-    fCheck = 1.0 / (tan(fFov / 114.0) * ter_error->value / 320.0);
+    {
+        float effectiveTerError = ter_error->value;
+        if (r_sofiaPopInFix && r_sofiaPopInFix->integer) {
+            effectiveTerError *= 0.5f;
+            if (effectiveTerError < 0.5f) {
+                effectiveTerError = 0.5f;
+            }
+        }
+        fCheck = 1.0 / (tan(fFov / 114.0) * effectiveTerError / 320.0);
+    }
     if (g_terVisCount) {
         float fFarPlane = tr.viewParms.farplane_distance;
         if (fFarPlane == 0.0) {
@@ -1267,7 +1276,9 @@ void R_TerrainPrepareFrame()
         VectorCopy(tr.refdef.vieworg, g_vViewOrigin);
 
         if (tr.viewParms.farplane_distance > 0) {
-            g_fFogDistance = distance + tr.viewParms.farplane_distance + 768.0;
+            float cullDist = (tr.viewParms.sofiaCullDist > tr.viewParms.farplane_distance)
+                ? tr.viewParms.sofiaCullDist : tr.viewParms.farplane_distance;
+            g_fFogDistance = distance + cullDist + 768.0;
         } else {
             g_fFogDistance = 999999.0;
         }

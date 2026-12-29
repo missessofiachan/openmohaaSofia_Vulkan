@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_models.cpp -- model loading and caching
 
 #include "tr_local.h"
+#include "vk_m4_math.h"
 #include "../corepp/tiki.h"
 #include "../corepp/vector.h"
 
@@ -480,8 +481,13 @@ int GetLodCutoff(skelHeaderGame_t *skelmodel, float lod_val, int renderfx)
     if (renderfx & RF_DEPTHHACK) {
         fLODCap = LOD->maxMetric + (LOD->minMetric - LOD->maxMetric) * r_lodviewmodelcap->value;
     } else {
+        float effLodScale = r_lodscale->value;
+        if (r_sofiaPopInFix && r_sofiaPopInFix->integer) {
+            float vs = R_SofiaClampViewDistScale(r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f);
+            effLodScale *= (1.25f * vs);
+        }
         f       = (LOD->minMetric - LOD->maxMetric) * r_lodcap->value + LOD->maxMetric;
-        fLODCap = (lod_val - LOD->maxMetric) * r_lodscale->value + LOD->maxMetric;
+        fLODCap = (lod_val - LOD->maxMetric) * effLodScale + LOD->maxMetric;
 
         if (fLODCap > f) {
             fLODCap = f;
