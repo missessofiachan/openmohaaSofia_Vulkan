@@ -59,7 +59,7 @@ static int vidRestartTime = 0;
 
 static int in_eventTime = 0;
 
-static SDL_Window *SDL_window = NULL;
+extern SDL_Window *SDL_window;
 
 #define CTRL(a) ((a)-'a'+1)
 
@@ -1213,8 +1213,6 @@ static void IN_ProcessEvents( void )
 					case SDL_EVENT_WINDOW_MAXIMIZED:    Cvar_SetValue( "com_minimized", 0 ); break;
 					case SDL_EVENT_WINDOW_FOCUS_LOST:   Cvar_SetValue( "com_unfocused", 1 ); break;
 					case SDL_EVENT_WINDOW_FOCUS_GAINED: Cvar_SetValue( "com_unfocused", 0 ); break;
-				}
-				break;
 
 #if defined(PROTOCOL_HANDLER) && defined(__APPLE__)
 			case SDL_EVENT_DROP_FILE:
@@ -1238,6 +1236,7 @@ static void IN_ProcessEvents( void )
 				break;
 #endif
 		}
+	}
 	if( hasMouseMotion )
 	{
 		float totalX = mouseAccX + mouseFracX;
