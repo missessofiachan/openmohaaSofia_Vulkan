@@ -789,24 +789,10 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 		if( fullscreen )
 		{
-			SDL_DisplayMode desiredMode;
-
-			switch( testColorBits )
-			{
-				case 16: desiredMode.format = SDL_PIXELFORMAT_RGB565; break;
-				case 24: desiredMode.format = SDL_PIXELFORMAT_RGB24;  break;
-				default: ri.Printf( PRINT_DEVELOPER, "testColorBits is %d, can't fullscreen\n", testColorBits ); continue;
-			}
-
-			desiredMode.w = glConfig.vidWidth;
-			desiredMode.h = glConfig.vidHeight;
-			desiredMode.refresh_rate = (float)(glConfig.displayFrequency = ri.Cvar_VariableIntegerValue( "r_displayRefresh" ));
-
-			if( !SDL_SetWindowFullscreenMode( SDL_window, &desiredMode ) )
-			{
-				ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
-				continue;
-			}
+			SDL_SetWindowFullscreenMode( SDL_window, NULL );
+			SDL_SetWindowFullscreen( SDL_window, true );
+			SDL_SyncWindow( SDL_window );
+			SDL_GetWindowSizeInPixels( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
 		}
 
 		SDL_SetWindowIcon( SDL_window, icon );
