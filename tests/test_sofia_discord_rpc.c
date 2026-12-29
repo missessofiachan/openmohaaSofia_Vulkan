@@ -319,8 +319,23 @@ static void test_sanitization_and_utf8_truncation( void ) {
 }
 
 int main( void ) {
+    char s[64], f[128];
     test_map_normalization_and_lookup();
     test_weapon_lookup_and_fallback();
+    assert( SofiaDiscord_LookupWeapon( "Colt 45", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "Colt M1911A1" ) == 0 );
+    assert( SofiaDiscord_LookupWeapon( "Thompson", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "M1A1 Thompson" ) == 0 );
+    assert( SofiaDiscord_LookupWeapon( "Mauser KAR 98K", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "Karabiner 98k" ) == 0 );
+    assert( SofiaDiscord_LookupWeapon( "KAR98 - Sniper", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "Karabiner 98k (Zf.39)" ) == 0 );
+    assert( SofiaDiscord_LookupWeapon( "MP44", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "StG 44" ) == 0 );
+    assert( SofiaDiscord_LookupWeapon( "Enfield L42A1", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "Lee-Enfield No. 4 (T)" ) == 0 );
+    assert( SofiaDiscord_LookupWeapon( "Enfield L42A1", 0, s, sizeof( s ), f, sizeof( f ) ) != NULL );
+    assert( strcmp( s, "Enfield L42A1" ) == 0 );
     test_presence_formatting_sp_and_mp();
     test_sanitization_and_utf8_truncation();
     printf( "test_sofia_discord_rpc: ALL TESTS PASSED\n" );

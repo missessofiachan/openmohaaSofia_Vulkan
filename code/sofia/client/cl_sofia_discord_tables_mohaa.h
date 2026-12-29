@@ -458,6 +458,42 @@ static const sofiaMohaaWeaponEntry_t s_sofiaMohaaWeaponTable[] = {
     { "halftrack_at",        "2.8 cm sPzB 41",            "2.8 cm schwere Panzerb\xC3\xBC""chse 41",             "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "flak88",              "8.8 cm FlaK 36",            "8.8 cm Flugabwehrkanone 36",                        "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "flakvierling",        "Flakvierling 38",           "2 cm Flakvierling 38",                              "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
+
+    /* In-game CS_WEAPONS display-name aliases */
+    { "colt 45",                "Colt M1911A1",            "U.S. Pistol, Automatic, Cal. .45, M1911A1",         "\xF0\x9F\x94\xAB", "wpn_pistol",  0, 0, 0 },
+    { "hi-standard silenced",   "High Standard HDM",       "High Standard Model HD Military (OSS)",             "\xF0\x9F\x94\xAB", "wpn_pistol",  0, 1, 0 },
+    { "walther p38",            "Walther P38",             "Pistole 38 (Walther P38)",                          "\xF0\x9F\x94\xAB", "wpn_pistol",  0, 0, 0 },
+    { "webley revolver",        "Webley Mk VI",            "Pistol, Revolver, Webley, No. 1 Mk VI",             "\xF0\x9F\x94\xAB", "wpn_pistol",  0, 0, 0 },
+    { "nagant revolver",        "Nagant M1895",            "7.62mm Revolver Model 1895 (Nagant)",               "\xF0\x9F\x94\xAB", "wpn_pistol",  0, 0, 0 },
+    { "thompson",               "M1A1 Thompson",           "U.S. Submachine Gun, Cal. .45, M1A1",              "\xF0\x9F\x94\xAB", "wpn_smg",     0, 0, 0 },
+    { "mp40",                   "MP 40",                   "Maschinenpistole 40",                               "\xF0\x9F\x94\xAB", "wpn_smg",     0, 0, 0 },
+    { "sten",                   "Sten Mk V",               "Machine Carbine, 9mm, Sten Mk V",                   "\xF0\x9F\x94\xAB", "wpn_smg",     0, 0, 0 },
+    { "ppsh",                   "PPSh-41",                 "Pistolet-Pulemyot Shpagina 1941",                   "\xF0\x9F\x94\xAB", "wpn_smg",     0, 0, 0 },
+    { "moschetto",              "Beretta MAB 38A",         "Moschetto Automatico Beretta Modello 38A",          "\xF0\x9F\x94\xAB", "wpn_smg",     0, 0, 0 },
+    { "delisle carbine",        "De Lisle Carbine",        "De Lisle Commando Carbine (.45 ACP)",               NULL,               "wpn_rifle",   0, 0, 0 },
+    { "m1 garand",              "M1 Garand",               "U.S. Rifle, Caliber .30, M1",                       NULL,               "wpn_rifle",   0, 0, 0 },
+    { "springfield '03 sniper", "M1903A4 Springfield",     "U.S. Rifle, Caliber .30, M1903A4",                  "\xF0\x9F\x8E\xAF", "wpn_sniper",  0, 0, 0 },
+    { "mauser kar 98k",         "Karabiner 98k",           "Mauser Karabiner 98 kurz",                          NULL,               "wpn_rifle",   0, 0, 0 },
+    { "kar98 - sniper",         "Karabiner 98k (Zf.39)",   "Mauser Karabiner 98 kurz (Zielfernrohr 39)",        "\xF0\x9F\x8E\xAF", "wpn_sniper",  0, 0, 0 },
+    { "gewehr 43",              "Gewehr 43 (Zf.4)",        "Gewehr 43 (Zielfernrohr 4)",                        NULL,               "wpn_rifle",   0, 0, 0 },
+    { "lee-enfield",            "Lee-Enfield No. 4 Mk I",  "Rifle, No. 4, Mk I (Lee-Enfield)",                  NULL,               "wpn_rifle",   0, 0, 0 },
+    { "enfield l42a1",          "Lee-Enfield No. 4 (T)",   "Rifle, No. 4, Mk I (T) (Lee-Enfield)",              "\xF0\x9F\x8E\xAF", "wpn_sniper",  0, 0, 0 },
+    { "mosin nagant",           "Mosin-Nagant M91/30",     "7.62mm Mosin-Nagant Model 1891/30",                 NULL,               "wpn_rifle",   0, 0, 0 },
+    { "svt 40",                 "SVT-40 (PU)",             "Samozaryadnaya Vintovka Tokareva 1940 (PU)",        "\xF0\x9F\x8E\xAF", "wpn_sniper",  0, 0, 0 },
+    { "bar",                    "M1918A2 BAR",             "U.S. Automatic Rifle, Cal. .30, M1918A2",           NULL,               "wpn_rifle",   0, 0, 0 },
+    { "mp44",                   "StG 44",                  "Sturmgewehr 44 (MP 44)",                            NULL,               "wpn_rifle",   0, 0, 0 },
+    { "shotgun",                "Winchester M12",          "Winchester Model 1912 Trench Gun",                  NULL,               "wpn_rifle",   0, 0, 0 },
+    { "vickers-berthier",       "Vickers-Berthier Mk III", "Vickers-Berthier Light Machine Gun Mk III",         NULL,               "wpn_rifle",   0, 0, 0 },
+    { "breda",                  "Breda Modello 30",        "Fucile Mitragliatore Breda Modello 30",             NULL,               "wpn_rifle",   0, 0, 0 },
+    { "mg42",                   "MG 42",                   "Maschinengewehr 42",                                "\xF0\x9F\x94\xAB", "wpn_turret",  0, 0, 0 },
+    { "bazooka",                "M1A1 Bazooka",            "Rocket Launcher, 2.36-inch, M1A1",                  "\xF0\x9F\x92\xA5", "wpn_heavy",   0, 0, 0 },
+    { "panzerschreck",          "RPzB 54 Panzerschreck",   "Raketenpanzerb\xC3\xBC""chse 54 \"Panzerschreck\"", "\xF0\x9F\x92\xA5", "wpn_heavy",   0, 0, 0 },
+    { "piat",                   "PIAT",                    "Projector, Infantry, Anti Tank",                    "\xF0\x9F\x92\xA5", "wpn_heavy",   0, 0, 0 },
+    { "frag grenade",           "Mk 2 Frag Grenade",       "Grenade, Hand, Fragmentation, Mk 2",                "\xF0\x9F\x92\xA5", "wpn_grenade", 0, 0, 0 },
+    { "stielhandgranate",       "Stielhandgranate 24",     "Stielhandgranate Modell 24",                        "\xF0\x9F\x92\xA5", "wpn_grenade", 0, 0, 0 },
+    { "mills grenade",          "No. 36M Mills Bomb",      "Grenade, Hand, No. 36M Mk I",                       "\xF0\x9F\x92\xA5", "wpn_grenade", 0, 0, 0 },
+    { "f1 grenade",             "F-1 Frag Grenade",        "F-1 Hand Fragmentation Grenade",                    "\xF0\x9F\x92\xA5", "wpn_grenade", 0, 0, 0 },
+    { "smoke grenade",          "M18 Smoke Grenade",       "Grenade, Hand, Smoke, M18",                         "\xF0\x9F\x92\xA5", "wpn_grenade", 0, 0, 0 },
     { "flak38",              "Flakvierling 38",           "2 cm Flakvierling 38",                              "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "nebelwerfer",         "Nebelwerfer 41",            "15 cm Nebelwerfer 41",                              "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "mortar",              "Granatwerfer 34",           "8 cm Granatwerfer 34",                              "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
@@ -508,7 +544,7 @@ static inline const sofiaMohaaWeaponEntry_t *SofiaDiscord_LookupWeapon(
     }
     for ( i = 0; i < sizeof( s_sofiaMohaaWeaponTable ) / sizeof( s_sofiaMohaaWeaponTable[0] ); i++ ) {
         if ( SofiaDiscord_StrCaseCmp( stem, s_sofiaMohaaWeaponTable[i].stem ) == 0 ) {
-            if ( SofiaDiscord_StrCaseCmp( stem, "uk_w_l42a1" ) == 0 && historicalNo4T == 0 ) {
+            if ((SofiaDiscord_StrCaseCmp(stem, "uk_w_l42a1") == 0 || SofiaDiscord_StrCaseCmp(stem, "enfield l42a1") == 0) && historicalNo4T == 0) {
                 if ( shortOut && shortSize ) SofiaDiscord_CopyStr( shortOut, shortSize, "Enfield L42A1" );
                 if ( fullOut && fullSize ) SofiaDiscord_CopyStr( fullOut, fullSize, "Rifle, 7.62mm, L42A1" );
             } else {
