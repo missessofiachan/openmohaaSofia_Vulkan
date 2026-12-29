@@ -86,6 +86,7 @@ cvar_t	*com_fixedtime;
 cvar_t	*com_dropsim;		// 0.0 to 1.0, simulated packet drops
 cvar_t	*com_journal;
 cvar_t	*com_maxfps;
+cvar_t	*com_microFramePacing;
 cvar_t	*com_altivec;
 cvar_t	*com_timedemo;
 cvar_t	*com_sv_running;
@@ -1905,6 +1906,7 @@ void Com_Init( char *commandLine ) {
 	convertAnims = Cvar_Get( "convertAnim", "0", 0 );
 	com_altivec = Cvar_Get ("com_altivec", "1", CVAR_ARCHIVE);
 	com_maxfps = Cvar_Get( "com_maxfps", "85", CVAR_ARCHIVE );
+	com_microFramePacing = Cvar_Get( "com_microFramePacing", "1", CVAR_ARCHIVE );
 	deathmatch = Cvar_Get( "deathmatch", "0", 0 );
 	paused = Cvar_Get( "paused", "0", 64 );
 	autopaused = Cvar_Get( "autopaused", "1", CVAR_ARCHIVE );
@@ -2294,55 +2296,97 @@ void Com_Frame( void ) {
 		timeBeforeFirstEvents = Sys_Milliseconds ();
 	}
 
-    // Figure out how much time we have
-    if (!com_timedemo->integer)
-    {
-        if (com_dedicated->integer)
-            minMsec = SV_FrameMsec();
-        else
-        {
-            if (com_minimized->integer && com_maxfpsMinimized->integer > 0)
-                minMsec = 1000 / com_maxfpsMinimized->integer;
-            else if (com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
-                minMsec = 1000 / com_maxfpsUnfocused->integer;
-            else if (com_maxfps->integer > 0)
-                minMsec = 1000 / com_maxfps->integer;
-            else
-                minMsec = 1;
+	// Microsecond frame pacing (Sofia Edition)
+	{
+		int targetFps = 0;
+		if ( !com_dedicated->integer && !com_timedemo->integer && com_microFramePacing && com_microFramePacing->integer ) {
+			if ( com_minimized->integer && com_maxfpsMinimized->integer > 0 ) {
+				targetFps = com_maxfpsMinimized->integer;
+			} else if ( com_unfocused->integer && com_maxfpsUnfocused->integer > 0 ) {
+				targetFps = com_maxfpsUnfocused->integer;
+			} else if ( com_maxfps->integer > 0 ) {
+				targetFps = com_maxfps->integer;
+			}
+		}
 
-            timeVal = com_frameTime - lastTime;
-            bias += timeVal - minMsec;
+		if ( targetFps > 0 ) {
+			static int64_t lastFrameUsec = 0;
+			int64_t targetUsec = 1000000LL / (int64_t)targetFps;
+			int64_t nowUsec = Sys_Microseconds();
 
-            if (bias > minMsec)
-                bias = minMsec;
+			if ( lastFrameUsec == 0 || ( nowUsec - lastFrameUsec ) > targetUsec * 2 ) {
+				lastFrameUsec = nowUsec - targetUsec;
+			}
 
-            // Adjust minMsec if previous frame took too long to render so
-            // that framerate is stable at the requested value.
-            minMsec -= bias;
-        }
-    }
-    else
-        minMsec = 1;
+			for ( ;; ) {
+				int64_t elapsedUsec = nowUsec - lastFrameUsec;
+				int64_t remainUsec = targetUsec - elapsedUsec;
+				if ( remainUsec <= 0 ) {
+					break;
+				}
+				if ( remainUsec > 2000 && !com_busyWait->integer ) {
+					NET_Sleep( (int)( ( remainUsec - 1500 ) / 1000 ) );
+				} else {
+					NET_Sleep( 0 );
+				}
+				nowUsec = Sys_Microseconds();
+			}
+			lastFrameUsec += targetUsec;
+			if ( ( nowUsec - lastFrameUsec ) > targetUsec ) {
+				lastFrameUsec = nowUsec;
+			}
+		} else {
+			// Figure out how much time we have
+			if (!com_timedemo->integer)
+			{
+				if (com_dedicated->integer)
+					minMsec = SV_FrameMsec();
+				else
+				{
+					if (com_minimized->integer && com_maxfpsMinimized->integer > 0)
+						minMsec = 1000 / com_maxfpsMinimized->integer;
+					else if (com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
+						minMsec = 1000 / com_maxfpsUnfocused->integer;
+					else if (com_maxfps->integer > 0)
+						minMsec = 1000 / com_maxfps->integer;
+					else
+						minMsec = 1;
 
-    do
-    {
-        if (com_sv_running->integer)
-        {
-            timeValSV = SV_SendQueuedPackets();
+					timeVal = com_frameTime - lastTime;
+					bias += timeVal - minMsec;
 
-            timeVal = Com_TimeVal(minMsec);
+					if (bias > minMsec)
+						bias = minMsec;
 
-            if (timeValSV < timeVal)
-                timeVal = timeValSV;
-        }
-        else
-            timeVal = Com_TimeVal(minMsec);
+					// Adjust minMsec if previous frame took too long to render so
+					// that framerate is stable at the requested value.
+					minMsec -= bias;
+				}
+			}
+			else
+				minMsec = 1;
 
-        if (com_busyWait->integer || timeVal < 1)
-            NET_Sleep(0);
-        else
-            NET_Sleep(timeVal - 1);
-    } while (Com_TimeVal(minMsec));
+			do
+			{
+				if (com_sv_running->integer)
+				{
+					timeValSV = SV_SendQueuedPackets();
+
+					timeVal = Com_TimeVal(minMsec);
+
+					if (timeValSV < timeVal)
+						timeVal = timeValSV;
+				}
+				else
+					timeVal = Com_TimeVal(minMsec);
+
+				if (com_busyWait->integer || timeVal < 1)
+					NET_Sleep(0);
+				else
+					NET_Sleep(timeVal - 1);
+			} while (Com_TimeVal(minMsec));
+		}
+	}
 
     IN_Frame();
 

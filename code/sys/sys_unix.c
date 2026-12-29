@@ -546,6 +546,13 @@ int Sys_Milliseconds (void)
 	return curtime;
 }
 
+int64_t Sys_Microseconds( void )
+{
+	struct timespec ts;
+	clock_gettime( CLOCK_MONOTONIC, &ts );
+	return (int64_t)ts.tv_sec * 1000000LL + (int64_t)ts.tv_nsec / 1000LL;
+}
+
 /*
 ==================
 Sys_RandomBytes

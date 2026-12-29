@@ -56,6 +56,28 @@ cvar_t *s_lastSoundTime;
 // Added in OPM
 cvar_t *s_openaldriver;
 cvar_t *s_alAvailableDevices;
+// Sofia Edition Audio Enhancements
+cvar_t *s_sofiaResampler;
+cvar_t *s_sofiaLoopPhaseLock;
+cvar_t *s_sofiaHotplug;
+cvar_t *s_sofiaLimiter;
+
+#ifndef AL_NUM_RESAMPLERS_SOFT
+#define AL_NUM_RESAMPLERS_SOFT    0x1210
+#define AL_DEFAULT_RESAMPLER_SOFT 0x1211
+#define AL_SOURCE_RESAMPLER_SOFT  0x1212
+#define AL_RESAMPLER_NAME_SOFT    0x1213
+#endif
+
+#ifndef ALC_CONNECTED
+#define ALC_CONNECTED 0x313
+#endif
+
+static qboolean              alResamplerExt = qfalse;
+static int                   alResamplerMap[5] = { -1, -1, -1, -1, -1 };
+static LPALCREOPENDEVICESOFT qalcReopenDeviceSOFT = NULL;
+static ALCint                alSavedCtxAttrs[12];
+static int                   alLastHotplugCheck = 0;
 
 static float reverb_table[] = {
     0.5f,   0.25f,        0.417f, 0.653f,      0.208f,      0.5f,   0.403f, 0.5f,   0.5f,
@@ -133,6 +155,61 @@ static ALuint S_OPENAL_Format(float width, int channels);
 //
 #ifdef AL_SOFT_source_resampler
 LPALGETSTRINGISOFT qalGetStringiSOFT;
+
+static int S_OPENAL_GetSelectedResamplerIndex(const char **outName)
+{
+    int preset = s_sofiaResampler ? Com_Clamp(0, 4, s_sofiaResampler->integer) : 0;
+    int idx    = alResamplerMap[preset];
+    if (idx < 0) {
+        idx = alResamplerMap[0];
+    }
+    if (outName) {
+        if (idx >= 0 && qalGetStringiSOFT) {
+            *outName = qalGetStringiSOFT(AL_RESAMPLER_NAME_SOFT, idx);
+        } else {
+            *outName = "default";
+        }
+    }
+    return idx;
+}
+
+static void S_OPENAL_ApplyResamplerAll(qboolean logChange)
+{
+    const char *name = NULL;
+    int         idx;
+    int         i;
+
+    if (!alResamplerExt) {
+        return;
+    }
+
+    idx = S_OPENAL_GetSelectedResamplerIndex(&name);
+    if (idx < 0) {
+        return;
+    }
+
+    for (i = 0; i < MAX_SOUNDSYSTEM_CHANNELS; i++) {
+        if (openal.channel[i] && openal.channel[i]->source) {
+            qalSourcei(openal.channel[i]->source, AL_SOURCE_RESAMPLER_SOFT, idx);
+        }
+    }
+    if (logChange) {
+        Com_Printf("Sofia Audio: OpenAL Soft resampler = %s\n", name ? name : "default");
+    }
+}
+
+static void S_OPENAL_ReopenDevice_f(void)
+{
+    if (!qalcReopenDeviceSOFT || !al_device) {
+        Com_Printf("Sofia Audio: ALC_SOFT_reopen_device not supported.\n");
+        return;
+    }
+    if (qalcReopenDeviceSOFT(al_device, NULL, alSavedCtxAttrs)) {
+        Com_Printf("Sofia Audio: Reopened OpenAL Soft output device.\n");
+    } else {
+        Com_Printf("Sofia Audio: Failed to reopen OpenAL Soft output device.\n");
+    }
+}
 #endif
 
 /*
@@ -419,12 +496,12 @@ static bool S_OPENAL_InitContext()
 #endif
 
 #ifdef ALC_SOFT_output_limiter
-    // Disable limiter
     attrlist[8] = ALC_OUTPUT_LIMITER_SOFT;
-    attrlist[9] = ALC_FALSE;
+    attrlist[9] = (s_sofiaLimiter && s_sofiaLimiter->integer) ? ALC_TRUE : ALC_FALSE;
 #endif
     attrlist[10] = 0;
     attrlist[11] = 0;
+    memcpy(alSavedCtxAttrs, attrlist, sizeof(alSavedCtxAttrs));
 
     Com_Printf("OpenAL: Creating AL context...\n");
     al_context_id = qalcCreateContext(al_device, attrlist);
@@ -595,7 +672,11 @@ qboolean S_OPENAL_Init()
     //
     // Added in OPM
     //  Initialize the AL driver DLL
-    s_openaldriver = Cvar_Get("s_openaldriver", ALDRIVER_DEFAULT, CVAR_LATCH | CVAR_PROTECTED);
+    s_openaldriver       = Cvar_Get("s_openaldriver", ALDRIVER_DEFAULT, CVAR_LATCH | CVAR_PROTECTED);
+    s_sofiaResampler     = Cvar_Get("s_sofiaResampler", "2", CVAR_ARCHIVE);
+    s_sofiaLoopPhaseLock = Cvar_Get("s_sofiaLoopPhaseLock", "1", CVAR_ARCHIVE);
+    s_sofiaHotplug       = Cvar_Get("s_sofiaHotplug", "1", CVAR_ARCHIVE);
+    s_sofiaLimiter       = Cvar_Get("s_sofiaLimiter", "1", CVAR_ARCHIVE);
 
     if (!QAL_Init(s_openaldriver->string)) {
         Com_Printf("Failed to load library: \"%s\".\n", s_openaldriver->string);
@@ -708,6 +789,41 @@ qboolean S_OPENAL_Init()
     openal.chan_mp3.set_no_virtualization();
     openal.chan_trig_music.set_no_virtualization();
     openal.chan_movie.set_no_virtualization();
+
+    // Sofia Audio: AL_SOFT_source_resampler & ALC_SOFT_reopen_device
+    alResamplerExt = qfalse;
+    if (qalIsExtensionPresent("AL_SOFT_source_resampler")) {
+        qalGetStringiSOFT = (LPALGETSTRINGISOFT)qalGetProcAddress("alGetStringiSOFT");
+        if (qalGetStringiSOFT) {
+            ALint numResamplers = qalGetInteger(AL_NUM_RESAMPLERS_SOFT);
+            ALint defResampler  = qalGetInteger(AL_DEFAULT_RESAMPLER_SOFT);
+            int   r;
+            alResamplerMap[0] = defResampler;
+            for (r = 0; r < numResamplers; r++) {
+                const char *rname = qalGetStringiSOFT(AL_RESAMPLER_NAME_SOFT, r);
+                if (!rname) {
+                    continue;
+                }
+                if (Q_stristr(rname, "Linear")) {
+                    alResamplerMap[1] = r;
+                } else if (Q_stristr(rname, "Cubic")) {
+                    alResamplerMap[2] = r;
+                } else if (Q_stristr(rname, "BSinc12")) {
+                    alResamplerMap[3] = r;
+                } else if (Q_stristr(rname, "BSinc24")) {
+                    alResamplerMap[4] = r;
+                }
+            }
+            alResamplerExt = qtrue;
+            S_OPENAL_ApplyResamplerAll(qtrue);
+        }
+    }
+    if (al_device && qalcIsExtensionPresent(al_device, "ALC_SOFT_reopen_device")) {
+        qalcReopenDeviceSOFT = (LPALCREOPENDEVICESOFT)qalcGetProcAddress(al_device, "alcReopenDeviceSOFT");
+        if (qalcReopenDeviceSOFT) {
+            Cmd_AddCommand("s_sofia_reopen", S_OPENAL_ReopenDevice_f);
+        }
+    }
 
     Cmd_AddCommand("playmp3", S_OPENAL_PlayMP3);
     Cmd_AddCommand("stopmp3", S_OPENAL_StopMP3);
@@ -2242,6 +2358,27 @@ void S_OPENAL_AddLoopSounds(const vec3_t vTempAxis)
         pLoopSound->bPlaying = true;
         pLoopSound->iChannel = iChannel;
 
+        if (s_sofiaLoopPhaseLock && s_sofiaLoopPhaseLock->integer
+            && openal.channel[iChannel] && openal.channel[iChannel]->source) {
+            ALuint src = openal.channel[iChannel]->source;
+            ALint  buf = 0;
+            qalGetSourcei(src, AL_BUFFER, &buf);
+            if (buf) {
+                ALint bufSize = 0, bufBits = 16, bufChan = 1, bufFreq = 0;
+                qalGetBufferi(buf, AL_SIZE, &bufSize);
+                qalGetBufferi(buf, AL_BITS, &bufBits);
+                qalGetBufferi(buf, AL_CHANNELS, &bufChan);
+                qalGetBufferi(buf, AL_FREQUENCY, &bufFreq);
+                if (bufSize > 0 && bufBits > 0 && bufChan > 0 && bufFreq > 0) {
+                    float duration = (float)bufSize / (float)(bufFreq * bufChan * (bufBits / 8));
+                    if (duration > 0.05f) {
+                        float secofs = fmodf((float)Sys_Milliseconds() / 1000.0f, duration);
+                        qalSourcef(src, AL_SEC_OFFSET, secofs);
+                    }
+                }
+            }
+        }
+
         if (pLoopSound->bCombine) {
             for (j = 0; j < MAX_LOOP_SOUNDS; j++) {
                 openal_loop_sound_t *pLoopSound2 = &openal.loop_sounds[j];
@@ -2499,6 +2636,25 @@ void S_OPENAL_Update()
 {
     int             i;
     openal_channel *pChannel;
+
+    if (s_sofiaResampler && s_sofiaResampler->modified) {
+        S_OPENAL_ApplyResamplerAll(qtrue);
+        s_sofiaResampler->modified = qfalse;
+    }
+
+    if (s_sofiaHotplug && s_sofiaHotplug->integer && qalcReopenDeviceSOFT && al_device) {
+        int now = Sys_Milliseconds();
+        if (now - alLastHotplugCheck >= 500) {
+            ALCint connected = ALC_TRUE;
+            alLastHotplugCheck = now;
+            qalcGetIntegerv(al_device, ALC_CONNECTED, 1, &connected);
+            if (connected == ALC_FALSE) {
+                if (qalcReopenDeviceSOFT(al_device, NULL, alSavedCtxAttrs)) {
+                    Com_Printf("Sofia Audio: Output device disconnected, reopened default device.\n");
+                }
+            }
+        }
+    }
 
     if (cl.snap.ps.stats[STAT_CINEMATIC]) {
         S_SetGlobalAmbientVolumeLevel(0.5f);

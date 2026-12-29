@@ -276,6 +276,20 @@ int Sys_Milliseconds (void)
 	return sys_curtime;
 }
 
+int64_t Sys_Microseconds( void )
+{
+	static LARGE_INTEGER freq;
+	static qboolean freqInit = qfalse;
+	LARGE_INTEGER counter;
+
+	if ( !freqInit ) {
+		QueryPerformanceFrequency( &freq );
+		freqInit = qtrue;
+	}
+	QueryPerformanceCounter( &counter );
+	return (int64_t)( ( (double)counter.QuadPart * 1000000.0 ) / (double)freq.QuadPart );
+}
+
 /*
 ================
 Sys_RandomBytes

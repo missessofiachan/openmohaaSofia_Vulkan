@@ -44,6 +44,8 @@ static SDL_Joystick *stick = NULL;
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
+static float mouseFracX = 0.0f;
+static float mouseFracY = 0.0f;
 
 static cvar_t *in_mouse             = NULL;
 static cvar_t *in_nograb;
@@ -362,6 +364,8 @@ static void IN_ActivateMouse( qboolean isFullscreen )
 		SDL_SetWindowGrab( SDL_window, SDL_TRUE );
 
 		IN_GobbleMotionEvents( );
+		mouseFracX = 0.0f;
+		mouseFracY = 0.0f;
 	}
 
 	// in_nograb makes no sense in fullscreen mode
@@ -405,6 +409,8 @@ static void IN_DeactivateMouse( qboolean isFullscreen )
 	if( mouseActive )
 	{
 		IN_GobbleMotionEvents( );
+		mouseFracX = 0.0f;
+		mouseFracY = 0.0f;
 
 		SDL_SetWindowGrab( SDL_window, SDL_FALSE );
 		SDL_SetRelativeMouseMode( SDL_FALSE );
@@ -1038,6 +1044,9 @@ static void IN_ProcessEvents( void )
 	SDL_Event e;
 	keyNum_t key = 0;
 	static keyNum_t lastKeyDown = 0;
+	float mouseAccX = 0.0f;
+	float mouseAccY = 0.0f;
+	qboolean hasMouseMotion = qfalse;
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
@@ -1123,9 +1132,9 @@ static void IN_ProcessEvents( void )
 			case SDL_MOUSEMOTION:
 				if( mouseActive )
 				{
-					if( !e.motion.xrel && !e.motion.yrel )
-						break;
-					Com_QueueEvent( in_eventTime, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, NULL );
+					mouseAccX += (float)e.motion.xrel;
+					mouseAccY += (float)e.motion.yrel;
+					hasMouseMotion = qtrue;
 				}
 				break;
 
@@ -1237,6 +1246,17 @@ static void IN_ProcessEvents( void )
 				break;
 		}
 	}
+	if( hasMouseMotion )
+	{
+		float totalX = mouseAccX + mouseFracX;
+		float totalY = mouseAccY + mouseFracY;
+		int dx = (int)totalX;
+		int dy = (int)totalY;
+		mouseFracX = totalX - (float)dx;
+		mouseFracY = totalY - (float)dy;
+		if( dx || dy )
+			Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
+	}
 }
 
 /*
@@ -1305,6 +1325,10 @@ void IN_Init( void *windowData )
 	SDL_window = (SDL_Window *)windowData;
 
 	Com_DPrintf( "\n------- Input Initialization -------\n" );
+
+#ifdef SDL_HINT_MOUSE_RELATIVE_SCALING
+	SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_SCALING, "0" );
+#endif
 
 	in_keyboardDebug = Cvar_Get( "in_keyboardDebug", "0", CVAR_ARCHIVE );
 

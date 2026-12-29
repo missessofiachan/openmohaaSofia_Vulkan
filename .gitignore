@@ -47,3 +47,7 @@ out
 # Flex and Bison
 ####################
 /code/parser/generated
+
+# Sofia build artifacts
+.deps/
+compile_commands.json
