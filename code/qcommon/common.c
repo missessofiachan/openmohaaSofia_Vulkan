@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "q_shared.h"
 #include "qcommon.h"
+#include "../sofia/qcommon/cvar_sofia_manifest.h"
 #include "q_version.h"
 #include <setjmp.h>
 #ifndef _WIN32
@@ -1907,6 +1908,8 @@ void Com_Init( char *commandLine ) {
 	com_altivec = Cvar_Get ("com_altivec", "1", CVAR_ARCHIVE);
 	com_maxfps = Cvar_Get( "com_maxfps", "85", CVAR_ARCHIVE );
 	com_microFramePacing = Cvar_Get( "com_microFramePacing", "1", CVAR_ARCHIVE );
+	Cvar_RegisterSofiaDefaults();
+	Cbuf_AddText( "exec sofia_cvars.cfg\n" );
 	deathmatch = Cvar_Get( "deathmatch", "0", 0 );
 	paused = Cvar_Get( "paused", "0", 64 );
 	autopaused = Cvar_Get( "autopaused", "1", CVAR_ARCHIVE );
@@ -2110,6 +2113,7 @@ void Com_WriteConfigToFile( const char *filename ) {
 	Cmd_WriteAliases( f );
 
 	FS_FCloseFile( f );
+	Cvar_WriteSofiaVariables();
 }
 
 
