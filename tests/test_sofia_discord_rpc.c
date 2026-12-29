@@ -156,11 +156,10 @@ static void test_weapon_lookup_and_fallback( void ) {
         assert( strstr( fullName, "M1903/A5" ) == NULL );
     }
 
-    /* Toggle cl_sofiaDiscordHistoricalNo4T = 0 -> Enfield L42A1 */
     w = SofiaDiscord_LookupWeapon( "uk_w_l42a1", 0, shortName, sizeof( shortName ), fullName, sizeof( fullName ) );
     assert( w != NULL );
-    assert( strcmp( shortName, "Enfield L42A1" ) == 0 );
-    assert( strcmp( fullName, "Rifle, 7.62mm, L42A1" ) == 0 );
+    assert( strcmp( shortName, "Lee-Enfield No. 4 (T)" ) == 0 );
+    assert( strcmp( fullName, "Rifle, No. 4, Mk I (T) (Lee-Enfield)" ) == 0 );
 
     w = SofiaDiscord_LookupWeapon( "models/weapons/custom_super_rifle.tik", 1, shortName, sizeof( shortName ), fullName, sizeof( fullName ) );
     assert( w == NULL );
@@ -334,8 +333,6 @@ int main( void ) {
     assert( strcmp( s, "StG 44" ) == 0 );
     assert( SofiaDiscord_LookupWeapon( "Enfield L42A1", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
     assert( strcmp( s, "Lee-Enfield No. 4 (T)" ) == 0 );
-    assert( SofiaDiscord_LookupWeapon( "Enfield L42A1", 0, s, sizeof( s ), f, sizeof( f ) ) != NULL );
-    assert( strcmp( s, "Enfield L42A1" ) == 0 );
     test_presence_formatting_sp_and_mp();
     test_sanitization_and_utf8_truncation();
     printf( "test_sofia_discord_rpc: ALL TESTS PASSED\n" );

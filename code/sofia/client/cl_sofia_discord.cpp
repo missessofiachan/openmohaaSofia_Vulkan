@@ -29,7 +29,6 @@ static cvar_t *cl_sofiaDiscordRPC        = NULL;
 static cvar_t *cl_sofiaDiscordEmojis     = NULL;
 static cvar_t *cl_sofiaDiscordTimerMode  = NULL;
 static cvar_t *cl_sofiaDiscordShowServer     = NULL;
-static cvar_t *cl_sofiaDiscordHistoricalNo4T = NULL;
 static cvar_t *cl_sofiaRpcState          = NULL;
 
 static pthread_t       s_rpcThread;
@@ -180,7 +179,6 @@ extern "C" void CL_SofiaDiscordInit( void ) {
     cl_sofiaDiscordEmojis     = Cvar_Get( "cl_sofiaDiscordEmojis", "1", CVAR_ARCHIVE );
     cl_sofiaDiscordTimerMode  = Cvar_Get( "cl_sofiaDiscordTimerMode", "1", CVAR_ARCHIVE );
     cl_sofiaDiscordShowServer     = Cvar_Get( "cl_sofiaDiscordShowServer", "1", CVAR_ARCHIVE );
-    cl_sofiaDiscordHistoricalNo4T = Cvar_Get( "cl_sofiaDiscordHistoricalNo4T", "1", CVAR_ARCHIVE );
     cl_sofiaRpcState          = Cvar_Get( "cl_sofiaRpcState", "MENU", CVAR_ROM );
 
     s_sessionStartEpoch = (int64_t)time( NULL );
@@ -218,7 +216,7 @@ extern "C" void CL_SofiaDiscordTick( void ) {
     snap.skill       = Cvar_VariableIntegerValue( "skill" );
     snap.use_emojis  = ( cl_sofiaDiscordEmojis && cl_sofiaDiscordEmojis->integer ) ? 1 : 0;
     snap.show_server     = ( cl_sofiaDiscordShowServer && cl_sofiaDiscordShowServer->integer ) ? 1 : 0;
-    snap.historical_no4t = ( cl_sofiaDiscordHistoricalNo4T && cl_sofiaDiscordHistoricalNo4T->integer ) ? 1 : 0;
+    snap.historical_no4t = 1;
     snap.is_paused   = Cvar_VariableIntegerValue( "cl_paused" ) ? 1 : 0;
     snap.max_clients = Cvar_VariableIntegerValue( "sv_maxclients" );
 

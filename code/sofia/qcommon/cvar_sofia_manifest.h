@@ -52,7 +52,6 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "cl_sofiaDiscordEmojis", "1", CVAR_ARCHIVE, "0/1: Enable curated Unicode emojis in Discord Rich Presence" },
     { "cl_sofiaDiscordTimerMode", "1", CVAR_ARCHIVE, "0=session elapsed timer, 1=reset timer per map/match" },
     { "cl_sofiaDiscordShowServer", "1", CVAR_ARCHIVE, "0/1: Show sanitized MP server hostname in Discord Rich Presence" },
-    { "cl_sofiaDiscordHistoricalNo4T", "1", CVAR_ARCHIVE, "0/1: Display Breakthrough uk_w_l42a1 as WWII Lee-Enfield No. 4 (T) (1) or Enfield L42A1 (0)" },
 #endif
     { "r_ext_texture_filter_anisotropic", "1", CVAR_ARCHIVE | CVAR_LATCH, "0/1: Enable anisotropic texture filtering" },
     { "r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH, "1-16: Maximum anisotropic filtering level" },

@@ -544,13 +544,9 @@ static inline const sofiaMohaaWeaponEntry_t *SofiaDiscord_LookupWeapon(
     }
     for ( i = 0; i < sizeof( s_sofiaMohaaWeaponTable ) / sizeof( s_sofiaMohaaWeaponTable[0] ); i++ ) {
         if ( SofiaDiscord_StrCaseCmp( stem, s_sofiaMohaaWeaponTable[i].stem ) == 0 ) {
-            if ((SofiaDiscord_StrCaseCmp(stem, "uk_w_l42a1") == 0 || SofiaDiscord_StrCaseCmp(stem, "enfield l42a1") == 0) && historicalNo4T == 0) {
-                if ( shortOut && shortSize ) SofiaDiscord_CopyStr( shortOut, shortSize, "Enfield L42A1" );
-                if ( fullOut && fullSize ) SofiaDiscord_CopyStr( fullOut, fullSize, "Rifle, 7.62mm, L42A1" );
-            } else {
-                if ( shortOut && shortSize ) SofiaDiscord_CopyStr( shortOut, shortSize, s_sofiaMohaaWeaponTable[i].short_official );
-                if ( fullOut && fullSize ) SofiaDiscord_CopyStr( fullOut, fullSize, s_sofiaMohaaWeaponTable[i].full_official );
-            }
+            (void)historicalNo4T;
+            if ( shortOut && shortSize ) SofiaDiscord_CopyStr( shortOut, shortSize, s_sofiaMohaaWeaponTable[i].short_official );
+            if ( fullOut && fullSize ) SofiaDiscord_CopyStr( fullOut, fullSize, s_sofiaMohaaWeaponTable[i].full_official );
             return &s_sofiaMohaaWeaponTable[i];
         }
     }

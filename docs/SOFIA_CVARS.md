@@ -65,4 +65,3 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | `cl_sofiaDiscordEmojis` | `1` | `0` / `1` | Enable curated Unicode emojis in Discord Rich Presence. |
 | `cl_sofiaDiscordTimerMode` | `1` | `0` / `1` | `0`=session elapsed timer, `1`=reset timer per map/match. |
 | `cl_sofiaDiscordShowServer` | `1` | `0` / `1` | Show sanitized MP server hostname in Discord Rich Presence. |
-| `cl_sofiaDiscordHistoricalNo4T` | `1` | `0` / `1` | Display Breakthrough `uk_w_l42a1` as WWII Lee-Enfield No. 4 (T) (`1`) or Enfield L42A1 (`0`). |
