@@ -257,8 +257,11 @@ static char *Sys_LegacyHomePath(void)
 	{
 		if( ( p = getenv( "HOME" ) ) != NULL && *p != '\0' )
 		{
+			const char *dirName = ( com_homepath && com_homepath->string[0] )
+				? com_homepath->string
+				: HOMEPATH_NAME_UNIX_LEGACY;
 			Com_sprintf(homePath, sizeof(homePath), "%s%c%s",
-				p, PATH_SEP, HOMEPATH_NAME_UNIX_LEGACY);
+				p, PATH_SEP, dirName);
 		}
 	}
 
@@ -381,73 +384,14 @@ qboolean Sys_MigrateToXDG(void)
 
 /*
 ==================
-Sys_ShouldUseLegacyHomePath
-==================
-*/
-static qboolean Sys_ShouldUseLegacyHomePath(void)
-{
-	if( access( Sys_HomeConfigPath( ), F_OK ) == 0 )
-	{
-		// If the XDG config directory exists, prefer XDG layout, regardless
-		return qfalse;
-	}
-
-	if( ( com_homepath && com_homepath->string[0] ) ||
-		Cvar_VariableString( "fs_homepath" )[0] )
-	{
-		// If a custom homepath has been explicity set then
-		// that strongly implies that migration isn't desired
-		return qfalse;
-	}
-
-	const char *legacyHomePath = Sys_LegacyHomePath();
-
-	if( !*legacyHomePath || access( legacyHomePath, F_OK ) != 0 )
-	{
-		// The legacy home path doesn't exist
-		return qfalse;
-	}
-
-	char migrationRefusedPath[ MAX_OSPATH ];
-	Com_sprintf( migrationRefusedPath, sizeof( migrationRefusedPath ),
-		"%s/.xdgMigrationRefused", legacyHomePath );
-
-	// If the user hasn't already refused, ask if they want to migrate
-	if( access( migrationRefusedPath, F_OK ) != 0 )
-	{
-		dialogResult_t result = Sys_Dialog( DT_YES_NO, va(
-			"Modern games and applications store files in "
-			"directories according to the Free Desktop standard. "
-			"Here's what that would look like for %s:\n\n"
-			"Configuration files:\n  %s\n\n"
-			"Data files; pk3s, screenshots, logs, demos, etc.:\n  %s\n\n"
-			"Internal runtime files:\n  %s\n\n"
-			"At the moment all of these files are found here:\n  %s\n\n"
-			"Do you want to copy your files to these new directories?",
-			PRODUCT_NAME,
-			Sys_HomeConfigPath( ), Sys_HomeDataPath( ), Sys_HomeStatePath( ),
-			legacyHomePath ),
-			"Home Directory Files Upgrade" );
-
-		if( result == DR_YES )
-			return !Sys_MigrateToXDG( );
-
-		// Guard against asking again in future
-		fclose( fopen( migrationRefusedPath, "w" ) );
-	}
-
-	return qtrue;
-}
-
-/*
-==================
 Sys_DefaultHomeConfigPath
 ==================
 */
 char *Sys_DefaultHomeConfigPath(void)
 {
-	if( Sys_ShouldUseLegacyHomePath( ) )
-		return Sys_LegacyHomePath( );
+	char *legacy = Sys_LegacyHomePath( );
+	if( *legacy )
+		return legacy;
 
 	return Sys_HomeConfigPath( );
 }
@@ -459,8 +403,9 @@ Sys_DefaultHomeDataPath
 */
 char *Sys_DefaultHomeDataPath(void)
 {
-	if( Sys_ShouldUseLegacyHomePath( ) )
-		return Sys_LegacyHomePath( );
+	char *legacy = Sys_LegacyHomePath( );
+	if( *legacy )
+		return legacy;
 
 	return Sys_HomeDataPath( );
 }
@@ -472,8 +417,9 @@ Sys_DefaultHomeStatePath
 */
 char *Sys_DefaultHomeStatePath(void)
 {
-	if( Sys_ShouldUseLegacyHomePath( ) )
-		return Sys_LegacyHomePath( );
+	char *legacy = Sys_LegacyHomePath( );
+	if( *legacy )
+		return legacy;
 
 	return Sys_HomeStatePath( );
 }
