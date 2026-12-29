@@ -501,6 +501,9 @@ static float	LodErrorForVolume( vec3_t local, float radius ) {
 		d = 1;
 	}
 
+	if ( r_sofiaPopInFix && r_sofiaPopInFix->integer ) {
+		return ( r_lodCurveError->value * 2.0f ) / d;
+	}
 	return r_lodCurveError->value / d;
 }
 

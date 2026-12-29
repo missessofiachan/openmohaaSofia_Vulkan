@@ -61,6 +61,10 @@ static void test_zfar_ceilings(void) {
     assert(stdR.effectiveZFar <= VK_ZFAR_MAX_STD_DEPTH);
     assert(revR.effectiveZFar <= VK_ZFAR_MAX_REVERSED_Z);
     assert(revR.effectiveZFar > stdR.effectiveZFar);
+
+    assert(fabsf(R_SofiaPopInFadeScale(1.25f, 0) - 1.0f) < 1e-6f);
+    assert(fabsf(R_SofiaPopInFadeScale(1.25f, 1) - 2.5f) < 1e-6f);
+    assert(fabsf(R_SofiaPopInFadeScale(2.0f, 1) - 4.0f) < 1e-6f);
 }
 
 int main(void) {

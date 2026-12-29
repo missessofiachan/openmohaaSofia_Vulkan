@@ -183,6 +183,11 @@ static inline float R_SofiaClampViewDistScale(float viewDistScale) {
     return viewDistScale;
 }
 
+static inline float R_SofiaPopInFadeScale(float viewDistScale, int popInFix) {
+    if (!popInFix) return 1.0f;
+    return 2.0f * R_SofiaClampViewDistScale(viewDistScale);
+}
+
 static inline sofiaViewDistResult_t R_SofiaComputeViewDistances(
     float baseFarplaneDist,
     float baseFarplaneBias,

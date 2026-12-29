@@ -398,11 +398,9 @@ void R_AddStaticModelSurfaces(void)
                     shader = tr.shaders[dsurf->hShader[0]];
 
                     if (shader->numUnfoggedPasses == 1 && !r_nocull->integer) {
-                        float fadeScale = 1.0f;
-                        if (r_sofiaPopInFix && r_sofiaPopInFix->integer) {
-                            float vs = R_SofiaClampViewDistScale(r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f);
-                            fadeScale = (vs > 1.25f) ? vs : 1.25f;
-                        }
+                        float fadeScale = R_SofiaPopInFadeScale(
+                            r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f,
+                            (r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0);
                         switch (shader->unfoggedStages[0]->alphaGen) {
                         case AGEN_DIST_FADE:
                             if (R_DistanceCullPointAndRadius(
@@ -413,7 +411,7 @@ void R_AddStaticModelSurfaces(void)
                             }
                             break;
                         case AGEN_ONE_MINUS_DIST_FADE:
-                            if (R_DistanceCullPointAndRadius(shader->fDistNear, tiki_worldorigin, SM->cull_radius)
+                            if (R_DistanceCullPointAndRadius(shader->fDistNear * fadeScale, tiki_worldorigin, SM->cull_radius)
                                 == CULL_IN) {
                                 continue;
                             }
@@ -426,9 +424,9 @@ void R_AddStaticModelSurfaces(void)
                             }
                             break;
                         case AGEN_ONE_MINUS_TIKI_DIST_FADE:
-                            fDist = (shader->fDistNear + shader->fDistRange);
+                            fDist = (shader->fDistNear + shader->fDistRange) * fadeScale;
                             VectorSubtract(tiki_worldorigin, tr.viewParms.ori.origin, vDelta);
-                            if (VectorLengthSquared(vDelta) <= Square(shader->fDistNear)) {
+                            if (VectorLengthSquared(vDelta) <= Square(shader->fDistNear * fadeScale)) {
                                 continue;
                             }
                             break;

@@ -1120,6 +1120,12 @@ static void ComputeColors( shaderStage_t *pStage )
 		);
 		break;
 	case AGEN_DIST_FADE:
+		{
+			float fadeScale = R_SofiaPopInFadeScale(
+				r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f,
+				(r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0);
+			float effNear = tess.shader->fDistNear * fadeScale;
+			float effRange = tess.shader->fDistRange * fadeScale;
 		if (backEnd.currentStaticModel)
 		{
 			unsigned char alpha;
@@ -1133,7 +1139,7 @@ static void ComputeColors( shaderStage_t *pStage )
 				org[1] = tess.xyz[i][1] - DotProduct(v, backEnd.currentStaticModel->axis[1]);
 				org[2] = tess.xyz[i][2] - DotProduct(v, backEnd.currentStaticModel->axis[2]);
 			
-				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
+				len = (VectorLength(org) - effNear) / effRange;
 				if (len < 0) {
 					alpha = 0xff;
 				} else if (len > 1) {
@@ -1162,7 +1168,7 @@ static void ComputeColors( shaderStage_t *pStage )
 				}
 
 				
-				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
+				len = (VectorLength(org) - effNear) / effRange;
 				if (len < 0) {
 					alpha = 0xff;
 				} else if (len > 1) {
@@ -1173,8 +1179,15 @@ static void ComputeColors( shaderStage_t *pStage )
                 tess.svars.colors[i][3] = alpha;
 			}
 		}
+		}
 		break;
 	case AGEN_ONE_MINUS_DIST_FADE:
+		{
+			float fadeScale = R_SofiaPopInFadeScale(
+				r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f,
+				(r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0);
+			float effNear = tess.shader->fDistNear * fadeScale;
+			float effRange = tess.shader->fDistRange * fadeScale;
 		if (backEnd.currentStaticModel)
 		{
 			unsigned char alpha;
@@ -1188,7 +1201,7 @@ static void ComputeColors( shaderStage_t *pStage )
                 org[1] = tess.xyz[i][1] - DotProduct(v, backEnd.currentStaticModel->axis[1]);
                 org[2] = tess.xyz[i][2] - DotProduct(v, backEnd.currentStaticModel->axis[2]);
 			
-				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
+				len = (VectorLength(org) - effNear) / effRange;
 				if (len < 0) {
 					alpha = 0;
 				} else if (len > 1) {
@@ -1217,7 +1230,7 @@ static void ComputeColors( shaderStage_t *pStage )
 				}
 
 				
-				len = (VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange;
+				len = (VectorLength(org) - effNear) / effRange;
 				if (len < 0) {
 					alpha = 0;
 				} else if (len > 1) {
@@ -1228,11 +1241,17 @@ static void ComputeColors( shaderStage_t *pStage )
                 tess.svars.colors[i][3] = alpha;
 			}
 		}
+		}
 		break;
     case AGEN_TIKI_DIST_FADE:
     case AGEN_ONE_MINUS_TIKI_DIST_FADE:
 		{
 			unsigned char alpha;
+			float fadeScale = R_SofiaPopInFadeScale(
+				r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f,
+				(r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0);
+			float effNear = tess.shader->fDistNear * fadeScale;
+			float effRange = tess.shader->fDistRange * fadeScale;
 
 			if (backEnd.currentStaticModel)
 			{
@@ -1244,8 +1263,8 @@ static void ComputeColors( shaderStage_t *pStage )
 				VectorSubtract(backEnd.currentStaticModel->origin, backEnd.viewParms.ori.origin, org);
 
 				lenSqr = VectorLengthSquared(org);
-                fDistNearSqr = tess.shader->fDistNear * tess.shader->fDistNear;
-                fDistFarSqr = (tess.shader->fDistNear + tess.shader->fDistRange) * (tess.shader->fDistNear + tess.shader->fDistRange);
+                fDistNearSqr = effNear * effNear;
+                fDistFarSqr = (effNear + effRange) * (effNear + effRange);
 				if (lenSqr <= fDistNearSqr) {
 					alpha = 0;
 				} else if (lenSqr >= fDistFarSqr) {
@@ -1254,7 +1273,7 @@ static void ComputeColors( shaderStage_t *pStage )
 					float len;
 
 					len = VectorLength(org);
-					alpha = (((VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange) * 255.0);
+					alpha = (((VectorLength(org) - effNear) / effRange) * 255.0);
 				}
 
 				if (pStage->alphaGen == AGEN_TIKI_DIST_FADE) {
@@ -1271,8 +1290,8 @@ static void ComputeColors( shaderStage_t *pStage )
 				VectorSubtract(backEnd.currentEntity->e.origin, backEnd.viewParms.ori.origin, org);
 
 				lenSqr = VectorLengthSquared(org);
-				fDistNearSqr = tess.shader->fDistNear * tess.shader->fDistNear;
-				fDistFarSqr = (tess.shader->fDistNear + tess.shader->fDistRange) * (tess.shader->fDistNear + tess.shader->fDistRange);
+				fDistNearSqr = effNear * effNear;
+				fDistFarSqr = (effNear + effRange) * (effNear + effRange);
 				if (lenSqr <= fDistNearSqr) {
 					alpha = 0;
 				} else if (lenSqr >= fDistFarSqr) {
@@ -1281,7 +1300,7 @@ static void ComputeColors( shaderStage_t *pStage )
 					float len;
 
                     len = VectorLength(org);
-                    alpha = (((VectorLength(org) - tess.shader->fDistNear) / tess.shader->fDistRange) * 255.0);
+                    alpha = (((VectorLength(org) - effNear) / effRange) * 255.0);
 				}
 
 				if (pStage->alphaGen == AGEN_TIKI_DIST_FADE) {

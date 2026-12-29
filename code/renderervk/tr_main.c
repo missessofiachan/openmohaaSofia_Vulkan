@@ -1107,7 +1107,11 @@ qboolean SurfIsOffscreen(const srfSurfaceFace_t* surface, shader_t* shader, int 
 
 	if (shader->fDistRange > 0.0)
 	{
-		if (shortest > Square(shader->fDistRange))
+		float fadeScale = R_SofiaPopInFadeScale(
+			r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f,
+			(r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0);
+		float effRange = shader->fDistRange * fadeScale;
+		if (shortest > Square(effRange))
 		{
 			return qtrue;
 		}
