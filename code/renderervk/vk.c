@@ -1574,6 +1574,7 @@ qboolean VK_Init(
     memset(&s_vk, 0, sizeof(s_vk));
 
     if (!VK_LoadGlobalProcs(getInstanceProcAddr)) {
+        ri.Printf(PRINT_WARNING, "VK_Init: VK_LoadGlobalProcs failed\n");
         return qfalse;
     }
 
@@ -1592,21 +1593,25 @@ qboolean VK_Init(
     ici.ppEnabledExtensionNames = instanceExts;
 
     if (qvkCreateInstance(&ici, NULL, &s_vk.instance) != VK_SUCCESS) {
+        ri.Printf(PRINT_WARNING, "VK_Init: vkCreateInstance failed\n");
         return qfalse;
     }
 
     if (!VK_LoadInstanceProcs(s_vk.instance)) {
+        ri.Printf(PRINT_WARNING, "VK_Init: VK_LoadInstanceProcs failed\n");
         VK_Shutdown();
         return qfalse;
     }
 
     if (!createSurfaceFn || !createSurfaceFn(s_vk.instance, &s_vk.surface, userData)) {
+        ri.Printf(PRINT_WARNING, "VK_Init: createSurfaceFn failed\n");
         VK_Shutdown();
         return qfalse;
     }
 
     qvkEnumeratePhysicalDevices(s_vk.instance, &devCount, NULL);
     if (devCount == 0) {
+        ri.Printf(PRINT_WARNING, "VK_Init: no physical devices\n");
         VK_Shutdown();
         return qfalse;
     }
@@ -1654,6 +1659,7 @@ qboolean VK_Init(
     free(devs);
 
     if (!s_vk.physDevice) {
+        ri.Printf(PRINT_WARNING, "VK_Init: no suitable physDevice\n");
         VK_Shutdown();
         return qfalse;
     }
@@ -1698,14 +1704,16 @@ qboolean VK_Init(
         dci.enabledExtensionCount   = 1;
         dci.ppEnabledExtensionNames = devExts;
         dci.pEnabledFeatures        = &enabledFeatures;
-    }
 
-    if (qvkCreateDevice(s_vk.physDevice, &dci, NULL, &s_vk.device) != VK_SUCCESS) {
-        VK_Shutdown();
-        return qfalse;
+        if (qvkCreateDevice(s_vk.physDevice, &dci, NULL, &s_vk.device) != VK_SUCCESS) {
+            ri.Printf(PRINT_WARNING, "VK_Init: vkCreateDevice failed\n");
+            VK_Shutdown();
+            return qfalse;
+        }
     }
 
     if (!VK_LoadDeviceProcs(s_vk.device)) {
+        ri.Printf(PRINT_WARNING, "VK_Init: VK_LoadDeviceProcs failed\n");
         VK_Shutdown();
         return qfalse;
     }
