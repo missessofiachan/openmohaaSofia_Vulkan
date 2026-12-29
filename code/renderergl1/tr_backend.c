@@ -21,6 +21,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 
+#ifndef GL_SAMPLE_ALPHA_TO_COVERAGE
+#define GL_SAMPLE_ALPHA_TO_COVERAGE 0x809E
+#endif
+
 backEndData_t	*backEndData;
 backEndState_t	backEnd;
 
@@ -405,22 +409,35 @@ void GL_State( unsigned long stateBits )
 	//
 	if ( diff & GLS_ATEST_BITS )
 	{
+		qboolean a2c = ( r_ext_multisample && r_ext_multisample->integer > 1 && r_alphaToCoverage && r_alphaToCoverage->integer ) ? qtrue : qfalse;
 		switch (stateBits & GLS_ATEST_BITS)
 		{
 		case 0:
 			qglDisable(GL_ALPHA_TEST);
+			if ( r_ext_multisample && r_ext_multisample->integer > 1 ) {
+				qglDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+			}
 			break;
 		case GLS_ATEST_GT_0:
 			qglEnable(GL_ALPHA_TEST);
 			qglAlphaFunc(GL_GREATER, 0.05f);
+			if ( a2c ) {
+				qglEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+			}
 			break;
 		case GLS_ATEST_LT_80:
 			qglEnable(GL_ALPHA_TEST);
 			qglAlphaFunc(GL_LESS, 0.5f);
+			if ( r_ext_multisample && r_ext_multisample->integer > 1 ) {
+				qglDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+			}
 			break;
 		case GLS_ATEST_GE_80:
 			qglEnable(GL_ALPHA_TEST);
 			qglAlphaFunc(GL_GEQUAL, 0.5f);
+			if ( a2c ) {
+				qglEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+			}
 			break;
 		case GLS_ATEST_LT_FOLIAGE1:
 			qglEnable(GL_ALPHA_TEST);

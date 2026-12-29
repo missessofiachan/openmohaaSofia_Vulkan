@@ -26,10 +26,15 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 
 ### Engine & Input
 - **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
-- **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Migrated from SDL2 to native SDL3 with `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
-- **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `pk3cache.dat` across `main`, `mainta`, and `maintt`.
+- **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Migrated from SDL2 to native SDL3 with `SDL_WINDOW_HIGH_PIXEL_DENSITY` (Wayland HiDPI 4K), borderless desktop fullscreen, `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
+- **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `~/.local/share/openmohaa/pk3cache.dat` across `main`, `mainta`, and `maintt`.
 - **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
-- **Cross-Expansion Shared Config (`main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) so Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`) stay synced.
+- **Cross-Expansion Shared Config (`~/.config/openmohaa/main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) so Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`) stay synced.
+
+### Graphics (OpenGL1)
+- **16x Anisotropic Filtering & Negative LOD Bias:** `r_ext_texture_filter_anisotropic 1`, `r_ext_max_anisotropy 16`, and `r_mipLodBias -0.35` applied to both standard and compressed `.dds` textures.
+- **MSAA + Alpha-to-Coverage:** `r_ext_multisample 4` with `r_alphaToCoverage 1` (`GL_SAMPLE_ALPHA_TO_COVERAGE`) for smooth foliage, fences, and grates.
+- **1080p / 1440p / 4K Resolution Modes:** Added `r_mode 12` (`1920x1080`), `r_mode 13` (`2560x1440`), and `r_mode 14` (`3840x2160`).
 
 ### Audio (OpenAL Soft)
 - **Cubic / BSinc24 Resampling (`s_sofiaResampler 2`):** Live-updatable `AL_SOFT_source_resampler` presets (`0`=default, `1`=Linear, `2`=Cubic, `3`=BSinc12, `4`=BSinc24) for 22 kHz WWII gunshots and voices.

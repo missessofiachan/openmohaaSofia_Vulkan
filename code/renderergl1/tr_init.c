@@ -91,6 +91,7 @@ cvar_t	*r_ext_texture_env_combine;
 cvar_t	*r_ext_aniso_filter;
 cvar_t	*r_ext_max_anisotropy;
 cvar_t	*r_mipLodBias;
+cvar_t	*r_alphaToCoverage;
 cvar_t	*r_forceClampToEdge;
 cvar_t	*r_geForce3WorkAround;
 cvar_t	*r_reset_tc_array;
@@ -1563,7 +1564,8 @@ void R_Register( void )
 	r_loadjpg = ri.Cvar_Get("r_loadjpg", "1", CVAR_LATCH);
 	r_loadftx = ri.Cvar_Get("r_loadftx", "0", CVAR_LATCH);
 
-	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH);
+	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "4", CVAR_ARCHIVE | CVAR_LATCH);
+	r_alphaToCoverage = ri.Cvar_Get("r_alphaToCoverage", "1", CVAR_ARCHIVE);
 	r_noborder = ri.Cvar_Get("r_noborder", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	r_ext_texture_filter_anisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic",
 		"1", CVAR_ARCHIVE | CVAR_LATCH);

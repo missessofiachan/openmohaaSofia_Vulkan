@@ -26,6 +26,8 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "r_ext_texture_filter_anisotropic", "1", CVAR_ARCHIVE | CVAR_LATCH, "0/1: Enable anisotropic texture filtering" },
     { "r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH, "1-16: Maximum anisotropic filtering level" },
     { "r_mipLodBias",         "-0.35", CVAR_ARCHIVE, "-2.0..2.0: Mipmap LOD bias for sharper textures" },
+    { "r_ext_multisample",    "4", CVAR_ARCHIVE | CVAR_LATCH, "0/2/4/8: Hardware MSAA sample count" },
+    { "r_alphaToCoverage",    "1", CVAR_ARCHIVE, "0/1: Alpha-to-coverage smoothing for foliage/fences under MSAA" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {
@@ -37,7 +39,10 @@ static inline void Cvar_RegisterSofiaDefaults( void ) {
 
 static inline void Cvar_WriteSofiaVariables( void ) {
     char         path[MAX_OSPATH];
-    const char  *homePath = Cvar_VariableString( "fs_homepath" );
+    const char  *homePath = Cvar_VariableString( "fs_homeconfigpath" );
+    if ( !homePath || !homePath[0] ) {
+        homePath = Cvar_VariableString( "fs_homepath" );
+    }
     FILE        *f;
     size_t       i;
 
