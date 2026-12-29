@@ -22,6 +22,7 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | `r_sofiaRenderScale` | `1.0` | `0.5`–`2.0` | Vulkan internal 3D render scale (supersampling/downsampling). |
 | `r_sofiaViewDistScale` | `1.25` | `1.0`–`8.0` | Vulkan outdoor fog/view-distance multiplier (`1.0` = vanilla). |
 | `r_sofiaPopInFix` | `1` | `0` / `1` | Pad farplane culling past fog and relax terrain/model/curve LOD pop-in. |
+| `r_sofiaNoVis` | `-1` | `-1` / `0` / `1` | Bypass BSP PVS leaf culling (`-1`=auto at `>= 2.0x`, `0`=off, `1`=on). |
 | `r_sofiaSoftParticles` | `1` | `0` / `1` | Vulkan depth-aware soft particles (smooth fade against world/models). |
 | `r_sofiaSoftParticleRange` | `24.0` | `4.0`–`128.0` | Soft particle linear depth fade distance in world units. |
 | `r_ext_texture_filter_anisotropic` | `1` | `0` / `1` | Enable anisotropic texture filtering (latched). |

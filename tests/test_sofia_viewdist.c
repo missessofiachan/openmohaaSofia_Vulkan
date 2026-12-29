@@ -66,6 +66,13 @@ static void test_zfar_ceilings(void) {
     assert(fabsf(R_SofiaPopInFadeScale(1.25f, 0) - 1.0f) < 1e-6f);
     assert(fabsf(R_SofiaPopInFadeScale(1.25f, 1) - 2.5f) < 1e-6f);
     assert(fabsf(R_SofiaPopInFadeScale(2.0f, 1) - 4.0f) < 1e-6f);
+
+    assert(R_SofiaShouldBypassPVS(0, 1, 8.0f) == 0);
+    assert(R_SofiaShouldBypassPVS(1, 0, 1.0f) == 1);
+    assert(R_SofiaShouldBypassPVS(-1, 1, 1.25f) == 0);
+    assert(R_SofiaShouldBypassPVS(-1, 1, 2.0f) == 1);
+    assert(R_SofiaShouldBypassPVS(-1, 1, 8.0f) == 1);
+    assert(R_SofiaShouldBypassPVS(-1, 0, 8.0f) == 0);
 }
 
 int main(void) {

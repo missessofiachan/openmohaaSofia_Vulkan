@@ -1502,6 +1502,7 @@ extern cvar_t	*r_alphaToCoverage;
 extern cvar_t	*r_sofiaRenderScale;
 extern cvar_t	*r_sofiaViewDistScale;
 extern cvar_t	*r_sofiaPopInFix;
+extern cvar_t	*r_sofiaNoVis;
 extern cvar_t	*r_sofiaSoftParticles;
 extern cvar_t	*r_sofiaSoftParticleRange;
 extern cvar_t	*r_hdr;

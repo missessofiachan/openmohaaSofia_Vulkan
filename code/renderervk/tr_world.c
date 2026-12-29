@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include "vk_viewdist_math.h"
 
 
 
@@ -812,11 +813,18 @@ static void R_MarkLeaves (void) {
 	// if the cluster is the same and the area visibility matrix
 	// hasn't changed, we don't need to mark everything again
 
+	static int lastSofiaNoVis = -1;
+	int sofiaNoVis = R_SofiaShouldBypassPVS(
+		r_sofiaNoVis ? r_sofiaNoVis->integer : -1,
+		(r_sofiaPopInFix && r_sofiaPopInFix->integer) ? 1 : 0,
+		r_sofiaViewDistScale ? r_sofiaViewDistScale->value : 1.0f);
+
 	// if r_showcluster was just turned on, remark everything 
 	if ( tr.viewCluster == cluster && !tr.refdef.areamaskModified 
-		&& !r_showcluster->modified ) {
+		&& !r_showcluster->modified && lastSofiaNoVis == sofiaNoVis ) {
 		return;
 	}
+	lastSofiaNoVis = sofiaNoVis;
 
 	if ( r_showcluster->modified || r_showcluster->integer ) {
 		r_showcluster->modified = qfalse;
@@ -828,7 +836,7 @@ static void R_MarkLeaves (void) {
 	tr.visCount++;
 	tr.viewCluster = cluster;
 
-	if ( r_novis->integer || tr.viewCluster == -1 ) {
+	if ( r_novis->integer || sofiaNoVis || tr.viewCluster == -1 ) {
 		for (i=0 ; i<tr.world->numnodes ; i++) {
 			if (tr.world->nodes[i].contents != CONTENTS_SOLID) {
 				tr.world->nodes[i].visframe = tr.visCount;

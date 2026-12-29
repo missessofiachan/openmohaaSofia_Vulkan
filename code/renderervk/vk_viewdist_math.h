@@ -24,6 +24,12 @@ static inline float R_SofiaPopInFadeScale(float viewDistScale, int popInFix) {
     return 2.0f * R_SofiaClampViewDistScale(viewDistScale);
 }
 
+static inline int R_SofiaShouldBypassPVS(int noVisMode, int popInFix, float viewDistScale) {
+    if (noVisMode > 0) return 1;
+    if (noVisMode == 0) return 0;
+    return (popInFix && R_SofiaClampViewDistScale(viewDistScale) >= 2.0f) ? 1 : 0;
+}
+
 static inline sofiaViewDistResult_t R_SofiaComputeViewDistances(
     float baseFarplaneDist,
     float baseFarplaneBias,
