@@ -417,7 +417,13 @@ static void IN_DeactivateMouse( qboolean isFullscreen )
 
 		// Don't warp the mouse unless the cursor is within the window
 		if( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS )
-			SDL_WarpMouseInWindow( SDL_window, cls.glconfig.vidWidth / 2, cls.glconfig.vidHeight / 2 );
+		{
+			int lw = 0, lh = 0;
+			SDL_GetWindowSize( SDL_window, &lw, &lh );
+			if ( lw > 0 && lh > 0 ) {
+				SDL_WarpMouseInWindow( SDL_window, (float)lw * 0.5f, (float)lh * 0.5f );
+			}
+		}
 
 		mouseActive = qfalse;
 	}
@@ -486,7 +492,7 @@ static void IN_InitJoystick( void )
 	if (!SDL_WasInit(SDL_INIT_JOYSTICK))
 	{
 		Com_DPrintf("Calling SDL_Init(SDL_INIT_JOYSTICK)...\n");
-		if (SDL_Init(SDL_INIT_JOYSTICK) != 0)
+		if (!SDL_Init(SDL_INIT_JOYSTICK))
 		{
 			Com_DPrintf("SDL_Init(SDL_INIT_JOYSTICK) failed: %s\n", SDL_GetError());
 			return;
@@ -497,7 +503,7 @@ static void IN_InitJoystick( void )
 	if (!SDL_WasInit(SDL_INIT_GAMEPAD))
 	{
 		Com_DPrintf("Calling SDL_Init(SDL_INIT_GAMEPAD)...\n");
-		if (SDL_Init(SDL_INIT_GAMEPAD) != 0)
+		if (!SDL_Init(SDL_INIT_GAMEPAD))
 		{
 			Com_DPrintf("SDL_Init(SDL_INIT_GAMEPAD) failed: %s\n", SDL_GetError());
 			return;
@@ -1180,16 +1186,15 @@ static void IN_ProcessEvents( void )
 			/* SDL3 top-level window events */
 					case SDL_EVENT_WINDOW_RESIZED:
 						{
-							int width, height;
-
-							width = e.window.data1;
-							height = e.window.data2;
+							int width = 0, height = 0;
 
 							// ignore this event on fullscreen
 							if( cls.glconfig.isFullscreen )
 							{
 								break;
 							}
+
+							SDL_GetWindowSizeInPixels( SDL_window, &width, &height );
 
 							// check if size actually changed
 							if( cls.glconfig.vidWidth == width && cls.glconfig.vidHeight == height )

@@ -476,11 +476,12 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 	if (mode == -2)
 	{
-		// use desktop video resolution
+		// use desktop video resolution (physical pixels)
 		if( desktopMode.h > 0 )
 		{
-			glConfig.vidWidth = desktopMode.w;
-			glConfig.vidHeight = desktopMode.h;
+			float density = ( desktopMode.pixel_density > 0.0f ) ? desktopMode.pixel_density : 1.0f;
+			glConfig.vidWidth = (int)( (float)desktopMode.w * density + 0.5f );
+			glConfig.vidHeight = (int)( (float)desktopMode.h * density + 0.5f );
 		}
 		else
 		{
@@ -499,11 +500,14 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	}
 	ri.Printf( PRINT_ALL, " %d %d\n", glConfig.vidWidth, glConfig.vidHeight);
 
-	// Center window
+	// Center window (in logical points)
 	if( r_centerWindow->integer && !fullscreen )
 	{
-		x = ( desktopMode.w / 2 ) - ( glConfig.vidWidth / 2 );
-		y = ( desktopMode.h / 2 ) - ( glConfig.vidHeight / 2 );
+		float density = ( desktopMode.pixel_density > 0.0f ) ? desktopMode.pixel_density : 1.0f;
+		int winW = (int)( (float)glConfig.vidWidth / density + 0.5f );
+		int winH = (int)( (float)glConfig.vidHeight / density + 0.5f );
+		x = ( desktopMode.w / 2 ) - ( winW / 2 );
+		y = ( desktopMode.h / 2 ) - ( winH / 2 );
 	}
 
 	// Destroy existing state if it exists
@@ -738,7 +742,9 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 					break;
 				}
 			}
-			SDL_SetWindowPosition( SDL_window, x, y );
+			if ( !fullscreen && x != SDL_WINDOWPOS_UNDEFINED && y != SDL_WINDOWPOS_UNDEFINED ) {
+				SDL_SetWindowPosition( SDL_window, x, y );
+			}
 			SDL_GetWindowSizeInPixels( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
 
 			SDL_glContext = SDL_GL_CreateContext( SDL_window );
@@ -806,7 +812,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		qglClear( GL_COLOR_BUFFER_BIT );
 		SDL_GL_SwapWindow( SDL_window );
 
-		if( SDL_GL_SetSwapInterval( r_swapInterval->integer ) == -1 )
+		if( !SDL_GL_SetSwapInterval( r_swapInterval->integer ) )
 		{
 			ri.Printf( PRINT_DEVELOPER, "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError( ) );
 		}
@@ -855,7 +861,7 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qbool
 	{
 		const char *driverName;
 
-		if (SDL_Init(SDL_INIT_VIDEO) != 0)
+		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			ri.Printf( PRINT_ALL, "SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());
 			return qfalse;
@@ -1218,7 +1224,10 @@ void GLimp_EndFrame( void )
 
 		if( needToToggle )
 		{
-			sdlToggled = SDL_SetWindowFullscreen( SDL_window, r_fullscreen->integer ) >= 0;
+			if ( r_fullscreen->integer ) {
+				SDL_SetWindowFullscreenMode( SDL_window, NULL );
+			}
+			sdlToggled = SDL_SetWindowFullscreen( SDL_window, r_fullscreen->integer != 0 ) ? qtrue : qfalse;
 
 			// SDL_WM_ToggleFullScreen didn't work, so do it the slow way
 			if( !sdlToggled )
