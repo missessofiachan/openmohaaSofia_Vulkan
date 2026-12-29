@@ -91,7 +91,7 @@ static void FS_PK3Cache_Load(void)
 	if (!fs_pk3Cache || !fs_pk3Cache->integer) {
 		return;
 	}
-	home = Cvar_VariableString("fs_homepath");
+	home = Cvar_VariableString("fs_homedatapath");
 	if (!home || !home[0]) {
 		return;
 	}
@@ -165,7 +165,7 @@ static void FS_PK3Cache_Save(void)
 	if (!s_pk3CacheDirty || !fs_pk3Cache || !fs_pk3Cache->integer) {
 		return;
 	}
-	home = Cvar_VariableString("fs_homepath");
+	home = Cvar_VariableString("fs_homedatapath");
 	if (!home || !home[0]) {
 		return;
 	}
