@@ -540,7 +540,9 @@ static VkFormat VK_ChooseDepthFormat(void) {
     for (i = 0; i < 3; i++) {
         VkFormatProperties props;
         qvkGetPhysicalDeviceFormatProperties(s_vk.physDevice, candidates[i], &props);
-        if (props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) {
+        if ((props.optimalTilingFeatures &
+             (VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) ==
+            (VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) {
             if (candidates[i] == VK_FORMAT_D24_UNORM_S8_UINT) {
                 ri.Printf(PRINT_ALL, "Vulkan: float depth unavailable, falling back to D24_UNORM_S8_UINT (reduced Reversed-Z precision)\n");
             }
@@ -613,15 +615,18 @@ static qboolean VK_CreateImage2D(
     if (qvkAllocateMemory(s_vk.device, &mai, NULL, outMem) != VK_SUCCESS) return qfalse;
     qvkBindImageMemory(s_vk.device, *outImg, *outMem, 0);
 
-    memset(&ivci, 0, sizeof(ivci));
-    ivci.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    ivci.image    = *outImg;
-    ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    ivci.format   = fmt;
-    ivci.subresourceRange.aspectMask = aspect;
-    ivci.subresourceRange.levelCount = 1;
-    ivci.subresourceRange.layerCount = 1;
-    return qvkCreateImageView(s_vk.device, &ivci, NULL, outView) == VK_SUCCESS ? qtrue : qfalse;
+    if (outView) {
+        memset(&ivci, 0, sizeof(ivci));
+        ivci.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        ivci.image    = *outImg;
+        ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        ivci.format   = fmt;
+        ivci.subresourceRange.aspectMask = aspect;
+        ivci.subresourceRange.levelCount = 1;
+        ivci.subresourceRange.layerCount = 1;
+        return qvkCreateImageView(s_vk.device, &ivci, NULL, outView) == VK_SUCCESS ? qtrue : qfalse;
+    }
+    return qtrue;
 }
 
 static qboolean VK_CreateSceneTargets(void) {
@@ -677,24 +682,46 @@ static qboolean VK_CreateSceneTargets(void) {
             s_vk.sceneExtent.width, s_vk.sceneExtent.height, s_vk.depthFormat,
             s_vk.msaaSamples,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
-                ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
-                : VK_IMAGE_ASPECT_DEPTH_BIT,
-            &s_vk.depthImage, &s_vk.depthMemory, &s_vk.depthView)) {
+            VK_IMAGE_ASPECT_DEPTH_BIT,
+            &s_vk.depthImage, &s_vk.depthMemory, NULL)) {
+        ri.Printf(PRINT_WARNING, "Vulkan: depthImage creation failed\n");
         return qfalse;
     }
 
     {
+        VkImageViewUsageCreateInfo depthAttUsage;
+        VkImageViewUsageCreateInfo depthSampUsage;
         VkImageViewCreateInfo dsiv;
+
+        memset(&depthAttUsage, 0, sizeof(depthAttUsage));
+        depthAttUsage.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO;
+        depthAttUsage.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+
         memset(&dsiv, 0, sizeof(dsiv));
         dsiv.sType                           = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        dsiv.pNext                           = &depthAttUsage;
         dsiv.image                           = s_vk.depthImage;
         dsiv.viewType                        = VK_IMAGE_VIEW_TYPE_2D;
         dsiv.format                          = s_vk.depthFormat;
-        dsiv.subresourceRange.aspectMask     = VK_IMAGE_ASPECT_DEPTH_BIT;
+        dsiv.subresourceRange.aspectMask     =
+            (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
+                ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                : VK_IMAGE_ASPECT_DEPTH_BIT;
         dsiv.subresourceRange.levelCount     = 1;
         dsiv.subresourceRange.layerCount     = 1;
+        if (qvkCreateImageView(s_vk.device, &dsiv, NULL, &s_vk.depthView) != VK_SUCCESS) {
+            ri.Printf(PRINT_WARNING, "Vulkan: depthView creation failed\n");
+            return qfalse;
+        }
+
+        memset(&depthSampUsage, 0, sizeof(depthSampUsage));
+        depthSampUsage.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO;
+        depthSampUsage.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+
+        dsiv.pNext                       = &depthSampUsage;
+        dsiv.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
         if (qvkCreateImageView(s_vk.device, &dsiv, NULL, &s_vk.depthSampleView) != VK_SUCCESS) {
+            ri.Printf(PRINT_WARNING, "Vulkan: depthSampleView creation failed\n");
             return qfalse;
         }
     }
@@ -1912,27 +1939,9 @@ qboolean VK_Init(
         }
     }
 
-    if (!VK_CreateSwapchain()) {
-        VK_Shutdown();
-        return qfalse;
-    }
-
     {
         VkPushConstantRange cpcr;
         VkPipelineLayoutCreateInfo cplci;
-        VkPipelineShaderStageCreateInfo cstages[2];
-        VkPipelineVertexInputStateCreateInfo cvi;
-        VkPipelineInputAssemblyStateCreateInfo cia;
-        VkPipelineViewportStateCreateInfo cvp;
-        VkPipelineRasterizationStateCreateInfo crs;
-        VkPipelineMultisampleStateCreateInfo cms;
-        VkPipelineDepthStencilStateCreateInfo cds;
-        VkPipelineColorBlendAttachmentState ccba;
-        VkPipelineColorBlendStateCreateInfo ccb;
-        VkDynamicState cdynStates[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-        VkPipelineDynamicStateCreateInfo cdyn;
-        VkGraphicsPipelineCreateInfo cgpci;
-
         cpcr.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         cpcr.offset     = 0;
         cpcr.size       = sizeof(vkCompositePush_t);
@@ -1961,6 +1970,27 @@ qboolean VK_Init(
             VK_Shutdown();
             return qfalse;
         }
+    }
+
+    if (!VK_CreateSwapchain()) {
+        ri.Printf(PRINT_WARNING, "Vulkan: VK_CreateSwapchain failed\n");
+        VK_Shutdown();
+        return qfalse;
+    }
+
+    {
+        VkPipelineShaderStageCreateInfo cstages[2];
+        VkPipelineVertexInputStateCreateInfo cvi;
+        VkPipelineInputAssemblyStateCreateInfo cia;
+        VkPipelineViewportStateCreateInfo cvp;
+        VkPipelineRasterizationStateCreateInfo crs;
+        VkPipelineMultisampleStateCreateInfo cms;
+        VkPipelineDepthStencilStateCreateInfo cds;
+        VkPipelineColorBlendAttachmentState ccba;
+        VkPipelineColorBlendStateCreateInfo ccb;
+        VkDynamicState cdynStates[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+        VkPipelineDynamicStateCreateInfo cdyn;
+        VkGraphicsPipelineCreateInfo cgpci;
 
         memset(cstages, 0, sizeof(cstages));
         cstages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
