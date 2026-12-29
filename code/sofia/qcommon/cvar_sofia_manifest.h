@@ -50,6 +50,8 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "s_sofiaMicroVar",      "1", CVAR_ARCHIVE, "0/1: Anti-repetition pitch/gain micro-variation" },
     { "s_sofiaSourceRadius",  "1", CVAR_ARCHIVE, "0/1: Volumetric AL_SOFT_source_radius" },
     { "s_sofiaBlastDuck",     "1", CVAR_ARCHIVE, "0/1: Blast concussion ducking" },
+    { "cg_sofiaBlood",        "1", CVAR_ARCHIVE, "0/1: Blood splatter decals on walls and floors from flesh impacts" },
+    { "cg_sofiaBloodScale",   "1.0", CVAR_ARCHIVE, "0.25-3.0: Blood splatter decal size multiplier" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {

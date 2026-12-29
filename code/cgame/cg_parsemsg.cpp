@@ -845,6 +845,8 @@ void CG_AddBulletTracers()
     bullet_tracers_count        = 0;
 }
 
+static void CG_SofiaSpawnBloodDecals(const vec3_t pos, const vec3_t norm, int large);
+
 void CG_AddBulletImpacts()
 {
     int    i;
@@ -1004,7 +1006,61 @@ void CG_AddBulletImpacts()
             }
         }
 
+        for (i = 0; i < flesh_impact_count; i++) {
+            CG_SofiaSpawnBloodDecals(flesh_impact_pos[i], flesh_impact_norm[i], flesh_impact_large[i]);
+        }
+
         flesh_impact_count = 0;
+    }
+}
+
+static void CG_SofiaSpawnBloodDecals(const vec3_t pos, const vec3_t norm, int large)
+{
+    trace_t   tr;
+    vec3_t    start, end;
+    float     scale;
+    qhandle_t shader;
+
+    if (!cg_sofiaBlood || !cg_sofiaBlood->integer) {
+        return;
+    }
+
+    shader = cgs.media.sofiaBloodMarkShaders[rand() & 3];
+    if (!shader) {
+        return;
+    }
+
+    scale = cg_sofiaBloodScale ? cg_sofiaBloodScale->value : 1.0f;
+    if (scale < 0.25f) scale = 0.25f;
+    if (scale > 3.0f)  scale = 3.0f;
+
+    /* Wall / cover splatter behind target */
+    VectorMA(pos, -112.0f, norm, end);
+    CG_Trace(&tr, pos, vec3_origin, vec3_origin, end, ENTITYNUM_NONE, MASK_MARK, qfalse, qtrue, "CG_SofiaBloodWall");
+    if (tr.fraction < 1.0f && !tr.startsolid && !(tr.surfaceFlags & (SURF_NOIMPACT | SURF_SKY))) {
+        float wallSize = (large ? 20.0f : 13.0f) * scale * (0.85f + 0.3f * random());
+        CG_ImpactMark(
+            shader, tr.endpos, tr.plane.normal, random() * 360.0f,
+            wallSize, wallSize, 0.9f, 0.9f, 0.9f, 0.92f,
+            qtrue, qfalse, qtrue, qfalse, 0.5f, 0.5f
+        );
+    }
+
+    /* Floor / snow / terrain splatter below target */
+    VectorCopy(pos, start);
+    start[0] += crandom() * 12.0f;
+    start[1] += crandom() * 12.0f;
+    VectorCopy(start, end);
+    end[2] -= 96.0f;
+    CG_Trace(&tr, start, vec3_origin, vec3_origin, end, ENTITYNUM_NONE, MASK_MARK, qfalse, qtrue, "CG_SofiaBloodFloor");
+    if (tr.fraction < 1.0f && !tr.startsolid && !(tr.surfaceFlags & (SURF_NOIMPACT | SURF_SKY))) {
+        qhandle_t shader2 = cgs.media.sofiaBloodMarkShaders[rand() & 3];
+        float floorSize = (large ? 18.0f : 12.0f) * scale * (0.85f + 0.3f * random());
+        CG_ImpactMark(
+            shader2 ? shader2 : shader, tr.endpos, tr.plane.normal, random() * 360.0f,
+            floorSize, floorSize, 0.85f, 0.85f, 0.85f, 0.88f,
+            qtrue, qfalse, qtrue, qfalse, 0.5f, 0.5f
+        );
     }
 }
 

@@ -79,6 +79,8 @@ cvar_t *cg_animationviewmodel;
 cvar_t *cg_hitmessages;
 cvar_t *cg_acidtrip;
 cvar_t *cg_hud;
+cvar_t *cg_sofiaBlood;
+cvar_t *cg_sofiaBloodScale;
 cvar_t *cg_huddraw_force;
 cvar_t *cg_drawsvlag;
 cvar_t *cg_crosshair;
@@ -168,6 +170,8 @@ void CG_RegisterCvars(void)
     cg_hitmessages                = cgi.Cvar_Get("cg_hitmessages", "1", CVAR_ARCHIVE);
     cg_acidtrip                   = cgi.Cvar_Get("cg_acidtrip", "0", CVAR_CHEAT);
     cg_hud                        = cgi.Cvar_Get("cg_hud", "0", 0);
+    cg_sofiaBlood                 = cgi.Cvar_Get("cg_sofiaBlood", "1", CVAR_ARCHIVE);
+    cg_sofiaBloodScale            = cgi.Cvar_Get("cg_sofiaBloodScale", "1.0", CVAR_ARCHIVE);
     cg_huddraw_force              = cgi.Cvar_Get("cg_huddraw_force", "0", CVAR_SAVEGAME);
     cg_drawsvlag                  = cgi.Cvar_Get("cg_drawsvlag", "1", CVAR_ARCHIVE);
     cg_crosshair                  = cgi.Cvar_Get("cg_crosshair", "textures/hud/crosshair", CVAR_ARCHIVE);
@@ -567,6 +571,10 @@ void CG_PrepRefresh(void)
     }
     // register media shaders
     cgs.media.shadowMarkShader         = cgi.R_RegisterShader("markShadow");
+    cgs.media.sofiaBloodMarkShaders[0] = cgi.R_RegisterShader("sofia_blood_splat0");
+    cgs.media.sofiaBloodMarkShaders[1] = cgi.R_RegisterShader("sofia_blood_splat1");
+    cgs.media.sofiaBloodMarkShaders[2] = cgi.R_RegisterShader("sofia_blood_splat2");
+    cgs.media.sofiaBloodMarkShaders[3] = cgi.R_RegisterShader("sofia_blood_splat3");
     cgs.media.footShadowMarkShader     = cgi.R_RegisterShader("footShadow");
     cgs.media.wakeMarkShader           = cgi.R_RegisterShader("ripple.spr");
     cgs.media.lagometerShader          = cgi.R_RegisterShaderNoMip("gfx/2d/blank");
