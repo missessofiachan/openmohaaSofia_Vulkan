@@ -1014,6 +1014,91 @@ void CG_AddBulletImpacts()
     }
 }
 
+#define MAX_SOFIA_BLOOD_MIST 64
+
+typedef struct {
+    int    startTime;
+    int    duration;
+    float  startSize;
+    float  endSize;
+    float  maxAlpha;
+    vec3_t origin;
+    vec3_t velocity;
+} sofiaBloodMist_t;
+
+static sofiaBloodMist_t s_sofiaBloodMist[MAX_SOFIA_BLOOD_MIST];
+static int              s_sofiaBloodMistHead;
+
+extern "C" void CG_SofiaAddBloodMist(void)
+{
+    int i;
+    polyVert_t verts[4];
+    vec3_t right, up;
+
+    if (!cg_sofiaBlood || !cg_sofiaBlood->integer || !cgs.media.sofiaBloodMistShader) {
+        return;
+    }
+
+    VectorCopy(cg.refdef.viewaxis[1], right);
+    VectorCopy(cg.refdef.viewaxis[2], up);
+
+    for (i = 0; i < MAX_SOFIA_BLOOD_MIST; i++) {
+        const sofiaBloodMist_t *p = &s_sofiaBloodMist[i];
+        int elapsed;
+        float t, dt, radius, alpha;
+        vec3_t center, rVec, uVec;
+        byte aByte;
+
+        if (p->duration <= 0 || cg.time < p->startTime) {
+            continue;
+        }
+        elapsed = cg.time - p->startTime;
+        if (elapsed >= p->duration) {
+            continue;
+        }
+
+        t = (float)elapsed / (float)p->duration;
+        dt = (float)elapsed * 0.001f;
+        VectorMA(p->origin, dt, p->velocity, center);
+        center[2] -= 45.0f * dt * dt;
+
+        radius = p->startSize + (p->endSize - p->startSize) * t;
+        alpha = p->maxAlpha * (1.0f - t) * (1.0f - t);
+        aByte = (byte)(alpha * 255.0f);
+        if (aByte == 0) {
+            continue;
+        }
+
+        VectorScale(right, radius, rVec);
+        VectorScale(up, radius, uVec);
+
+        VectorSubtract(center, rVec, verts[0].xyz);
+        VectorAdd(verts[0].xyz, uVec, verts[0].xyz);
+        verts[0].st[0] = 0.0f; verts[0].st[1] = 0.0f;
+
+        VectorAdd(center, rVec, verts[1].xyz);
+        VectorAdd(verts[1].xyz, uVec, verts[1].xyz);
+        verts[1].st[0] = 1.0f; verts[1].st[1] = 0.0f;
+
+        VectorAdd(center, rVec, verts[2].xyz);
+        VectorSubtract(verts[2].xyz, uVec, verts[2].xyz);
+        verts[2].st[0] = 1.0f; verts[2].st[1] = 1.0f;
+
+        VectorSubtract(center, rVec, verts[3].xyz);
+        VectorSubtract(verts[3].xyz, uVec, verts[3].xyz);
+        verts[3].st[0] = 0.0f; verts[3].st[1] = 1.0f;
+
+        for (int v = 0; v < 4; v++) {
+            verts[v].modulate[0] = 220;
+            verts[v].modulate[1] = 220;
+            verts[v].modulate[2] = 220;
+            verts[v].modulate[3] = aByte;
+        }
+
+        cgi.R_AddPolyToScene(cgs.media.sofiaBloodMistShader, 4, verts, 0);
+    }
+}
+
 static void CG_SofiaSpawnBloodDecals(const vec3_t pos, const vec3_t norm, int large)
 {
     trace_t   tr;
@@ -1033,6 +1118,28 @@ static void CG_SofiaSpawnBloodDecals(const vec3_t pos, const vec3_t norm, int la
     scale = cg_sofiaBloodScale ? cg_sofiaBloodScale->value : 1.0f;
     if (scale < 0.25f) scale = 0.25f;
     if (scale > 3.0f)  scale = 3.0f;
+
+    /* Subtle red mist puffs at impact point */
+    {
+        int count = large ? 3 : 2;
+        int m;
+        for (m = 0; m < count; m++) {
+            sofiaBloodMist_t *p = &s_sofiaBloodMist[s_sofiaBloodMistHead % MAX_SOFIA_BLOOD_MIST];
+            s_sofiaBloodMistHead++;
+            p->startTime = cg.time;
+            p->duration  = 240 + (rand() % 80);
+            p->startSize = (large ? 7.0f : 5.0f) * scale;
+            p->endSize   = (large ? 22.0f : 16.0f) * scale;
+            p->maxAlpha  = large ? 0.72f : 0.60f;
+            VectorCopy(pos, p->origin);
+            p->origin[0] += crandom() * 3.0f;
+            p->origin[1] += crandom() * 3.0f;
+            p->origin[2] += crandom() * 3.0f;
+            p->velocity[0] = norm[0] * 24.0f + crandom() * 18.0f;
+            p->velocity[1] = norm[1] * 24.0f + crandom() * 18.0f;
+            p->velocity[2] = norm[2] * 24.0f + 12.0f + random() * 16.0f;
+        }
+    }
 
     /* Wall / cover splatter behind target */
     VectorMA(pos, -112.0f, norm, end);

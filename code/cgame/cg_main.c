@@ -575,6 +575,7 @@ void CG_PrepRefresh(void)
     cgs.media.sofiaBloodMarkShaders[1] = cgi.R_RegisterShader("sofia_blood_splat1");
     cgs.media.sofiaBloodMarkShaders[2] = cgi.R_RegisterShader("sofia_blood_splat2");
     cgs.media.sofiaBloodMarkShaders[3] = cgi.R_RegisterShader("sofia_blood_splat3");
+    cgs.media.sofiaBloodMistShader     = cgi.R_RegisterShader("sofia_blood_mist");
     cgs.media.footShadowMarkShader     = cgi.R_RegisterShader("footShadow");
     cgs.media.wakeMarkShader           = cgi.R_RegisterShader("ripple.spr");
     cgs.media.lagometerShader          = cgi.R_RegisterShaderNoMip("gfx/2d/blank");

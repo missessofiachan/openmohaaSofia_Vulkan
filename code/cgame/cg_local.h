@@ -357,6 +357,7 @@ extern "C" {
         qhandle_t     lagometerShader;
         qhandle_t     shadowMarkShader;
         qhandle_t     sofiaBloodMarkShaders[4];
+        qhandle_t     sofiaBloodMistShader;
         qhandle_t     footShadowMarkShader;
         qhandle_t     wakeMarkShader;
         qhandle_t     pausedShader;
@@ -478,6 +479,13 @@ extern "C" {
     extern cvar_t *cg_hud;
 extern cvar_t *cg_sofiaBlood;
 extern cvar_t *cg_sofiaBloodScale;
+#ifdef __cplusplus
+extern "C" {
+#endif
+void CG_SofiaAddBloodMist(void);
+#ifdef __cplusplus
+}
+#endif
     extern cvar_t *cg_huddraw_force;
     extern cvar_t *cg_drawsvlag;
     extern cvar_t *cg_crosshair;

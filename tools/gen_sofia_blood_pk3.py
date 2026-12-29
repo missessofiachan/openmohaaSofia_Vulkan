@@ -93,6 +93,30 @@ def generate_splatter(seed: int) -> bytes:
     return make_tga_rgba(SIZE, SIZE, bytes(buf))
 
 
+def generate_mist() -> bytes:
+    mist_size = 128
+    cx, cy = mist_size * 0.5, mist_size * 0.5
+    buf = bytearray(mist_size * mist_size * 4)
+    for y in range(mist_size):
+        for x in range(mist_size):
+            dx = (x - cx) / (mist_size * 0.36)
+            dy = (y - cy) / (mist_size * 0.36)
+            d2 = dx * dx + dy * dy
+            if d2 >= 2.2:
+                continue
+            falloff = math.exp(-d2 * 2.1)
+            edge = min(1.0, min(x, mist_size - 1 - x, y, mist_size - 1 - y) / 10.0)
+            a = int(max(0.0, min(1.0, falloff * edge)) * 180)
+            if a <= 1:
+                continue
+            idx = (y * mist_size + x) * 4
+            buf[idx + 0] = 14   # B
+            buf[idx + 1] = 12   # G
+            buf[idx + 2] = 115  # R
+            buf[idx + 3] = a    # A
+    return make_tga_rgba(mist_size, mist_size, bytes(buf))
+
+
 def main() -> None:
     os.makedirs(os.path.dirname(OUT_PK3), exist_ok=True)
     shader_lines = ["// Sofia Edition — Blood Splatter Decals\n"]
@@ -112,6 +136,19 @@ def main() -> None:
                 "\t}\n"
                 "}\n\n"
             )
+        zf.writestr("textures/sofia/blood_mist.tga", generate_mist())
+        shader_lines.append(
+            "sofia_blood_mist\n"
+            "{\n"
+            "\tcull none\n"
+            "\t{\n"
+            "\t\tclampmap textures/sofia/blood_mist.tga\n"
+            "\t\tblendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA\n"
+            "\t\trgbGen vertex\n"
+            "\t\talphaGen vertex\n"
+            "\t}\n"
+            "}\n\n"
+        )
         zf.writestr("scripts/sofia_blood.shader", "".join(shader_lines))
     print(f"Wrote {OUT_PK3} ({os.path.getsize(OUT_PK3)} bytes)")
 
