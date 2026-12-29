@@ -2325,11 +2325,19 @@ void Com_Frame( void ) {
 			for ( ;; ) {
 				int64_t elapsedUsec = nowUsec - lastFrameUsec;
 				int64_t remainUsec = targetUsec - elapsedUsec;
+				int64_t sleepUsec = remainUsec;
+				if ( com_sv_running->integer ) {
+					int svWaitMs = SV_SendQueuedPackets();
+					int64_t svWaitUsec = (int64_t)svWaitMs * 1000LL;
+					if ( svWaitUsec < sleepUsec ) {
+						sleepUsec = svWaitUsec;
+					}
+				}
 				if ( remainUsec <= 0 ) {
 					break;
 				}
-				if ( remainUsec > 2000 && !com_busyWait->integer ) {
-					NET_Sleep( (int)( ( remainUsec - 1500 ) / 1000 ) );
+				if ( sleepUsec > 2000 && !com_busyWait->integer ) {
+					NET_Sleep( (int)( ( sleepUsec - 1500 ) / 1000 ) );
 				} else {
 					NET_Sleep( 0 );
 				}
