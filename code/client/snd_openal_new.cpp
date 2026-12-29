@@ -25,6 +25,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include "../server/server.h"
 #include "snd_codec.h"
+#include "../sofia/client/snd_sofia_occlusion.h"
+#include "../sofia/client/snd_sofia_reverb.h"
+#include "../sofia/client/snd_sofia_acoustics.h"
 
 typedef struct {
     const char *funcname;
@@ -501,6 +504,14 @@ static bool S_OPENAL_InitContext()
 #endif
     attrlist[10] = 0;
     attrlist[11] = 0;
+    {
+        int attrCount = 10;
+        if (S_SofiaOcc_BuildContextAttrs(al_device, attrlist + 6, 4)) {
+            attrCount = 8;
+        }
+        attrCount = S_SofiaAcoustics_AppendContextAttribs(al_device, attrlist, attrCount, 12);
+        (void)attrCount;
+    }
     memcpy(alSavedCtxAttrs, attrlist, sizeof(alSavedCtxAttrs));
 
     Com_Printf("OpenAL: Creating AL context...\n");
@@ -677,6 +688,8 @@ qboolean S_OPENAL_Init()
     s_sofiaLoopPhaseLock = Cvar_Get("s_sofiaLoopPhaseLock", "1", CVAR_ARCHIVE);
     s_sofiaHotplug       = Cvar_Get("s_sofiaHotplug", "1", CVAR_ARCHIVE);
     s_sofiaLimiter       = Cvar_Get("s_sofiaLimiter", "1", CVAR_ARCHIVE);
+    S_SofiaOcc_RegisterCvars();
+    S_SofiaRev_RegisterCvars();
 
     if (!QAL_Init(s_openaldriver->string)) {
         Com_Printf("Failed to load library: \"%s\".\n", s_openaldriver->string);
@@ -825,6 +838,11 @@ qboolean S_OPENAL_Init()
         }
     }
 
+    S_SofiaOcc_LogHRTFStatus(al_device);
+    S_SofiaOcc_Init(al_device, MAX_SOUNDSYSTEM_CHANNELS_3D);
+    S_SofiaRev_Init(al_device, MAX_SOUNDSYSTEM_CHANNELS_3D);
+    S_SofiaAcoustics_Init(al_device);
+
     Cmd_AddCommand("playmp3", S_OPENAL_PlayMP3);
     Cmd_AddCommand("stopmp3", S_OPENAL_StopMP3);
     Cmd_AddCommand("loadsoundtrack", S_loadsoundtrack);
@@ -860,6 +878,10 @@ void S_OPENAL_Shutdown()
     }
 
     S_OPENAL_StopAllSounds(true);
+
+    S_SofiaAcoustics_Shutdown();
+    S_SofiaRev_Shutdown();
+    S_SofiaOcc_Shutdown();
 
     Cmd_RemoveCommand("playmp3");
     Cmd_RemoveCommand("stopmp3");
@@ -1931,6 +1953,7 @@ S_OPENAL_StopAllSounds
 void S_OPENAL_StopAllSounds(qboolean bStopMusic)
 {
     int i;
+    S_SofiaAcoustics_ResetSession();
 
     if (!s_bSoundStarted) {
         return;
@@ -2616,6 +2639,9 @@ S_OPENAL_SetReverb
 */
 void S_OPENAL_SetReverb(int iType, float fLevel)
 {
+    if (S_SofiaRev_IsEnabled()) {
+        return;
+    }
     s_fReverbLevel = fLevel;
     s_iReverbType  = iType;
     if (al_use_reverb) {
@@ -2654,6 +2680,65 @@ void S_OPENAL_Update()
                 }
             }
         }
+    }
+
+    {
+        static int s_lastOccMs = 0;
+        int nowMs = Sys_Milliseconds();
+        float occDt = (s_lastOccMs > 0) ? (float)(nowMs - s_lastOccMs) * 0.001f : 0.016f;
+        if (occDt <= 0.0f || occDt > 0.25f) {
+            occDt = 0.016f;
+        }
+        s_lastOccMs = nowMs;
+
+        int inWater = (CM_PointContents(cl.snap.ps.origin, 0) & CONTENTS_WATER) ? 1 : 0;
+        S_SofiaOcc_BeginFrame(nowMs);
+        S_SofiaAcoustics_Frame(occDt);
+        S_SofiaRev_UpdateEnvironment(cl.snap.ps.origin, inWater, nowMs, occDt);
+
+        if (S_SofiaOcc_CheckDisabledTransition()) {
+            for (i = 0; i < MAX_SOUNDSYSTEM_CHANNELS_3D; i++) {
+                if (openal.channel[i] && openal.channel[i]->source) {
+                    S_SofiaOcc_DetachSource(i, openal.channel[i]->source);
+                }
+            }
+        }
+        if (S_SofiaRev_CheckDisabledTransition()) {
+            for (i = 0; i < MAX_SOUNDSYSTEM_CHANNELS_3D; i++) {
+                if (openal.channel[i] && openal.channel[i]->source) {
+                    S_SofiaRev_DetachSource(i, openal.channel[i]->source);
+                }
+            }
+        }
+
+        for (i = 0; i < MAX_SOUNDSYSTEM_CHANNELS_3D; i++) {
+            openal_channel *ch = openal.channel[i];
+            if (!ch || !ch->source || !ch->is_playing()) {
+                continue;
+            }
+            float occHF = S_SofiaOcc_UpdateSource(
+                i, ch->source, cl.snap.ps.origin, ch->vOrigin,
+                ch->iEntNum, cl.snap.ps.clientNum, qfalse, inWater, nowMs, occDt);
+
+            sofiaOcclusionProbe_t probe;
+            vec3_t virtOrigin;
+            if (S_SofiaOcc_GetProbe(i, &probe)) {
+                S_SofiaAcoustics_UpdateSourcePosition(i, ch->vOrigin, &probe, occDt, virtOrigin);
+                ch->set_position(virtOrigin[0], virtOrigin[1], virtOrigin[2]);
+            }
+
+            float finalHF = occHF;
+            vec3_t dVec;
+            VectorSubtract(cl.snap.ps.origin, ch->vOrigin, dVec);
+            float dist = VectorLength(dVec);
+            sofiaSoundRole_t role = S_SofiaAcoustics_ClassifySound(ch->pSfx ? ch->pSfx->name : "", qfalse, qfalse);
+            S_SofiaAcoustics_ModulateDirect(role, qfalse, dist, occHF, &finalHF, NULL);
+            S_SofiaOcc_SetDirectGainHF(i, ch->source, finalHF);
+
+            float occFactor = S_SofiaOcc_GetCurrentOcclusion(i);
+            S_SofiaRev_UpdateSource(i, ch->source, occFactor, dist);
+        }
+        S_SofiaOcc_EndFrame(nowMs);
     }
 
     if (cl.snap.ps.stats[STAT_CINEMATIC]) {

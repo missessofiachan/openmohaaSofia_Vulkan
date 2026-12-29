@@ -58,6 +58,14 @@ qboolean	CM_TransformedBoxSightTrace( const vec3_t start, const vec3_t end,
 void		CM_BoxTrace ( trace_t *results, const vec3_t start, const vec3_t end,
 						  const vec3_t mins, const vec3_t maxs,
 						  clipHandle_t model, int brushmask, int cylinder );
+uint32_t	CM_GetMapGeneration( void );
+int			CM_GetBrushCount( void );
+void		CM_RegisterMapLifecycleHooks( void (*preLoad)(void), void (*postLoad)(void) );
+void		CM_RayTraceReadOnly( trace_t *results, const vec3_t start, const vec3_t end,
+								 int brushmask, int *brushCheck, int brushCheckCount,
+								 int *patchCheck, int patchCheckCount,
+								 int *terrainCheck, int terrainCheckCount,
+								 int checkVal );
 void		CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t end,
 						  const vec3_t mins, const vec3_t maxs,
 						  clipHandle_t model, int brushmask,

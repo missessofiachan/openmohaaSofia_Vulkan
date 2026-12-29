@@ -2167,3 +2167,212 @@ qboolean CM_TransformedBoxSightTrace( const vec3_t start, const vec3_t end, cons
 	// sweep the box through the model
 	return CM_BoxSightTrace( start_l, end_l, symetricSize[ 0 ], symetricSize[ 1 ], model, brushmask, cylinder );
 }
+
+/*
+================
+CM_RayTraceReadOnly_Leaf
+================
+*/
+static void CM_RayTraceReadOnly_Leaf( traceWork_t *tw, cLeaf_t *leaf,
+									  int *brushCheck, int brushCheckCount,
+									  int *patchCheck, int patchCheckCount,
+									  int *terrainCheck, int terrainCheckCount,
+									  int checkVal ) {
+	int         k;
+	int         brushnum;
+	cbrush_t   *b;
+	cPatch_t   *patch;
+	cTerrain_t *terrain;
+
+	for ( k = 0; k < leaf->numLeafBrushes; k++ ) {
+		brushnum = cm.leafbrushes[leaf->firstLeafBrush + k];
+		if ( brushCheck && brushnum >= 0 && brushnum < brushCheckCount ) {
+			if ( brushCheck[brushnum] == checkVal ) {
+				continue;
+			}
+			brushCheck[brushnum] = checkVal;
+		}
+		b = &cm.brushes[brushnum];
+		if ( !( b->contents & tw->contents ) ) {
+			continue;
+		}
+		CM_TraceThroughBrush( tw, b );
+		if ( !tw->trace.fraction ) {
+			return;
+		}
+	}
+
+	if ( !cm_noCurves->integer ) {
+		for ( k = 0; k < leaf->numLeafSurfaces; k++ ) {
+			int surfnum = cm.leafsurfaces[leaf->firstLeafSurface + k];
+			patch = cm.surfaces[surfnum];
+			if ( !patch ) {
+				continue;
+			}
+			if ( patchCheck && surfnum >= 0 && surfnum < patchCheckCount ) {
+				if ( patchCheck[surfnum] == checkVal ) {
+					continue;
+				}
+				patchCheck[surfnum] = checkVal;
+			}
+			if ( !( patch->contents & tw->contents ) ) {
+				continue;
+			}
+			CM_TraceThroughPatch( tw, patch );
+			if ( !tw->trace.fraction ) {
+				return;
+			}
+		}
+	}
+
+	for ( k = 0; k < leaf->numLeafTerrains; k++ ) {
+		terrain = cm.leafterrains[leaf->firstLeafTerrain + k];
+		if ( !terrain ) {
+			continue;
+		}
+		int tidx = (int)( terrain - cm.terrain );
+		if ( terrainCheck && tidx >= 0 && tidx < terrainCheckCount ) {
+			if ( terrainCheck[tidx] == checkVal ) {
+				continue;
+			}
+			terrainCheck[tidx] = checkVal;
+		}
+		CM_TraceThroughTerrain( tw, terrain );
+		if ( !tw->trace.fraction ) {
+			return;
+		}
+	}
+}
+
+/*
+================
+CM_RayTraceReadOnly_Tree
+================
+*/
+static void CM_RayTraceReadOnly_Tree( traceWork_t *tw, int num, float p1f, float p2f,
+									  const vec3_t p1, const vec3_t p2,
+									  int *brushCheck, int brushCheckCount,
+									  int *patchCheck, int patchCheckCount,
+									  int *terrainCheck, int terrainCheckCount,
+									  int checkVal ) {
+	cNode_t  *node;
+	cplane_t *plane;
+	float     t1, t2;
+	float     frac, frac2;
+	float     idist;
+	vec3_t    mid;
+	int       side;
+	float     midf;
+
+	if ( tw->trace.fraction <= p1f ) {
+		return;
+	}
+
+	if ( num < 0 ) {
+		CM_RayTraceReadOnly_Leaf( tw, &cm.leafs[-1 - num],
+								  brushCheck, brushCheckCount,
+								  patchCheck, patchCheckCount,
+								  terrainCheck, terrainCheckCount,
+								  checkVal );
+		return;
+	}
+
+	node  = cm.nodes + num;
+	plane = node->plane;
+
+	if ( plane->type < 3 ) {
+		t1 = p1[plane->type] - plane->dist;
+		t2 = p2[plane->type] - plane->dist;
+	} else {
+		t1 = DotProduct( plane->normal, p1 ) - plane->dist;
+		t2 = DotProduct( plane->normal, p2 ) - plane->dist;
+	}
+
+	if ( t1 >= 0 && t2 >= 0 ) {
+		CM_RayTraceReadOnly_Tree( tw, node->children[0], p1f, p2f, p1, p2,
+								  brushCheck, brushCheckCount, patchCheck, patchCheckCount,
+								  terrainCheck, terrainCheckCount, checkVal );
+		return;
+	}
+	if ( t1 < 0 && t2 < 0 ) {
+		CM_RayTraceReadOnly_Tree( tw, node->children[1], p1f, p2f, p1, p2,
+								  brushCheck, brushCheckCount, patchCheck, patchCheckCount,
+								  terrainCheck, terrainCheckCount, checkVal );
+		return;
+	}
+
+	if ( t1 < t2 ) {
+		idist = 1.0f / ( t1 - t2 );
+		side  = 1;
+		frac2 = t1 * idist;
+		frac  = t1 * idist;
+	} else if ( t1 > t2 ) {
+		idist = 1.0f / ( t1 - t2 );
+		side  = 0;
+		frac2 = t1 * idist;
+		frac  = t1 * idist;
+	} else {
+		side  = 0;
+		frac  = 1.0f;
+		frac2 = 0.0f;
+	}
+
+	frac = Com_Clamp( 0.0f, 1.0f, frac );
+	midf = p1f + ( p2f - p1f ) * frac;
+	mid[0] = p1[0] + frac * ( p2[0] - p1[0] );
+	mid[1] = p1[1] + frac * ( p2[1] - p1[1] );
+	mid[2] = p1[2] + frac * ( p2[2] - p1[2] );
+
+	CM_RayTraceReadOnly_Tree( tw, node->children[side], p1f, midf, p1, mid,
+							  brushCheck, brushCheckCount, patchCheck, patchCheckCount,
+							  terrainCheck, terrainCheckCount, checkVal );
+
+	frac2 = Com_Clamp( 0.0f, 1.0f, frac2 );
+	midf  = p1f + ( p2f - p1f ) * frac2;
+	mid[0] = p1[0] + frac2 * ( p2[0] - p1[0] );
+	mid[1] = p1[1] + frac2 * ( p2[1] - p1[1] );
+	mid[2] = p1[2] + frac2 * ( p2[2] - p1[2] );
+
+	CM_RayTraceReadOnly_Tree( tw, node->children[side ^ 1], midf, p2f, mid, p2,
+							  brushCheck, brushCheckCount, patchCheck, patchCheckCount,
+							  terrainCheck, terrainCheckCount, checkVal );
+}
+
+void CM_RayTraceReadOnly( trace_t *results, const vec3_t start, const vec3_t end,
+						  int brushmask, int *brushCheck, int brushCheckCount,
+						  int *patchCheck, int patchCheckCount,
+						  int *terrainCheck, int terrainCheckCount,
+						  int checkVal ) {
+	traceWork_t tw;
+
+	Com_Memset( &tw, 0, sizeof( tw ) );
+	tw.trace.fraction = 1.0f;
+	VectorCopy( start, tw.start );
+	VectorCopy( end, tw.end );
+	tw.contents = brushmask;
+	tw.isPoint  = qtrue;
+	tw.bounds[0][0] = ( start[0] < end[0] ? start[0] : end[0] ) - 1.0f;
+	tw.bounds[0][1] = ( start[1] < end[1] ? start[1] : end[1] ) - 1.0f;
+	tw.bounds[0][2] = ( start[2] < end[2] ? start[2] : end[2] ) - 1.0f;
+	tw.bounds[1][0] = ( start[0] > end[0] ? start[0] : end[0] ) + 1.0f;
+	tw.bounds[1][1] = ( start[1] > end[1] ? start[1] : end[1] ) + 1.0f;
+	tw.bounds[1][2] = ( start[2] > end[2] ? start[2] : end[2] ) + 1.0f;
+
+	if ( cm.numNodes ) {
+		CM_RayTraceReadOnly_Tree( &tw, 0, 0.0f, 1.0f, start, end,
+								  brushCheck, brushCheckCount,
+								  patchCheck, patchCheckCount,
+								  terrainCheck, terrainCheckCount,
+								  checkVal );
+	}
+
+	if ( tw.trace.fraction == 1.0f ) {
+		VectorCopy( end, tw.trace.endpos );
+	} else {
+		tw.trace.endpos[0] = start[0] + tw.trace.fraction * ( end[0] - start[0] );
+		tw.trace.endpos[1] = start[1] + tw.trace.fraction * ( end[1] - start[1] );
+		tw.trace.endpos[2] = start[2] + tw.trace.fraction * ( end[2] - start[2] );
+	}
+
+	*results = tw.trace;
+}

@@ -99,6 +99,7 @@ extern LPALSOURCE3F qalSource3f;
 extern LPALSOURCEFV qalSourcefv;
 extern LPALSOURCEI qalSourcei;
 extern LPALSOURCE3I qalSource3i;
+extern LPALSOURCE3I qalSource3i;
 extern LPALSOURCEIV qalSourceiv;
 extern LPALGETSOURCEF qalGetSourcef;
 extern LPALGETSOURCE3F qalGetSource3f;
@@ -192,6 +193,7 @@ extern LPALCCAPTURESAMPLES qalcCaptureSamples;
 #define qalSource3f alSource3f
 #define qalSourcefv alSourcefv
 #define qalSourcei alSourcei
+#define qalSource3i alSource3i
 #define qalSource3i alSource3i
 #define qalSourceiv alSourceiv
 #define qalGetSourcef alGetSourcef

@@ -22,6 +22,23 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cmodel.c -- model loading
 
 #include "cm_local.h"
+
+static uint32_t cm_mapGen = 0;
+static void (*cm_preLoadHook)(void) = NULL;
+static void (*cm_postLoadHook)(void) = NULL;
+
+uint32_t CM_GetMapGeneration( void ) {
+	return cm_mapGen;
+}
+
+int CM_GetBrushCount( void ) {
+	return cm.numBrushes;
+}
+
+void CM_RegisterMapLifecycleHooks( void (*preLoad)(void), void (*postLoad)(void) ) {
+	cm_preLoadHook  = preLoad;
+	cm_postLoadHook = postLoad;
+}
 #include "../client/client.h"
 
 #ifdef BSPC
@@ -826,6 +843,8 @@ Loads in the map and all submodels
 ==================
 */
 void CM_LoadMap( const char *name, qboolean clientload, int *checksum ) {
+	if ( cm_preLoadHook ) cm_preLoadHook();
+	cm_mapGen++;
 	gamelump_t		lump, lump2;
 	int				*shaderSubdivisions;
 	int				i;

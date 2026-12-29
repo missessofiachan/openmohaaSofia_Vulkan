@@ -28,6 +28,17 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "r_mipLodBias",         "-0.35", CVAR_ARCHIVE, "-2.0..2.0: Mipmap LOD bias for sharper textures" },
     { "r_ext_multisample",    "4", CVAR_ARCHIVE | CVAR_LATCH, "0/2/4/8: Hardware MSAA sample count" },
     { "r_alphaToCoverage",    "1", CVAR_ARCHIVE, "0/1: Alpha-to-coverage smoothing for foliage/fences under MSAA" },
+    { "s_sofiaOcclusion",     "1", CVAR_ARCHIVE, "0/1: 5-ray OpenAL EFX low-pass occlusion" },
+    { "s_sofiaOcclusionStrength", "0.25", CVAR_ARCHIVE, "0.0-1.5: Occlusion low-pass damping strength" },
+    { "s_sofiaOcclusionDoors", "1", CVAR_ARCHIVE, "0/1: Trace dynamic doors in occlusion" },
+    { "s_sofiaHRTF",          "1", CVAR_ARCHIVE, "0/1: OpenAL Soft HRTF binaural spatialization" },
+    { "s_sofiaReverb",        "1", CVAR_ARCHIVE, "0/1: 14-ray geometry-driven EAXREVERB" },
+    { "s_sofiaReverbStrength", "1.0", CVAR_ARCHIVE, "0.0-1.5: Reverb wet gain multiplier" },
+    { "s_sofiaAirAbsorption", "1", CVAR_ARCHIVE, "0/1: Distance HF air absorption" },
+    { "s_sofiaDiffraction",   "1", CVAR_ARCHIVE, "0/1: Virtual doorway/corner diffraction" },
+    { "s_sofiaMicroVar",      "1", CVAR_ARCHIVE, "0/1: Anti-repetition pitch/gain micro-variation" },
+    { "s_sofiaSourceRadius",  "1", CVAR_ARCHIVE, "0/1: Volumetric AL_SOFT_source_radius" },
+    { "s_sofiaBlastDuck",     "1", CVAR_ARCHIVE, "0/1: Blast concussion ducking" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {

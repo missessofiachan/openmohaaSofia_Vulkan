@@ -41,6 +41,7 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 - **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Restores wall-clock `AL_SEC_OFFSET` when ambient loops re-enter audible range.
 - **Device Hot-Plug (`s_sofiaHotplug 1`):** Automatic `ALC_SOFT_reopen_device` recovery on output switch/disconnect (plus manual `s_sofia_reopen` console command).
 - **Soft Output Limiter (`s_sofiaLimiter 1`):** Enables `ALC_OUTPUT_LIMITER_SOFT` on context creation.
+- **Sofia EFX Spatial Acoustics (`s_sofiaOcclusion`, `s_sofiaReverb`, `s_sofiaHRTF`, `s_sofiaDiffraction`, `s_sofiaAirAbsorption`, `s_sofiaMicroVar`, `s_sofiaSourceRadius`, `s_sofiaBlastDuck`):** Off-thread terrain-aware raytraced occlusion, EAXREVERB room acoustics, HRTF spatialization, edge diffraction, air absorption, micro-variation, source radius, and blast ducking.
 - **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
 
 ### Build & Packaging (`./build.sh`)
