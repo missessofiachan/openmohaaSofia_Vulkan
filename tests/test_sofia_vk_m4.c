@@ -66,11 +66,78 @@ static void test_pipeline_cache_validation(void) {
     /* Corrupt checksum */
     buf[sizeof(hdr) + 3] ^= 0xFFu;
     assert(VK_ValidatePipelineCacheBlob(buf, sizeof(buf), 0x10DEu, 0x2704u, uuid, &outBlob, &outSize) == 0);
+
+    /* Reject previous formatVersion (v1) */
+    memcpy(buf + sizeof(hdr), blob, sizeof(blob));
+    hdr.version = VK_PIPE_CACHE_VERSION - 1u;
+    memcpy(buf, &hdr, sizeof(hdr));
+    assert(VK_ValidatePipelineCacheBlob(buf, sizeof(buf), 0x10DEu, 0x2704u, uuid, &outBlob, &outSize) == 0);
+}
+
+static float project_reversed_z(const float proj[16], float zEye) {
+    /* Eye space point (0, 0, zEye, 1) */
+    float clipZ = proj[2 * 4 + 2] * zEye + proj[3 * 4 + 2];
+    float clipW = proj[2 * 4 + 3] * zEye + proj[3 * 4 + 3];
+    return clipZ / clipW;
+}
+
+static void test_reversed_z_projection(void) {
+    static const float zFars[3] = { 4096.0f, 16384.0f, 32768.0f };
+    const float zNear = 4.0f;
+    size_t i;
+
+    for (i = 0; i < sizeof(zFars) / sizeof(zFars[0]); i++) {
+        float zFar = zFars[i];
+        float proj[16];
+        float zNearNdc, zFarNdc, prevNdc;
+        const float dists[7] = { 4.0f, 8.0f, 32.0f, 128.0f, 512.0f, 2048.0f, zFar };
+        size_t j;
+
+        VK_BuildReversedZProjection(proj, -zNear, zNear, -zNear, zNear, zNear, zFar);
+
+        zNearNdc = project_reversed_z(proj, -zNear);
+        zFarNdc  = project_reversed_z(proj, -zFar);
+        assert(fabsf(zNearNdc - 1.0f) < 1e-5f);
+        assert(fabsf(zFarNdc - 0.0f) < 1e-5f);
+
+        prevNdc = 2.0f;
+        for (j = 0; j < sizeof(dists) / sizeof(dists[0]); j++) {
+            float ndc = project_reversed_z(proj, -dists[j]);
+            assert(ndc < prevNdc);
+            prevNdc = ndc;
+        }
+    }
+}
+
+static void test_reversed_z_linearize(void) {
+    const float zNear = 4.0f;
+    const float zFar  = 32768.0f;
+    const float dists[7] = { 4.0f, 16.0f, 256.0f, 2048.0f, 4096.0f, 16384.0f, 32768.0f };
+    float proj[16];
+    size_t i;
+
+    VK_BuildReversedZProjection(proj, -zNear, zNear, -zNear, zNear, zNear, zFar);
+    for (i = 0; i < sizeof(dists) / sizeof(dists[0]); i++) {
+        float d = dists[i];
+        float ndc = project_reversed_z(proj, -d);
+        float reconstructed = VK_LinearizeReversedZ(ndc, zNear, zFar);
+        float relErr = fabsf(reconstructed - d) / d;
+        assert(relErr < 1e-4f);
+    }
+}
+
+static void test_depthhack_viewport(void) {
+    assert(fabsf(VK_MapDepthHackViewport(0.0f, VK_DEPTHHACK_MIN_DEPTH, VK_DEPTHHACK_MAX_DEPTH) - 0.7f) < 1e-6f);
+    assert(fabsf(VK_MapDepthHackViewport(1.0f, VK_DEPTHHACK_MIN_DEPTH, VK_DEPTHHACK_MAX_DEPTH) - 1.0f) < 1e-6f);
+    assert(fabsf(VK_MapDepthHackViewport(0.5f, VK_DEPTHHACK_MIN_DEPTH, VK_DEPTHHACK_MAX_DEPTH) - 0.85f) < 1e-6f);
 }
 
 int main(void) {
     test_render_scale_clamping();
     test_pipeline_cache_validation();
+    test_reversed_z_projection();
+    test_reversed_z_linearize();
+    test_depthhack_viewport();
     printf("test_sofia_vk_m4: all tests passed!\n");
     return 0;
 }

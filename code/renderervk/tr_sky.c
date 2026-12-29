@@ -778,8 +778,8 @@ void RB_DrawSun( void ) {
 	VectorScale( vec1, size, vec1 );
 	VectorScale( vec2, size, vec2 );
 
-	// farthest depth range
-	VK_SetDepthRange( 1.0f, 1.0f );
+	// farthest depth range (Reversed-Z: far plane = 0.0)
+	VK_SetDepthRange( 0.0f, 0.0f );
 
 	// FIXME: use quad stamp
 	RB_BeginSurface( tr.sunShader );
@@ -867,9 +867,9 @@ void RB_StageIteratorSky( void ) {
 	// front of everything to allow developers to see how
 	// much sky is getting sucked in
 	if ( r_showsky->integer ) {
-		VK_SetDepthRange( 0.0f, 0.0f );
-	} else {
 		VK_SetDepthRange( 1.0f, 1.0f );
+	} else {
+		VK_SetDepthRange( 0.0f, 0.0f );
 	}
 
 	// draw the outer skybox

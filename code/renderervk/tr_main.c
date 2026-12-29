@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_main.c -- main control flow for each frame
 
 #include "tr_local.h"
+#include "vk_m4_math.h"
 #include "../corepp/tiki.h"
 
 trGlobals_t		tr;
@@ -598,6 +599,8 @@ void R_SetupProjection( void ) {
 	tr.viewParms.projectionMatrix[7] = 0;
 	tr.viewParms.projectionMatrix[11] = -1;
 	tr.viewParms.projectionMatrix[15] = 0;
+
+	VK_BuildReversedZProjection( tr.viewParms.vkProjectionMatrix, xmin, xmax, ymin, ymax, zNear, zFar );
 }
 
 /*

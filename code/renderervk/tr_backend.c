@@ -595,7 +595,7 @@ static void RB_Hyperspace( void ) {
 
 
 static void SetViewportAndScissor( void ) {
-	VK_SetProjectionMatrix( backEnd.viewParms.projectionMatrix );
+	VK_SetProjectionMatrix( backEnd.viewParms.vkProjectionMatrix );
 	VK_Set3DViewport( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
 		backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
 }
@@ -828,7 +828,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			//
 			if ( oldDepthRange != depthRange ) {
 				if ( depthRange ) {
-					VK_SetDepthRange( 0.0f, 0.3f );
+					VK_SetDepthRange( 0.7f, 1.0f );
 				} else {
 					VK_SetDepthRange( 0.0f, 1.0f );
 				}
@@ -978,7 +978,7 @@ void RB_RenderSpriteSurfList(drawSurf_t* drawSurfs, int numDrawSurfs) {
         if (oldDepthRange != depthRange)
         {
 			if (depthRange) {
-				VK_SetDepthRange( 0.0f, 0.3f );
+				VK_SetDepthRange( 0.7f, 1.0f );
 			} else {
 				VK_SetDepthRange( 0.0f, 1.0f );
 			}

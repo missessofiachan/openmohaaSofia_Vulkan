@@ -453,15 +453,18 @@ static void VK_DestroySwapchainObjects(void) {
 
 static VkFormat VK_ChooseDepthFormat(void) {
     static const VkFormat candidates[3] = {
-        VK_FORMAT_D24_UNORM_S8_UINT,
         VK_FORMAT_D32_SFLOAT_S8_UINT,
-        VK_FORMAT_D32_SFLOAT
+        VK_FORMAT_D32_SFLOAT,
+        VK_FORMAT_D24_UNORM_S8_UINT
     };
     int i;
     for (i = 0; i < 3; i++) {
         VkFormatProperties props;
         qvkGetPhysicalDeviceFormatProperties(s_vk.physDevice, candidates[i], &props);
         if (props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) {
+            if (candidates[i] == VK_FORMAT_D24_UNORM_S8_UINT) {
+                ri.Printf(PRINT_ALL, "Vulkan: float depth unavailable, falling back to D24_UNORM_S8_UINT (reduced Reversed-Z precision)\n");
+            }
             return candidates[i];
         }
     }
@@ -1705,8 +1708,11 @@ qboolean VK_Init(
     glConfig.maxTextureSize      = (int)s_vk.physProps.limits.maxImageDimension2D;
     glConfig.numTextureUnits     = 2;
     glConfig.colorBits           = 24;
-    glConfig.depthBits           = 24;
-    glConfig.stencilBits         = 8;
+    glConfig.depthBits           = (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT) ? 24 : 32;
+    glConfig.stencilBits         = (s_vk.depthFormat == VK_FORMAT_D32_SFLOAT) ? 0 : 8;
+    ri.Printf(PRINT_ALL, "Vulkan: depth format %s (Reversed-Z)\n",
+        (s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT) ? "D32_SFLOAT_S8_UINT" :
+        (s_vk.depthFormat == VK_FORMAT_D32_SFLOAT) ? "D32_SFLOAT" : "D24_UNORM_S8_UINT");
     glConfig.textureCompression  = TC_NONE;
     glConfig.driverType          = GLDRV_ICD;
     glConfig.hardwareType        = GLHW_GENERIC;
@@ -1827,7 +1833,7 @@ static void VK_EnsureScenePass(void) {
 
     memset(clearVals, 0, sizeof(clearVals));
     clearVals[0].color.float32[3]     = 1.0f;
-    clearVals[1].depthStencil.depth   = 1.0f;
+    clearVals[1].depthStencil.depth   = 0.0f;
     clearVals[1].depthStencil.stencil = 0;
 
     memset(&rpbi, 0, sizeof(rpbi));
@@ -2512,7 +2518,7 @@ void VK_ClearAttachments(qboolean clearColor, const float color[4], qboolean cle
         atts[count].aspectMask = (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
                                      ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
                                      : VK_IMAGE_ASPECT_DEPTH_BIT;
-        atts[count].clearValue.depthStencil.depth   = 1.0f;
+        atts[count].clearValue.depthStencil.depth   = 0.0f;
         atts[count].clearValue.depthStencil.stencil = 0;
         count++;
     }
@@ -2605,11 +2611,11 @@ static void VK_ComputeMVP(float out[16]) {
                 s_vk.projMatrix[3 * 4 + r] * s_vk.mvMatrix[c * 4 + 3];
         }
     }
-    /* Convert OpenGL clip space (Y up, Z in [-1,1]) to Vulkan (Y down, Z in [0,1]) */
+    /* Convert Y up to Vulkan Y down; Z is already in Vulkan [0,1] Reversed-Z clip space */
     for (c = 0; c < 4; c++) {
         out[c * 4 + 0] = tmp[c * 4 + 0];
         out[c * 4 + 1] = -tmp[c * 4 + 1];
-        out[c * 4 + 2] = 0.5f * tmp[c * 4 + 2] + 0.5f * tmp[c * 4 + 3];
+        out[c * 4 + 2] = tmp[c * 4 + 2];
         out[c * 4 + 3] = tmp[c * 4 + 3];
     }
 }
@@ -2720,7 +2726,7 @@ static VkPipeline VK_GetOrCreatePipeline3D(unsigned int stateBits, int cullMode)
     ds.sType            = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     ds.depthTestEnable  = (stateKey & GLS_DEPTHTEST_DISABLE) ? VK_FALSE : VK_TRUE;
     ds.depthWriteEnable = (stateKey & GLS_DEPTHMASK_TRUE) ? VK_TRUE : VK_FALSE;
-    ds.depthCompareOp   = (stateKey & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
+    ds.depthCompareOp   = (stateKey & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
     if (s_vk.stencilMode != 0) {
         ds.stencilTestEnable    = VK_TRUE;
         ds.front.failOp         = VK_STENCIL_OP_KEEP;
@@ -2888,7 +2894,7 @@ void VK_Draw3D(
     qvkCmdSetViewport(f->cmd, 0, 1, &s_vk.viewport);
     qvkCmdSetScissor(f->cmd, 0, 1, &s_vk.scissor);
     if (stateBits & GLS_POLYGON_OFFSET) {
-        qvkCmdSetDepthBias(f->cmd, r_offsetUnits->value, 0.0f, r_offsetFactor->value);
+        qvkCmdSetDepthBias(f->cmd, -r_offsetUnits->value, 0.0f, -r_offsetFactor->value);
     } else {
         qvkCmdSetDepthBias(f->cmd, 0.0f, 0.0f, 0.0f);
     }

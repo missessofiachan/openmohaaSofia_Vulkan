@@ -537,8 +537,8 @@ void R_DrawLensFlares()
         static const float orthoNDC[16] = {
             1, 0, 0, 0,
             0, 1, 0, 0,
-            0, 0, -2.0f / 199998.0f, 0,
-            0, 0, 0, 1
+            0, 0, 1.0f / 199998.0f, 0,
+            0, 0, 0.5f, 1
         };
         VK_SetModelViewMatrix(identity);
         VK_SetProjectionMatrix(orthoNDC);
@@ -610,7 +610,7 @@ void R_DrawLensFlares()
     R_DrawSunFlareBlend();
     tess.no_global_fog = qfalse;
 
-    VK_SetProjectionMatrix(backEnd.viewParms.projectionMatrix);
+    VK_SetProjectionMatrix(backEnd.viewParms.vkProjectionMatrix);
     VK_SetModelViewMatrix(backEnd.ori.modelMatrix);
 }
 

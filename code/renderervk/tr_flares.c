@@ -415,9 +415,10 @@ void RB_RenderFlares (void) {
 		float t = (float)backEnd.viewParms.viewportY;
 		ortho[0]  = 2.0f / ( r - l );
 		ortho[5]  = 2.0f / ( t - b );
-		ortho[10] = -2.0f / 199998.0f;
+		ortho[10] = 1.0f / 199998.0f;
 		ortho[12] = -( r + l ) / ( r - l );
 		ortho[13] = -( t + b ) / ( t - b );
+		ortho[14] = 0.5f;
 		ortho[15] = 1.0f;
 		VK_SetModelViewMatrix( identity );
 		VK_SetProjectionMatrix( ortho );
@@ -431,7 +432,7 @@ void RB_RenderFlares (void) {
 		}
 	}
 
-	VK_SetProjectionMatrix( backEnd.viewParms.projectionMatrix );
+	VK_SetProjectionMatrix( backEnd.viewParms.vkProjectionMatrix );
 	VK_SetModelViewMatrix( backEnd.ori.modelMatrix );
 }
 
