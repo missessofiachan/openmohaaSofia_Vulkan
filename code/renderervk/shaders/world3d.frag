@@ -3,7 +3,8 @@
 layout(push_constant) uniform Push3D {
     mat4 mvp;
     vec4 fogColor;      // rgb = fog color, a = fogStart
-    vec4 fogParams;     // x = fogEnd, y = fogEnabled (0/1), z = 0, w = 0
+    vec4 fogParams;     // x = fogEnd, y = fogEnabled (0/1), z = 0, w = clipEnabled (0/1)
+    vec4 clipPlane;     // object-space clip plane
     uint alphaTestMode; // 0=none, 1=GT0, 2=LT128, 3=GE128
     uint mtMode;        // 0=single tex, 1=modulate, 2=add
 } pc;
@@ -15,10 +16,12 @@ layout(location = 0) in vec2 fragUV0;
 layout(location = 1) in vec2 fragUV1;
 layout(location = 2) in vec4 fragColor;
 layout(location = 3) in float fragFogDist;
+layout(location = 4) in float fragClipDist;
 
 layout(location = 0) out vec4 outColor;
 
 void main() {
+    if (pc.fogParams.w > 0.5 && fragClipDist < 0.0) discard;
     vec4 c = texture(uTex0, fragUV0) * fragColor;
     if (pc.mtMode == 1u) {
         c.rgb *= texture(uTex1, fragUV1).rgb;

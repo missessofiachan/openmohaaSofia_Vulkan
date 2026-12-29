@@ -116,6 +116,7 @@ static PFN_vkCmdDraw                            qvkCmdDraw;
 static PFN_vkCmdDrawIndexed                     qvkCmdDrawIndexed;
 static PFN_vkCmdPipelineBarrier                 qvkCmdPipelineBarrier;
 static PFN_vkCmdCopyBufferToImage               qvkCmdCopyBufferToImage;
+static PFN_vkCmdBlitImage                       qvkCmdBlitImage;
 static PFN_vkCmdResetQueryPool                  qvkCmdResetQueryPool;
 static PFN_vkCmdWriteTimestamp                  qvkCmdWriteTimestamp;
 
@@ -128,7 +129,8 @@ typedef struct vkPush2D_s {
 typedef struct vkPush3D_s {
     float    mvp[16];
     float    fogColor[4];   /* rgb + fogStart */
-    float    fogParams[4];  /* x = fogEnd, y = fogEnabled */
+    float    fogParams[4];  /* x = fogEnd, y = fogEnabled, w = clipEnabled */
+    float    clipPlane[4];  /* object-space clip plane */
     uint32_t alphaTestMode;
     uint32_t mtMode;
 } vkPush3D_t;
@@ -142,6 +144,7 @@ typedef struct vkTexture_s {
     qboolean        used;
     int             width;
     int             height;
+    uint32_t        mipLevels;
     VkImage         image;
     VkDeviceMemory  memory;
     VkImageView     view;
@@ -157,6 +160,7 @@ typedef struct vkPipelineEntry_s {
 typedef struct vkPipeline3DEntry_s {
     unsigned int stateKey;
     int          cullMode;
+    int          stencilMode;
     VkPipeline   pipeline;
 } vkPipeline3DEntry_t;
 
@@ -279,6 +283,9 @@ static struct {
     float            fogColor[3];
     float            fogStart;
     float            fogEnd;
+    int              stencilMode;
+    qboolean         clipEnabled;
+    float            clipEyePlane[4];
 
     vkTexture_t         textures[VK_MAX_TEXTURES];
     vkPipelineEntry_t   pipelines[VK_MAX_PIPELINES];
@@ -588,7 +595,9 @@ static qboolean VK_CreateSceneTargets(void) {
             s_vk.sceneExtent.width, s_vk.sceneExtent.height, s_vk.depthFormat,
             s_vk.msaaSamples,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-            VK_IMAGE_ASPECT_DEPTH_BIT,
+            (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
+                ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                : VK_IMAGE_ASPECT_DEPTH_BIT,
             &s_vk.depthImage, &s_vk.depthMemory, &s_vk.depthView)) {
         return qfalse;
     }
@@ -607,7 +616,9 @@ static qboolean VK_CreateSceneTargets(void) {
     atts[1].samples        = s_vk.msaaSamples;
     atts[1].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
     atts[1].storeOp        = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    atts[1].stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    atts[1].stencilLoadOp  = (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
+                                 ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                                 : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     atts[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     atts[1].initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
     atts[1].finalLayout    = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
@@ -1197,6 +1208,7 @@ static qboolean VK_LoadDeviceProcs(VkDevice dev) {
     LOAD_DEV(vkCmdDrawIndexed);
     LOAD_DEV(vkCmdPipelineBarrier);
     LOAD_DEV(vkCmdCopyBufferToImage);
+    LOAD_DEV(vkCmdBlitImage);
     LOAD_DEV(vkCmdResetQueryPool);
     LOAD_DEV(vkCmdWriteTimestamp);
 #undef LOAD_DEV
@@ -2153,6 +2165,8 @@ static void VK_UploadImageBytes(vkTexture_t *t, int width, int height, const byt
     VkBufferImageCopy region;
     VkSubmitInfo si;
 
+    uint32_t mipCount = t->mipLevels > 0 ? t->mipLevels : 1u;
+
     if (size == 0 || size > VK_STAGING_SIZE) {
         return;
     }
@@ -2173,7 +2187,8 @@ static void VK_UploadImageBytes(vkTexture_t *t, int width, int height, const byt
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image               = t->image;
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.baseMipLevel = 0;
+    barrier.subresourceRange.levelCount = mipCount;
     barrier.subresourceRange.layerCount = 1;
     barrier.dstAccessMask       = VK_ACCESS_TRANSFER_WRITE_BIT;
 
@@ -2183,6 +2198,7 @@ static void VK_UploadImageBytes(vkTexture_t *t, int width, int height, const byt
 
     memset(&region, 0, sizeof(region));
     region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.mipLevel   = 0;
     region.imageSubresource.layerCount = 1;
     region.imageExtent.width           = (uint32_t)width;
     region.imageExtent.height          = (uint32_t)height;
@@ -2190,14 +2206,75 @@ static void VK_UploadImageBytes(vkTexture_t *t, int width, int height, const byt
     qvkCmdCopyBufferToImage(s_vk.uploadCmd, s_vk.stagingBuf, t->image,
                             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-    barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    if (mipCount > 1u && qvkCmdBlitImage) {
+        int32_t mipW = width;
+        int32_t mipH = height;
+        uint32_t level;
+        for (level = 1u; level < mipCount; level++) {
+            int32_t nextW = mipW > 1 ? mipW / 2 : 1;
+            int32_t nextH = mipH > 1 ? mipH / 2 : 1;
+            VkImageBlit blit;
 
-    qvkCmdPipelineBarrier(s_vk.uploadCmd,
-                          VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                          0, 0, NULL, 0, NULL, 1, &barrier);
+            barrier.subresourceRange.baseMipLevel = level - 1u;
+            barrier.subresourceRange.levelCount   = 1;
+            barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            barrier.newLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            qvkCmdPipelineBarrier(s_vk.uploadCmd,
+                                  VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                  0, 0, NULL, 0, NULL, 1, &barrier);
+
+            memset(&blit, 0, sizeof(blit));
+            blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            blit.srcSubresource.mipLevel   = level - 1u;
+            blit.srcSubresource.layerCount = 1;
+            blit.srcOffsets[1].x = mipW;
+            blit.srcOffsets[1].y = mipH;
+            blit.srcOffsets[1].z = 1;
+            blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            blit.dstSubresource.mipLevel   = level;
+            blit.dstSubresource.layerCount = 1;
+            blit.dstOffsets[1].x = nextW;
+            blit.dstOffsets[1].y = nextH;
+            blit.dstOffsets[1].z = 1;
+            qvkCmdBlitImage(s_vk.uploadCmd,
+                            t->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                            t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                            1, &blit, VK_FILTER_LINEAR);
+
+            barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+            qvkCmdPipelineBarrier(s_vk.uploadCmd,
+                                  VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                  0, 0, NULL, 0, NULL, 1, &barrier);
+
+            mipW = nextW;
+            mipH = nextH;
+        }
+        barrier.subresourceRange.baseMipLevel = mipCount - 1u;
+        barrier.subresourceRange.levelCount   = 1;
+        barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        qvkCmdPipelineBarrier(s_vk.uploadCmd,
+                              VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                              0, 0, NULL, 0, NULL, 1, &barrier);
+    } else {
+        barrier.subresourceRange.baseMipLevel = 0;
+        barrier.subresourceRange.levelCount   = mipCount;
+        barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+        qvkCmdPipelineBarrier(s_vk.uploadCmd,
+                              VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                              0, 0, NULL, 0, NULL, 1, &barrier);
+    }
 
     qvkEndCommandBuffer(s_vk.uploadCmd);
 
@@ -2222,9 +2299,25 @@ unsigned int VK_CreateTexture(int width, int height, const byte *rgba, qboolean 
     VkDescriptorImageInfo dii;
     VkWriteDescriptorSet wds;
 
-    (void)mipmap;
+    uint32_t mipLevels = 1u;
+
     if (!s_vk.initialized || width <= 0 || height <= 0 || !rgba) {
         return 0;
+    }
+
+    if (mipmap && qvkCmdBlitImage) {
+        VkFormatProperties fp;
+        qvkGetPhysicalDeviceFormatProperties(s_vk.physDevice, VK_FORMAT_R8G8B8A8_UNORM, &fp);
+        if ((fp.optimalTilingFeatures &
+             (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) ==
+            (VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) {
+            int mw = width, mh = height;
+            while (mw > 1 || mh > 1) {
+                mw = mw > 1 ? mw / 2 : 1;
+                mh = mh > 1 ? mh / 2 : 1;
+                mipLevels++;
+            }
+        }
     }
 
     for (i = 1; i < VK_MAX_TEXTURES; i++) {
@@ -2239,8 +2332,9 @@ unsigned int VK_CreateTexture(int width, int height, const byte *rgba, qboolean 
 
     t = &s_vk.textures[slot];
     memset(t, 0, sizeof(*t));
-    t->width  = width;
-    t->height = height;
+    t->width     = width;
+    t->height    = height;
+    t->mipLevels = mipLevels;
 
     memset(&ici, 0, sizeof(ici));
     ici.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -2249,11 +2343,12 @@ unsigned int VK_CreateTexture(int width, int height, const byte *rgba, qboolean 
     ici.extent.width  = (uint32_t)width;
     ici.extent.height = (uint32_t)height;
     ici.extent.depth  = 1;
-    ici.mipLevels     = 1;
+    ici.mipLevels     = mipLevels;
     ici.arrayLayers   = 1;
     ici.samples       = VK_SAMPLE_COUNT_1_BIT;
     ici.tiling        = VK_IMAGE_TILING_OPTIMAL;
-    ici.usage         = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ici.usage         = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                        (mipLevels > 1u ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u);
     ici.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
     ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
@@ -2286,7 +2381,7 @@ unsigned int VK_CreateTexture(int width, int height, const byte *rgba, qboolean 
     ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
     ivci.format   = VK_FORMAT_R8G8B8A8_UNORM;
     ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    ivci.subresourceRange.levelCount = 1;
+    ivci.subresourceRange.levelCount = mipLevels;
     ivci.subresourceRange.layerCount = 1;
     qvkCreateImageView(s_vk.device, &ivci, NULL, &t->view);
 
@@ -2298,6 +2393,8 @@ unsigned int VK_CreateTexture(int width, int height, const byte *rgba, qboolean 
     sci.addressModeU = (wrapX == GL_CLAMP || wrapX == GL_CLAMP_TO_EDGE) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sci.addressModeV = (wrapY == GL_CLAMP || wrapY == GL_CLAMP_TO_EDGE) ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE : VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    sci.minLod       = 0.0f;
+    sci.maxLod       = (float)mipLevels;
     if (mipmap && s_vk.physFeatures.samplerAnisotropy &&
         r_ext_texture_filter_anisotropic && r_ext_texture_filter_anisotropic->integer) {
         float aniso = r_ext_max_anisotropy ? r_ext_max_anisotropy->value : 16.0f;
@@ -2412,8 +2509,11 @@ void VK_ClearAttachments(qboolean clearColor, const float color[4], qboolean cle
 
     if (clearDepth) {
         memset(&atts[count], 0, sizeof(VkClearAttachment));
-        atts[count].aspectMask                  = VK_IMAGE_ASPECT_DEPTH_BIT;
-        atts[count].clearValue.depthStencil.depth = 1.0f;
+        atts[count].aspectMask = (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
+                                     ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                                     : VK_IMAGE_ASPECT_DEPTH_BIT;
+        atts[count].clearValue.depthStencil.depth   = 1.0f;
+        atts[count].clearValue.depthStencil.stencil = 0;
         count++;
     }
 
@@ -2479,6 +2579,20 @@ void VK_SetFog(qboolean enabled, const float color[3], float start, float end) {
     }
 }
 
+void VK_SetStencilMode(int mode) {
+    s_vk.stencilMode = mode;
+}
+
+void VK_SetClipPlane(qboolean enabled, const float eyePlane[4]) {
+    s_vk.clipEnabled = enabled;
+    if (enabled && eyePlane) {
+        s_vk.clipEyePlane[0] = eyePlane[0];
+        s_vk.clipEyePlane[1] = eyePlane[1];
+        s_vk.clipEyePlane[2] = eyePlane[2];
+        s_vk.clipEyePlane[3] = eyePlane[3];
+    }
+}
+
 static void VK_ComputeMVP(float out[16]) {
     int c, r;
     float tmp[16];
@@ -2501,10 +2615,12 @@ static void VK_ComputeMVP(float out[16]) {
 }
 
 static VkPipeline VK_GetOrCreatePipeline3D(unsigned int stateBits, int cullMode) {
+    qboolean useA2C = (s_vk.msaaSamples > VK_SAMPLE_COUNT_1_BIT &&
+                       (!r_alphaToCoverage || r_alphaToCoverage->integer)) ? qtrue : qfalse;
     unsigned int stateKey = stateBits & (
         GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE |
         GLS_DEPTHTEST_DISABLE | GLS_DEPTHFUNC_EQUAL | GLS_POLYGON_OFFSET |
-        GLS_COLOR_NOMASK | ((s_vk.msaaSamples > VK_SAMPLE_COUNT_1_BIT) ? GLS_ATEST_BITS : 0u));
+        GLS_COLOR_NOMASK | (useA2C ? GLS_ATEST_BITS : 0u));
     int i;
     VkPipelineShaderStageCreateInfo stages[2];
     VkVertexInputBindingDescription binding;
@@ -2527,7 +2643,9 @@ static VkPipeline VK_GetOrCreatePipeline3D(unsigned int stateBits, int cullMode)
     VkPipeline pipeline = VK_NULL_HANDLE;
 
     for (i = 0; i < s_vk.numPipelines3D; i++) {
-        if (s_vk.pipelines3D[i].stateKey == stateKey && s_vk.pipelines3D[i].cullMode == cullMode) {
+        if (s_vk.pipelines3D[i].stateKey == stateKey &&
+            s_vk.pipelines3D[i].cullMode == cullMode &&
+            s_vk.pipelines3D[i].stencilMode == s_vk.stencilMode) {
             return s_vk.pipelines3D[i].pipeline;
         }
     }
@@ -2594,14 +2712,33 @@ static VkPipeline VK_GetOrCreatePipeline3D(unsigned int stateBits, int cullMode)
     rs.lineWidth       = 1.0f;
 
     memset(&ms, 0, sizeof(ms));
-    ms.sType                = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.sType                 = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    ms.rasterizationSamples  = s_vk.msaaSamples;
+    ms.alphaToCoverageEnable = (useA2C && (stateKey & GLS_ATEST_BITS) != 0u) ? VK_TRUE : VK_FALSE;
 
     memset(&ds, 0, sizeof(ds));
     ds.sType            = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     ds.depthTestEnable  = (stateKey & GLS_DEPTHTEST_DISABLE) ? VK_FALSE : VK_TRUE;
     ds.depthWriteEnable = (stateKey & GLS_DEPTHMASK_TRUE) ? VK_TRUE : VK_FALSE;
     ds.depthCompareOp   = (stateKey & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
+    if (s_vk.stencilMode != 0) {
+        ds.stencilTestEnable    = VK_TRUE;
+        ds.front.failOp         = VK_STENCIL_OP_KEEP;
+        ds.front.depthFailOp    = VK_STENCIL_OP_KEEP;
+        ds.front.compareMask    = 0xFFu;
+        if (s_vk.stencilMode == 3) {
+            ds.front.compareOp  = VK_COMPARE_OP_NOT_EQUAL;
+            ds.front.passOp     = VK_STENCIL_OP_KEEP;
+            ds.front.writeMask  = 0x00u;
+            ds.front.reference  = 0u;
+        } else {
+            ds.front.compareOp  = VK_COMPARE_OP_ALWAYS;
+            ds.front.passOp     = (s_vk.stencilMode == 1) ? VK_STENCIL_OP_INCREMENT_AND_WRAP : VK_STENCIL_OP_DECREMENT_AND_WRAP;
+            ds.front.writeMask  = 0xFFu;
+            ds.front.reference  = 1u;
+        }
+        ds.back = ds.front;
+    }
 
     memset(&cba, 0, sizeof(cba));
     cba.colorWriteMask = (stateKey & GLS_COLOR_NOMASK) ? 0 :
@@ -2648,9 +2785,10 @@ static VkPipeline VK_GetOrCreatePipeline3D(unsigned int stateBits, int cullMode)
     s_vk.pipelineCacheDirty = qtrue;
 
     if (s_vk.numPipelines3D < VK_MAX_PIPELINES_3D) {
-        s_vk.pipelines3D[s_vk.numPipelines3D].stateKey = stateKey;
-        s_vk.pipelines3D[s_vk.numPipelines3D].cullMode = cullMode;
-        s_vk.pipelines3D[s_vk.numPipelines3D].pipeline = pipeline;
+        s_vk.pipelines3D[s_vk.numPipelines3D].stateKey    = stateKey;
+        s_vk.pipelines3D[s_vk.numPipelines3D].cullMode    = cullMode;
+        s_vk.pipelines3D[s_vk.numPipelines3D].stencilMode = s_vk.stencilMode;
+        s_vk.pipelines3D[s_vk.numPipelines3D].pipeline    = pipeline;
         s_vk.numPipelines3D++;
     }
     return pipeline;
@@ -2726,6 +2864,17 @@ void VK_Draw3D(
         push.fogColor[3]  = s_vk.fogStart;
         push.fogParams[0] = s_vk.fogEnd;
         push.fogParams[1] = 1.0f;
+    }
+    if (s_vk.clipEnabled) {
+        int j, r;
+        for (j = 0; j < 4; j++) {
+            float sum = 0.0f;
+            for (r = 0; r < 4; r++) {
+                sum += s_vk.mvMatrix[j * 4 + r] * s_vk.clipEyePlane[r];
+            }
+            push.clipPlane[j] = sum;
+        }
+        push.fogParams[3] = 1.0f;
     }
     atest = stateBits & GLS_ATEST_BITS;
     if (atest == GLS_ATEST_GT_0)      push.alphaTestMode = 1u;

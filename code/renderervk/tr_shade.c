@@ -721,16 +721,42 @@ static void ProjectDlightTexture( void ) {
 		(void)0;
 		(void)0;
 
-		GL_Bind( tr.dlightImage );
-		// include GLS_DEPTHFUNC_EQUAL so alpha tested surfaces don't add light
-		// where they aren't rendered
-		if ( dl->type & additive) {
-			GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL );
+		{
+			vkVertex3D_t verts3d[SHADER_MAX_VERTEXES];
+			int cullMode = 0;
+			unsigned int stateBits;
+			int vi;
+
+			if ( tess.shader->cullType == CT_TWO_SIDED ) {
+				cullMode = 0;
+			} else if ( tess.shader->cullType == CT_FRONT_SIDED ) {
+				cullMode = backEnd.viewParms.isMirror ? 2 : 1;
+			} else {
+				cullMode = backEnd.viewParms.isMirror ? 1 : 2;
+			}
+
+			for ( vi = 0; vi < tess.numVertexes; vi++ ) {
+				verts3d[vi].x  = tess.xyz[vi][0];
+				verts3d[vi].y  = tess.xyz[vi][1];
+				verts3d[vi].z  = tess.xyz[vi][2];
+				verts3d[vi].u0 = texCoordsArray[vi][0];
+				verts3d[vi].v0 = texCoordsArray[vi][1];
+				verts3d[vi].u1 = 0.0f;
+				verts3d[vi].v1 = 0.0f;
+				verts3d[vi].r  = colorArray[vi][0];
+				verts3d[vi].g  = colorArray[vi][1];
+				verts3d[vi].b  = colorArray[vi][2];
+				verts3d[vi].a  = colorArray[vi][3];
+			}
+
+			stateBits = ( dl->type & additive )
+				? ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL )
+				: ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL );
+
+			VK_Draw3D( tr.dlightImage ? tr.dlightImage->texnum : 1, 0, 0,
+			           stateBits, cullMode, qfalse,
+			           verts3d, tess.numVertexes, (const unsigned int *)hitIndexes, numIndexes );
 		}
-		else {
-			GL_State( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ONE | GLS_DEPTHFUNC_EQUAL );
-		}
-		R_DrawElements( numIndexes, hitIndexes );
 		backEnd.pc.c_totalIndexes += numIndexes;
 		backEnd.pc.c_dlightIndexes += numIndexes;
 	}
@@ -1568,11 +1594,20 @@ void RB_StageIteratorGeneric( void )
 			ComputeColors( pStage );
 			ComputeTexCoords( pStage );
 
-			img0 = VK_ResolveBundleImage( &pStage->bundle[0], input->shaderTime );
+			if ( input->dlightMap > 0 && input->dlightMap <= 15 && pStage->bundle[0].isLightmap ) {
+				img0 = tr.dlightImages[input->dlightMap - 1];
+			} else {
+				img0 = VK_ResolveBundleImage( &pStage->bundle[0], input->shaderTime );
+			}
 			tex0 = ( img0 && img0->texnum ) ? img0->texnum : ( tr.whiteImage ? tr.whiteImage->texnum : 1 );
 
-			if ( pStage->bundle[1].image[0] || pStage->bundle[1].isVideoMap ) {
-				img1   = VK_ResolveBundleImage( &pStage->bundle[1], input->shaderTime );
+			if ( pStage->bundle[1].image[0] || pStage->bundle[1].isVideoMap ||
+			     ( input->dlightMap > 0 && input->dlightMap <= 15 && pStage->bundle[1].isLightmap ) ) {
+				if ( input->dlightMap > 0 && input->dlightMap <= 15 && pStage->bundle[1].isLightmap ) {
+					img1 = tr.dlightImages[input->dlightMap - 1];
+				} else {
+					img1 = VK_ResolveBundleImage( &pStage->bundle[1], input->shaderTime );
+				}
 				tex1   = ( img1 && img1->texnum ) ? img1->texnum : tex0;
 				mtMode = ( pStage->multitextureEnv == GL_ADD ) ? 2u : 1u;
 			}
@@ -1596,6 +1631,10 @@ void RB_StageIteratorGeneric( void )
 			                          ( stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_ONE ) ) ? qtrue : qfalse;
 			VK_Draw3D( tex0, tex1, mtMode, stateBits, cullMode, allowFog,
 			           verts3d, input->numVertexes, (const unsigned int *)input->indexes, input->numIndexes );
+		}
+		if ( r_fastdlights->integer && input->dlightBits && input->shader->sort <= (float)SS_OPAQUE &&
+		     !( input->shader->surfaceFlags & ( SURF_NODLIGHT | SURF_SKY ) ) ) {
+			ProjectDlightTexture();
 		}
 		return;
 	}

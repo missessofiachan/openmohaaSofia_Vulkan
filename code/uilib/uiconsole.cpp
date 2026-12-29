@@ -531,6 +531,140 @@ void UIConsole::CharEvent(int ch)
 	}
 }
 
+static void UI_ConsoleTabComplete(
+	str& currentline,
+	str& completionbuffer,
+	bool& refreshcompletionbuffer,
+	int& cntcmdnumber,
+	int& cntcvarnumber,
+	size_t& caret,
+	void (*addTextFn)(void *ctx, const char *text),
+	void *ctx
+) {
+	const char *raw;
+	const char *prefix;
+	bool hadSlash;
+	const char *command;
+
+	if (refreshcompletionbuffer) {
+		int i, numCmds = 0, numCvars = 0, total = 0;
+		const char *firstMatch = NULL;
+		char common[256];
+		int commonLen = 0;
+
+		completionbuffer = currentline;
+		refreshcompletionbuffer = false;
+		cntcmdnumber = 0;
+		cntcvarnumber = 0;
+
+		raw = completionbuffer.c_str();
+		hadSlash = (raw[0] == '/' || raw[0] == '\\');
+		prefix = hadSlash ? (raw + 1) : raw;
+
+		for (i = 0; (command = uii.Cmd_CompleteCommandByNumber(prefix, i)) != NULL; i++) {
+			if (!firstMatch) {
+				firstMatch = command;
+				Q_strncpyz(common, command, sizeof(common));
+				commonLen = (int)strlen(common);
+			} else {
+				int k = 0;
+				while (k < commonLen && command[k] && tolower((unsigned char)common[k]) == tolower((unsigned char)command[k])) {
+					k++;
+				}
+				commonLen = k;
+				common[commonLen] = '\0';
+			}
+			numCmds++;
+		}
+
+		for (i = 0; (command = uii.Cvar_CompleteCvarByNumber(prefix, i)) != NULL; i++) {
+			if (!firstMatch) {
+				firstMatch = command;
+				Q_strncpyz(common, command, sizeof(common));
+				commonLen = (int)strlen(common);
+			} else {
+				int k = 0;
+				while (k < commonLen && command[k] && tolower((unsigned char)common[k]) == tolower((unsigned char)command[k])) {
+					k++;
+				}
+				commonLen = k;
+				common[commonLen] = '\0';
+			}
+			numCvars++;
+		}
+
+		total = numCmds + numCvars;
+		if (total == 0) {
+			refreshcompletionbuffer = true;
+			return;
+		}
+
+		if (total == 1) {
+			currentline = hadSlash ? "/" : "";
+			currentline += firstMatch;
+			currentline += ' ';
+			caret = currentline.length();
+			refreshcompletionbuffer = true;
+			return;
+		}
+
+		if (addTextFn) {
+			int printed = 0;
+			const int maxPrint = 64;
+			addTextFn(ctx, va("]%s\n", completionbuffer.c_str()));
+			for (i = 0; i < numCmds && printed < maxPrint; i++, printed++) {
+				command = uii.Cmd_CompleteCommandByNumber(prefix, i);
+				if (command) {
+					addTextFn(ctx, va("  %s\n", command));
+				}
+			}
+			for (i = 0; i < numCvars && printed < maxPrint; i++, printed++) {
+				command = uii.Cvar_CompleteCvarByNumber(prefix, i);
+				if (command) {
+					const char *val = uii.Cvar_GetString(command, "");
+					addTextFn(ctx, va("  %s = \"%s\"\n", command, val ? val : ""));
+				}
+			}
+			if (total > maxPrint) {
+				addTextFn(ctx, va("  ... and %d more\n", total - maxPrint));
+			}
+		}
+
+		currentline = hadSlash ? "/" : "";
+		currentline += common;
+		caret = currentline.length();
+		return;
+	}
+
+	raw = completionbuffer.c_str();
+	hadSlash = (raw[0] == '/' || raw[0] == '\\');
+	prefix = hadSlash ? (raw + 1) : raw;
+
+	command = uii.Cmd_CompleteCommandByNumber(prefix, cntcmdnumber++);
+	if (!command) {
+		command = uii.Cvar_CompleteCvarByNumber(prefix, cntcvarnumber++);
+		if (!command) {
+			currentline = completionbuffer;
+			refreshcompletionbuffer = true;
+			caret = currentline.length();
+			return;
+		}
+	}
+
+	currentline = hadSlash ? "/" : "";
+	currentline += command;
+	currentline += ' ';
+	caret = currentline.length();
+}
+
+static void UI_ConsoleAddTextThunk(void *ctx, const char *text) {
+	((UIConsole *)ctx)->AddText(text, NULL);
+}
+
+static void UI_DMConsoleAddTextThunk(void *ctx, const char *text) {
+	((UIDMConsole *)ctx)->AddText(text, NULL);
+}
+
 qboolean UIConsole::KeyEvent(int key, unsigned int time)
 {
 	const char *command;
@@ -541,27 +675,16 @@ qboolean UIConsole::KeyEvent(int key, unsigned int time)
 
 	switch (key) {
 	case K_TAB:
-		if (m_refreshcompletionbuffer) {
-			m_completionbuffer        = m_currentline;
-			m_refreshcompletionbuffer = false;
-			m_cntcvarnumber           = 0;
-			m_cntcmdnumber            = 0;
-		}
-
-		command = uii.Cmd_CompleteCommandByNumber(m_completionbuffer.c_str(), m_cntcmdnumber++);
-		if (!command) {
-			command = uii.Cvar_CompleteCvarByNumber(m_completionbuffer.c_str(), m_cntcvarnumber++);
-			if (!command) {
-				m_currentline             = m_completionbuffer;
-				m_refreshcompletionbuffer = true;
-				m_caret                   = m_currentline.length();
-				break;
-			}
-		}
-
-		m_currentline = command;
-		m_currentline += ' ';
-		m_caret = m_currentline.length();
+		UI_ConsoleTabComplete(
+			m_currentline,
+			m_completionbuffer,
+			m_refreshcompletionbuffer,
+			m_cntcmdnumber,
+			m_cntcvarnumber,
+			m_caret,
+			UI_ConsoleAddTextThunk,
+			this
+		);
 		break;
 
 	case K_ENTER:
@@ -1015,27 +1138,16 @@ qboolean UIDMConsole::KeyEvent(int key, unsigned int time)
 
 	switch (key) {
 	case K_TAB:
-		if (m_refreshcompletionbuffer) {
-			m_completionbuffer        = m_currentline;
-			m_refreshcompletionbuffer = false;
-			m_cntcvarnumber           = 0;
-			m_cntcmdnumber            = 0;
-		}
-
-		command = uii.Cmd_CompleteCommandByNumber(m_completionbuffer.c_str(), m_cntcmdnumber++);
-		if (!command) {
-			command = uii.Cvar_CompleteCvarByNumber(m_completionbuffer.c_str(), m_cntcvarnumber++);
-			if (!command) {
-				m_currentline             = m_completionbuffer;
-				m_refreshcompletionbuffer = true;
-				m_caret                   = m_currentline.length();
-				break;
-			}
-		}
-
-		m_currentline = command;
-		m_currentline += ' ';
-		m_caret = m_currentline.length();
+		UI_ConsoleTabComplete(
+			m_currentline,
+			m_completionbuffer,
+			m_refreshcompletionbuffer,
+			m_cntcmdnumber,
+			m_cntcvarnumber,
+			m_caret,
+			UI_DMConsoleAddTextThunk,
+			this
+		);
 		break;
 
 	case K_ENTER:

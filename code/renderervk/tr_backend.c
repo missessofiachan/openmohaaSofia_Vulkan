@@ -624,6 +624,10 @@ void RB_BeginDrawingView (void) {
 	// 2D images again
 	backEnd.in2D = qfalse;
 
+	// ensures that depth writes are enabled for the depth clear
+	GL_State( GLS_DEFAULT );
+	VK_BeginFrame();
+
 	//
 	// set the modelview matrix for the viewer
 	//
@@ -640,10 +644,6 @@ void RB_BeginDrawingView (void) {
 		vFogColor[2] = backEnd.viewParms.farplane_color[2] * tr.identityLight;
 		VK_SetFog( qtrue, vFogColor, backEnd.viewParms.farplane_bias, backEnd.viewParms.farplane_distance );
 	}
-
-	// ensures that depth writes are enabled for the depth clear
-	GL_State( GLS_DEFAULT );
-	VK_BeginFrame();
 
 	{
 		qboolean clearColor = qfalse;
@@ -700,11 +700,17 @@ void RB_BeginDrawingView (void) {
 		plane2[2] = DotProduct (backEnd.viewParms.ori.axis[2], plane);
 		plane2[3] = DotProduct (plane, backEnd.viewParms.ori.origin) - plane[3];
 
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		{
+			float eyePlane[4] = {
+				(float)-plane2[1],
+				(float)plane2[2],
+				(float)-plane2[0],
+				(float)plane2[3]
+			};
+			VK_SetClipPlane( qtrue, eyePlane );
+		}
 	} else {
-		/* TODO(vk-m2) */ (void)0;
+		VK_SetClipPlane( qfalse, NULL );
 	}
 }
 

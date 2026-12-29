@@ -32,12 +32,13 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 - **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
 - **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) and executes before renderer initialization so `cl_renderer` and latched renderer CVars stay synced across Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`).
 - **Frame, Stall & GPU Profiler (`sofia_profiler 1`):** Lightweight frame-time, stall, and Vulkan GPU timestamp profiler writing periodic summaries to `sofia_perf.log` with console commands `sofia_prof`, `sofia_stalls`, `sofia_prof_dump`, and `sofia_prof_reset`.
+- **Enhanced Console `TAB` Autocomplete (`uiconsole.cpp`):** Supports optional leading `/` or `\`, completes longest common prefix, prints all matching commands and CVars (with current values) directly into both `UIConsole` and `UIDMConsole` on first `TAB`, and cycles through matches on repeated `TAB` presses (handy for quick bot setup, e.g. `g_bot` + `TAB`).
 
 ### Graphics (Vulkan Default + OpenGL1 Fallback)
 - **Native Vulkan Renderer (`cl_renderer "vulkan"` default, automatic `opengl1` fallback):** Built as `renderer_vulkan.so` with dynamic SDL3 Vulkan loading (zero `libvulkan.so.1` or `libGL.so.1` hard dependency), shared SDL3 window lifecycle (`sdl_window.c`), embedded SPIR-V shaders, 2D UI/console/fonts/RoQ cinematics, 3D BSP/lightmaps/terrain/skybox/sky portals/farplane fog, TIKI skeletal & static models, decals, and MoHAA FX/flares.
 - **16-bit HDR + 8-bit Dithering & Live Wayland Gamma (`r_hdr 1`):** Offscreen `RGBA16F` 3D scene target composited to the native swapchain with live `r_gamma` and interleaved-gradient-noise (IGN) dithering.
 - **Live Supersampling / Render Scale (`r_sofiaRenderScale 1.0`):** Scales internal 3D rendering (`0.5`–`2.0`) while keeping 2D HUD, menus, and console at native display resolution.
-- **MSAA + Alpha-to-Coverage (`r_ext_multisample 4`, `r_alphaToCoverage 1`):** Supported on both Vulkan and OpenGL1 for smooth foliage, fences, and grates.
+- **MSAA + Alpha-to-Coverage (`r_ext_multisample 0`, `r_alphaToCoverage 0`):** Disabled by default (see `docs/TODO.md`); available on both Vulkan and OpenGL1.
 - **16x Anisotropic Filtering & Negative LOD Bias:** `r_ext_texture_filter_anisotropic 1`, `r_ext_max_anisotropy 16`, and `r_mipLodBias -0.35` applied to both standard and compressed `.dds` textures.
 - **Disk Pipeline Cache (`~/.openmohaa/vkpipelines.bin`) & GPU Timestamps:** UUID/checksum-validated atomic Vulkan pipeline cache and per-frame GPU pass timing wired into `sofia_profiler`.
 - **1080p / 1440p / 4K Resolution Modes:** Added `r_mode 12` (`1920x1080`), `r_mode 13` (`2560x1440`), and `r_mode 14` (`3840x2160`).

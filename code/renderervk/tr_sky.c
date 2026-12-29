@@ -748,8 +748,25 @@ void RB_DrawSun( void ) {
 	if ( !r_drawSun->integer ) {
 		return;
 	}
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
+	{
+		float tMat[16], mv[16];
+		int c, r;
+		Com_Memset( tMat, 0, sizeof( tMat ) );
+		tMat[0] = tMat[5] = tMat[10] = tMat[15] = 1.0f;
+		tMat[12] = backEnd.viewParms.ori.origin[0];
+		tMat[13] = backEnd.viewParms.ori.origin[1];
+		tMat[14] = backEnd.viewParms.ori.origin[2];
+		for ( c = 0; c < 4; c++ ) {
+			for ( r = 0; r < 4; r++ ) {
+				mv[c * 4 + r] =
+					backEnd.viewParms.world.modelMatrix[0 * 4 + r] * tMat[c * 4 + 0] +
+					backEnd.viewParms.world.modelMatrix[1 * 4 + r] * tMat[c * 4 + 1] +
+					backEnd.viewParms.world.modelMatrix[2 * 4 + r] * tMat[c * 4 + 2] +
+					backEnd.viewParms.world.modelMatrix[3 * 4 + r] * tMat[c * 4 + 3];
+			}
+		}
+		VK_SetModelViewMatrix( mv );
+	}
 
 	dist = 	backEnd.viewParms.zFar / 1.75;		// div sqrt(3)
 	size = dist * 0.4;
@@ -762,7 +779,7 @@ void RB_DrawSun( void ) {
 	VectorScale( vec2, size, vec2 );
 
 	// farthest depth range
-	/* TODO(vk-m2) */ (void)0;
+	VK_SetDepthRange( 1.0f, 1.0f );
 
 	// FIXME: use quad stamp
 	RB_BeginSurface( tr.sunShader );
@@ -820,7 +837,8 @@ void RB_DrawSun( void ) {
 	RB_EndSurface();
 
 	// back to normal depth range
-	/* TODO(vk-m2) */ (void)0;
+	VK_SetDepthRange( 0.0f, 1.0f );
+	VK_SetModelViewMatrix( backEnd.viewParms.world.modelMatrix );
 }
 
 

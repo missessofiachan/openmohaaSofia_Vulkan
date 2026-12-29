@@ -1499,7 +1499,9 @@ void R_UploadDlights()
         }
 
         GL_Bind(tr.dlightImages[dli.dlightMap]);
-        /* TODO(vk-m2) */ (void)0;
+        if (tr.dlightImages[dli.dlightMap] && tr.dlightImages[dli.dlightMap]->texnum) {
+            VK_UpdateTexture(tr.dlightImages[dli.dlightMap]->texnum, LIGHTMAP_SIZE, LIGHTMAP_SIZE, dli.lightmap_buffer);
+        }
 
         tr.pc.c_dlightMaps++;
         memset(dli.allocated, 0, sizeof(dli.allocated));

@@ -29,7 +29,20 @@ OPENMOHAA_INSTALL_DIR="${OPENMOHAA_INSTALL_DIR:-/var/mnt/nvme-game-3/gog/Medal o
 PGO_MAP="${PGO_MAP:-m1l1}"
 PGO_DURATION="${PGO_DURATION:-60}"
 
-MIMALLOC_VERSION="3.7.2"
+DEPS_MANIFEST="${REPO_ROOT}/deps.versions"
+MIMALLOC_REPO="microsoft/mimalloc"
+MIMALLOC_VERSION="3.7.3"
+MIMALLOC_URL_TMPL="https://github.com/microsoft/mimalloc/archive/refs/tags/v\${VER}.tar.gz"
+MIMALLOC_SHA256=""
+ZLIBNG_REPO="zlib-ng/zlib-ng"
+ZLIBNG_VERSION="2.3.3"
+ZLIBNG_URL_TMPL="https://github.com/zlib-ng/zlib-ng/archive/refs/tags/\${VER}.tar.gz"
+ZLIBNG_SHA256=""
+if [[ -f "$DEPS_MANIFEST" ]]; then
+    # shellcheck source=/dev/null
+    source "$DEPS_MANIFEST"
+fi
+
 MIMALLOC_DIR="${DEPS_DIR}/mimalloc"
 MIMALLOC_LIB="${MIMALLOC_DIR}/build/libmimalloc.a"
 
@@ -47,6 +60,10 @@ USE_SANITIZERS=0
 GEN_COMPILE_DB=0
 RUN_TIDY=0
 RUN_FORMAT_CHECK=0
+CHECK_DEPS=0
+UPDATE_DEPS=0
+ALLOW_MAJOR=0
+UPDATE_CONTAINER=0
 VERBOSE=0
 IN_CONTAINER_STEP=""
 PGO_PHASE="none"
@@ -196,6 +213,10 @@ Options:
   --compile-db     Export compile_commands.json
   --tidy           Run clang-tidy on modified/Sofia sources
   --format-check   Run clang-format --dry-run -Werror
+  --check-deps     Check .deps/ & container packages against latest upstream
+  --update-deps    Fetch latest stable .deps/ tarballs & update deps.versions
+  --allow-major    Allow major version bumps with --update-deps
+  --update-container Upgrade packages inside Fedora Distrobox container
   -v, --verbose    Show full compiler output
   -h, --help       Show this help
 EOF
@@ -218,6 +239,10 @@ while [[ $# -gt 0 ]]; do
         --compile-db)   GEN_COMPILE_DB=1 ;;
         --tidy)         RUN_TIDY=1 ;;
         --format-check) RUN_FORMAT_CHECK=1 ;;
+        --check-deps)   CHECK_DEPS=1 ;;
+        --update-deps)  UPDATE_DEPS=1 ;;
+        --allow-major)  ALLOW_MAJOR=1 ;;
+        --update-container) UPDATE_CONTAINER=1 ;;
         -v|--verbose)   VERBOSE=1 ;;
         --_container-step)
             shift
@@ -273,36 +298,58 @@ ensure_container_deps() {
     if (( ${#missing[@]} > 0 )); then
         log_warn "Missing tools in container (${missing[*]}), attempting dnf install..."
         sudo dnf install -y cmake ninja-build mold sccache patchelf flex bison gcc gcc-c++ \
-            openal-soft-devel SDL2-devel libcurl-devel libjpeg-turbo-devel \
+            openal-soft-devel SDL3-devel glslc vulkan-headers libcurl-devel libjpeg-turbo-devel \
             libogg-devel libvorbis-devel opus-devel opusfile-devel libmad-devel freetype-devel
     fi
     log_ok "Toolchain ready ($(cmake --version | head -n1), $(ninja --version), mold)"
 }
 
-build_static_deps() {
-    step_header "2/6" "Static Allocator & Compression (mimalloc v${MIMALLOC_VERSION} + zlib-ng)"
-    mkdir -p "$DEPS_DIR"
+_fetch_and_extract_dep() {
+    local name="$1" ver="$2" url_tmpl="$3" sha="$4" dest_dir="$5"
+    local url tarball
+    url="${url_tmpl//\$\{VER\}/$ver}"
+    tarball="${DEPS_DIR}/tarballs/${name}-${ver}.tar.gz"
+    mkdir -p "${DEPS_DIR}/tarballs"
 
-    if [[ ! -f "$MIMALLOC_LIB" ]]; then
-        if [[ ! -d "$MIMALLOC_DIR" ]]; then
-            run_logged "Cloning mimalloc v${MIMALLOC_VERSION}" \
-                git clone --depth 1 --branch "v${MIMALLOC_VERSION}" https://github.com/microsoft/mimalloc.git "$MIMALLOC_DIR"
-        fi
-        run_logged "Building static libmimalloc.a" \
-            bash -c "cmake -S '$MIMALLOC_DIR' -B '$MIMALLOC_DIR/build' -G Ninja -DCMAKE_BUILD_TYPE=Release -DMI_BUILD_SHARED=OFF -DMI_BUILD_TESTS=OFF -DMI_BUILD_OBJECT=OFF && cmake --build '$MIMALLOC_DIR/build' -j\$(nproc)"
-    else
-        log_ok "Using cached ${MIMALLOC_LIB#${REPO_ROOT}/} ($(human_size "$(stat -c%s "$MIMALLOC_LIB")"))"
+    if [[ ! -f "$tarball" ]]; then
+        run_logged "Downloading ${name} ${ver}" \
+            curl -fsSL --retry 3 --max-time 60 -o "${tarball}.tmp" "$url"
+        mv "${tarball}.tmp" "$tarball"
     fi
 
-    if [[ ! -f "$ZLIBNG_LIB" ]]; then
-        if [[ ! -d "$ZLIBNG_DIR" ]]; then
-            run_logged "Cloning zlib-ng" \
-                git clone --depth 1 https://github.com/zlib-ng/zlib-ng.git "$ZLIBNG_DIR"
-        fi
-        run_logged "Building static zlib-ng (ZLIB_COMPAT=ON)" \
-            bash -c "cmake -S '$ZLIBNG_DIR' -B '$ZLIBNG_DIR/build' -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DZLIB_COMPAT=ON -DZLIB_ENABLE_TESTS=OFF && cmake --build '$ZLIBNG_DIR/build' -j\$(nproc)"
+    if [[ -n "$sha" ]]; then
+        echo "${sha}  ${tarball}" | sha256sum -c --status || {
+            log_err "SHA-256 mismatch for ${tarball}! Removing corrupt tarball."
+            rm -f "$tarball"
+            exit 1
+        }
+    fi
+
+    rm -rf "$dest_dir"
+    mkdir -p "$dest_dir"
+    tar -xzf "$tarball" -C "$dest_dir" --strip-components=1
+}
+
+build_static_deps() {
+    step_header "2/6" "Static Allocator & Compression (mimalloc v${MIMALLOC_VERSION} + zlib-ng ${ZLIBNG_VERSION})"
+    mkdir -p "$DEPS_DIR"
+
+    if [[ ! -f "$MIMALLOC_LIB" ]] || [[ "$(cat "${MIMALLOC_DIR}/.built_version" 2>/dev/null || true)" != "$MIMALLOC_VERSION" ]]; then
+        _fetch_and_extract_dep "mimalloc" "$MIMALLOC_VERSION" "$MIMALLOC_URL_TMPL" "$MIMALLOC_SHA256" "$MIMALLOC_DIR"
+        run_logged "Building static libmimalloc.a (v${MIMALLOC_VERSION})" \
+            bash -c "cmake -S '$MIMALLOC_DIR' -B '$MIMALLOC_DIR/build' -G Ninja -DCMAKE_BUILD_TYPE=Release -DMI_BUILD_SHARED=OFF -DMI_BUILD_TESTS=OFF -DMI_BUILD_OBJECT=OFF && cmake --build '$MIMALLOC_DIR/build' -j\$(nproc)"
+        printf '%s\n' "$MIMALLOC_VERSION" > "${MIMALLOC_DIR}/.built_version"
     else
-        log_ok "Using cached ${ZLIBNG_LIB#${REPO_ROOT}/} ($(human_size "$(stat -c%s "$ZLIBNG_LIB")"))"
+        log_ok "Using cached ${MIMALLOC_LIB#${REPO_ROOT}/} v${MIMALLOC_VERSION} ($(human_size "$(stat -c%s "$MIMALLOC_LIB")"))"
+    fi
+
+    if [[ ! -f "$ZLIBNG_LIB" ]] || [[ "$(cat "${ZLIBNG_DIR}/.built_version" 2>/dev/null || true)" != "$ZLIBNG_VERSION" ]]; then
+        _fetch_and_extract_dep "zlib-ng" "$ZLIBNG_VERSION" "$ZLIBNG_URL_TMPL" "$ZLIBNG_SHA256" "$ZLIBNG_DIR"
+        run_logged "Building static zlib-ng ${ZLIBNG_VERSION} (ZLIB_COMPAT=ON)" \
+            bash -c "cmake -S '$ZLIBNG_DIR' -B '$ZLIBNG_DIR/build' -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DZLIB_COMPAT=ON -DZLIB_ENABLE_TESTS=OFF && cmake --build '$ZLIBNG_DIR/build' -j\$(nproc)"
+        printf '%s\n' "$ZLIBNG_VERSION" > "${ZLIBNG_DIR}/.built_version"
+    else
+        log_ok "Using cached ${ZLIBNG_LIB#${REPO_ROOT}/} ${ZLIBNG_VERSION} ($(human_size "$(stat -c%s "$ZLIBNG_LIB")"))"
     fi
 }
 
@@ -537,8 +584,97 @@ if in_container; then
     exit 0
 fi
 
+_github_latest_tag() {
+    local repo="$1"
+    curl -fsSL --retry 3 --max-time 15 "https://api.github.com/repos/${repo}/releases/latest" \
+        | python3 -c 'import sys, json; d=json.load(sys.stdin); print(d.get("tag_name","").lstrip("v"))'
+}
+
+check_deps() {
+    step_header "DEPS" "Checking Static & Container Dependencies"
+    local mi_lat zl_lat
+    mi_lat="$(_github_latest_tag "$MIMALLOC_REPO" || echo "unknown")"
+    zl_lat="$(_github_latest_tag "$ZLIBNG_REPO" || echo "unknown")"
+    printf "  %-14s %-12s -> %-12s\n" "mimalloc" "$MIMALLOC_VERSION" "$mi_lat"
+    printf "  %-14s %-12s -> %-12s\n" "zlib-ng"  "$ZLIBNG_VERSION"  "$zl_lat"
+    echo "  Checking Fedora container updates (dnf check-update)..."
+    distrobox enter "$OPENMOHAA_DISTROBOX" -- dnf check-update -q \
+        mold sccache cmake glslc openal-soft-devel libcurl-devel vulkan-headers SDL3-devel || true
+}
+
+update_deps() {
+    step_header "DEPS" "Updating Static Dependencies (deps.versions)"
+    mkdir -p "${DEPS_DIR}/tarballs"
+    local mi_lat zl_lat
+    mi_lat="$(_github_latest_tag "$MIMALLOC_REPO")"
+    zl_lat="$(_github_latest_tag "$ZLIBNG_REPO")"
+
+    if (( ! ALLOW_MAJOR )); then
+        if [[ "${mi_lat%%.*}" != "${MIMALLOC_VERSION%%.*}" ]]; then
+            log_warn "Skipping mimalloc major bump ${MIMALLOC_VERSION} -> ${mi_lat} (pass --allow-major to accept)"
+            mi_lat="$MIMALLOC_VERSION"
+        fi
+        if [[ "${zl_lat%%.*}" != "${ZLIBNG_VERSION%%.*}" ]]; then
+            log_warn "Skipping zlib-ng major bump ${ZLIBNG_VERSION} -> ${zl_lat} (pass --allow-major to accept)"
+            zl_lat="$ZLIBNG_VERSION"
+        fi
+    fi
+
+    local mi_url="${MIMALLOC_URL_TMPL//\$\{VER\}/$mi_lat}"
+    local zl_url="${ZLIBNG_URL_TMPL//\$\{VER\}/$zl_lat}"
+    local mi_tb="${DEPS_DIR}/tarballs/mimalloc-${mi_lat}.tar.gz"
+    local zl_tb="${DEPS_DIR}/tarballs/zlib-ng-${zl_lat}.tar.gz"
+
+    if [[ ! -f "$mi_tb" ]]; then
+        run_logged "Downloading mimalloc ${mi_lat}" curl -fsSL --retry 3 --max-time 60 -o "${mi_tb}.tmp" "$mi_url"
+        mv "${mi_tb}.tmp" "$mi_tb"
+    fi
+    if [[ ! -f "$zl_tb" ]]; then
+        run_logged "Downloading zlib-ng ${zl_lat}" curl -fsSL --retry 3 --max-time 60 -o "${zl_tb}.tmp" "$zl_url"
+        mv "${zl_tb}.tmp" "$zl_tb"
+    fi
+
+    local mi_sha zl_sha
+    mi_sha="$(sha256sum "$mi_tb" | awk '{print $1}')"
+    zl_sha="$(sha256sum "$zl_tb" | awk '{print $1}')"
+
+    cat > "${DEPS_MANIFEST}.tmp" <<EOF
+# OpenMoHAA Sofia Edition — Pinned Static Dependency Manifest
+# Managed by ./build.sh --check-deps and ./build.sh --update-deps
+
+MIMALLOC_REPO="${MIMALLOC_REPO}"
+MIMALLOC_VERSION="${mi_lat}"
+MIMALLOC_URL_TMPL='${MIMALLOC_URL_TMPL}'
+MIMALLOC_SHA256="${mi_sha}"
+
+ZLIBNG_REPO="${ZLIBNG_REPO}"
+ZLIBNG_VERSION="${zl_lat}"
+ZLIBNG_URL_TMPL='${ZLIBNG_URL_TMPL}'
+ZLIBNG_SHA256="${zl_sha}"
+EOF
+    mv "${DEPS_MANIFEST}.tmp" "$DEPS_MANIFEST"
+    log_ok "Updated deps.versions: mimalloc=${mi_lat}, zlib-ng=${zl_lat}"
+}
+
+update_container() {
+    step_header "CONTAINER" "Upgrading Fedora Distrobox Packages"
+    distrobox enter "$OPENMOHAA_DISTROBOX" -- sudo dnf upgrade -y --refresh
+}
+
 # Host entry point
 print_banner
+
+if (( UPDATE_CONTAINER )); then
+    update_container
+fi
+if (( CHECK_DEPS )); then
+    check_deps
+    exit 0
+fi
+if (( UPDATE_DEPS )); then
+    update_deps
+    exit 0
+fi
 
 if (( RUN_FORMAT_CHECK )); then
     run_logged "Checking clang-format" find "${REPO_ROOT}/code/sofia" -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + 2>/dev/null || true

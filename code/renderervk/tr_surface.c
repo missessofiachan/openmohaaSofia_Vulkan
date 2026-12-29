@@ -360,14 +360,35 @@ void RB_SurfaceBeam( void )
 
 	GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
 
-	/* TODO(vk-m2) */ (void)0;
+	{
+		vkVertex3D_t verts[(NUM_BEAM_SEGS + 1) * 2];
+		unsigned int indices[NUM_BEAM_SEGS * 6];
+		int v = 0, idx = 0;
 
-	/* TODO(vk-m2) */ (void)0;
-	for ( i = 0; i <= NUM_BEAM_SEGS; i++ ) {
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		for ( i = 0; i <= NUM_BEAM_SEGS; i++ ) {
+			int seg = i % NUM_BEAM_SEGS;
+			verts[v].x = start_points[seg][0]; verts[v].y = start_points[seg][1]; verts[v].z = start_points[seg][2];
+			verts[v].u0 = 0.0f; verts[v].v0 = 0.0f; verts[v].u1 = 0.0f; verts[v].v1 = 0.0f;
+			verts[v].r = 255; verts[v].g = 0; verts[v].b = 0; verts[v].a = 255;
+			v++;
+			verts[v].x = end_points[seg][0]; verts[v].y = end_points[seg][1]; verts[v].z = end_points[seg][2];
+			verts[v].u0 = 0.0f; verts[v].v0 = 0.0f; verts[v].u1 = 0.0f; verts[v].v1 = 0.0f;
+			verts[v].r = 255; verts[v].g = 0; verts[v].b = 0; verts[v].a = 255;
+			v++;
+		}
+		for ( i = 0; i < NUM_BEAM_SEGS; i++ ) {
+			unsigned int b = (unsigned int)(i * 2);
+			indices[idx++] = b + 0;
+			indices[idx++] = b + 1;
+			indices[idx++] = b + 2;
+			indices[idx++] = b + 2;
+			indices[idx++] = b + 1;
+			indices[idx++] = b + 3;
+		}
+		VK_Draw3D( tr.whiteImage ? tr.whiteImage->texnum : 1, 0, 0,
+		           GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, 0, qfalse,
+		           verts, v, indices, idx );
 	}
-	/* TODO(vk-m2) */ (void)0;
 }
 
 /*

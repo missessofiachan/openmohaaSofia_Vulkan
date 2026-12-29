@@ -1555,8 +1555,8 @@ void R_Register( void )
 	r_loadjpg = ri.Cvar_Get("r_loadjpg", "1", CVAR_LATCH);
 	r_loadftx = ri.Cvar_Get("r_loadftx", "0", CVAR_LATCH);
 
-	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "4", CVAR_ARCHIVE | CVAR_LATCH);
-	r_alphaToCoverage = ri.Cvar_Get("r_alphaToCoverage", "1", CVAR_ARCHIVE);
+	r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH);
+	r_alphaToCoverage = ri.Cvar_Get("r_alphaToCoverage", "0", CVAR_ARCHIVE);
 	r_sofiaRenderScale = ri.Cvar_Get("r_sofiaRenderScale", "1.0", CVAR_ARCHIVE);
 	r_hdr = ri.Cvar_Get("r_hdr", "1", CVAR_ARCHIVE);
 	r_noborder = ri.Cvar_Get("r_noborder", "0", CVAR_ARCHIVE | CVAR_LATCH);

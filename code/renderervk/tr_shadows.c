@@ -58,8 +58,11 @@ void R_AddEdgeDef( int i1, int i2, int localFacing ) {
 	numEdgeDefs[ i1 ]++;
 }
 
-void R_RenderShadowEdges( void ) {
+void R_RenderShadowEdges( int cullMode ) {
 	int		i;
+	vkVertex3D_t verts[SHADER_MAX_VERTEXES];
+	unsigned int indices[SHADER_MAX_INDEXES];
+	int		numVerts = 0, numIndices = 0;
 
 #if 0
 	int		numTris;
@@ -78,16 +81,7 @@ void R_RenderShadowEdges( void ) {
 		i2 = tess.indexes[ i*3 + 1 ];
 		i3 = tess.indexes[ i*3 + 2 ];
 
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		(void)i1; (void)i2; (void)i3;
 	}
 #else
 	int		c, c2;
@@ -121,16 +115,35 @@ void R_RenderShadowEdges( void ) {
 			// if it doesn't share the edge with another front facing
 			// triangle, it is a sil edge
 			if ( hit[ 1 ] == 0 ) {
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
+				int idx[4] = { i, i + tess.numVertexes, i2, i2 + tess.numVertexes };
+				int v;
+				if ( numVerts + 4 > SHADER_MAX_VERTEXES || numIndices + 6 > SHADER_MAX_INDEXES ) {
+					break;
+				}
+				for ( v = 0; v < 4; v++ ) {
+					verts[numVerts + v].x = tess.xyz[idx[v]][0];
+					verts[numVerts + v].y = tess.xyz[idx[v]][1];
+					verts[numVerts + v].z = tess.xyz[idx[v]][2];
+					verts[numVerts + v].u0 = 0.0f; verts[numVerts + v].v0 = 0.0f;
+					verts[numVerts + v].u1 = 0.0f; verts[numVerts + v].v1 = 0.0f;
+					verts[numVerts + v].r = 51; verts[numVerts + v].g = 51; verts[numVerts + v].b = 51; verts[numVerts + v].a = 255;
+				}
+				indices[numIndices++] = (unsigned int)(numVerts + 0);
+				indices[numIndices++] = (unsigned int)(numVerts + 1);
+				indices[numIndices++] = (unsigned int)(numVerts + 2);
+				indices[numIndices++] = (unsigned int)(numVerts + 2);
+				indices[numIndices++] = (unsigned int)(numVerts + 1);
+				indices[numIndices++] = (unsigned int)(numVerts + 3);
+				numVerts += 4;
 			}
 		}
 	}
 #endif
+	if ( numIndices > 0 ) {
+		VK_Draw3D( tr.whiteImage ? tr.whiteImage->texnum : 1, 0, 0,
+		           GLS_COLOR_NOMASK, cullMode, qfalse,
+		           verts, numVerts, indices, numIndices );
+	}
 }
 
 
@@ -203,44 +216,25 @@ void RB_ShadowTessEnd( void ) {
 	}
 
 	// draw the silhouette edges
-
 	GL_Bind( tr.whiteImage );
-	/* TODO(vk-m2) */ (void)0;
-	GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
-	/* TODO(vk-m2) */ (void)0;
-
-	// don't write to the color buffer
-	/* TODO(vk-m2) */ (void)0;
-
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
+	GL_State( GLS_COLOR_NOMASK );
 
 	// mirrors have the culling order reversed
 	if ( backEnd.viewParms.isMirror ) {
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		VK_SetStencilMode( 1 );
+		R_RenderShadowEdges( 1 );
 
-		R_RenderShadowEdges();
-
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-
-		R_RenderShadowEdges();
+		VK_SetStencilMode( 2 );
+		R_RenderShadowEdges( 2 );
 	} else {
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		VK_SetStencilMode( 1 );
+		R_RenderShadowEdges( 2 );
 
-		R_RenderShadowEdges();
-
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-
-		R_RenderShadowEdges();
+		VK_SetStencilMode( 2 );
+		R_RenderShadowEdges( 1 );
 	}
 
-
-	// reenable writing to the color buffer
-	/* TODO(vk-m2) */ (void)0;
+	VK_SetStencilMode( 0 );
 }
 
 /*
@@ -301,44 +295,25 @@ void RB_ComputeShadowVolume() {
     }
 
 	// draw the silhouette edges
-
 	GL_Bind( tr.whiteImage );
-	/* TODO(vk-m2) */ (void)0;
-	GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
-	/* TODO(vk-m2) */ (void)0;
-
-	// don't write to the color buffer
-	/* TODO(vk-m2) */ (void)0;
-
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
+	GL_State( GLS_COLOR_NOMASK );
 
 	// mirrors have the culling order reversed
 	if ( backEnd.viewParms.isMirror ) {
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		VK_SetStencilMode( 1 );
+		R_RenderShadowEdges( 1 );
 
-		R_RenderShadowEdges();
-
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-
-		R_RenderShadowEdges();
+		VK_SetStencilMode( 2 );
+		R_RenderShadowEdges( 2 );
 	} else {
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		VK_SetStencilMode( 1 );
+		R_RenderShadowEdges( 2 );
 
-		R_RenderShadowEdges();
-
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-
-		R_RenderShadowEdges();
+		VK_SetStencilMode( 2 );
+		R_RenderShadowEdges( 1 );
 	}
 
-
-	// reenable writing to the color buffer
-	/* TODO(vk-m2) */ (void)0;
+	VK_SetStencilMode( 0 );
 }
 
 /*
@@ -352,35 +327,41 @@ overlap and double darken.
 =================
 */
 void RB_ShadowFinish( void ) {
+	vkVertex3D_t verts[4];
+	static const unsigned int indices[6] = { 0, 1, 2, 0, 2, 3 };
+	static const float ident[16] = {
+		1, 0, 0, 0,
+		0, 1, 0, 0,
+		0, 0, 1, 0,
+		0, 0, 0, 1
+	};
+	int i;
+
 	if ( r_shadows->integer != 2 ) {
 		return;
 	}
 	if ( glConfig.stencilBits < 4 ) {
 		return;
 	}
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 
 	GL_Bind( tr.whiteImage );
+	VK_SetModelViewMatrix( ident );
+	VK_SetStencilMode( 3 );
 
-    /* TODO(vk-m2) */ (void)0;
+	verts[0].x = -100.0f; verts[0].y =  100.0f; verts[0].z = -10.0f;
+	verts[1].x =  100.0f; verts[1].y =  100.0f; verts[1].z = -10.0f;
+	verts[2].x =  100.0f; verts[2].y = -100.0f; verts[2].z = -10.0f;
+	verts[3].x = -100.0f; verts[3].y = -100.0f; verts[3].z = -10.0f;
+	for ( i = 0; i < 4; i++ ) {
+		verts[i].u0 = 0.0f; verts[i].v0 = 0.0f;
+		verts[i].u1 = 0.0f; verts[i].v1 = 0.0f;
+		verts[i].r = 153; verts[i].g = 153; verts[i].b = 153; verts[i].a = 255;
+	}
 
-	/* TODO(vk-m2) */ (void)0;
-	GL_State( GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO );
+	VK_Draw3D( tr.whiteImage ? tr.whiteImage->texnum : 1, 0, 0,
+	           GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO,
+	           0, qfalse, verts, 4, indices, 6 );
 
-//	/* TODO(vk-m2) */ (void)0;
-//	GL_State( GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
-
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
+	VK_SetStencilMode( 0 );
+	VK_SetModelViewMatrix( backEnd.ori.modelMatrix );
 }

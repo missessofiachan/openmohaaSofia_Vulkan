@@ -48,6 +48,8 @@ void VK_SetDepthRange(float minDepth, float maxDepth);
 void VK_SetProjectionMatrix(const float m[16]);
 void VK_SetModelViewMatrix(const float m[16]);
 void VK_SetFog(qboolean enabled, const float color[3], float start, float end);
+void VK_SetStencilMode(int mode);
+void VK_SetClipPlane(qboolean enabled, const float eyePlane[4]);
 
 void VK_Draw3D(
     unsigned int tex0,
