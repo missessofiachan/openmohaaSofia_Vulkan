@@ -31,7 +31,7 @@ extern "C" {
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL_version.h"
 #else
-#	include <SDL_version.h>
+#	include <SDL3/SDL_version.h>
 #endif
 
 // Require a minimum version of SDL

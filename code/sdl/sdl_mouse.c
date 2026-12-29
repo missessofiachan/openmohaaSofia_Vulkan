@@ -23,7 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef USE_INTERNAL_SDL_HEADERS
 #    include "SDL.h"
 #else
-#    include <SDL.h>
+#    include <SDL3/SDL.h>
 #endif
 
 #include "../qcommon/qcommon.h"
@@ -34,13 +34,16 @@ static byte *cursor_image_data = NULL;
 static pCursorFree cursor_free = NULL;
 
 void IN_GetMousePosition(int *x, int *y) {
-    SDL_GetMouseState(x, y);
+    float fx = 0.0f, fy = 0.0f;
+    SDL_GetMouseState(&fx, &fy);
+    if (x) *x = (int)fx;
+    if (y) *y = (int)fy;
 }
 
 qboolean IN_SetCursorFromImage(const byte *pic, int width, int height, pCursorFree cursorFreeFn) {
     IN_FreeCursor();
 
-    cursor_surface = SDL_CreateRGBSurfaceWithFormatFrom(pic, width, height, 32, 4 * width, SDL_PIXELFORMAT_ABGR8888);
+    cursor_surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_ABGR8888, (void *)pic, 4 * width);
     if (!cursor_surface) {
         return qfalse;
     }
@@ -53,10 +56,12 @@ qboolean IN_SetCursorFromImage(const byte *pic, int width, int height, pCursorFr
 
 void IN_FreeCursor() {
     if (cursor) {
-        SDL_FreeCursor(cursor);
+        SDL_DestroyCursor(cursor);
+        cursor = NULL;
     }
     if (cursor_surface) {
-        SDL_FreeSurface(cursor_surface);
+        SDL_DestroySurface(cursor_surface);
+        cursor_surface = NULL;
     }
     if (cursor_image_data) {
         cursor_free(cursor_image_data);
@@ -64,7 +69,9 @@ void IN_FreeCursor() {
     }
 }
 
+SDL_Window *SDL_window = NULL;
+
 qboolean IN_IsCursorActive()
 {
-    return SDL_GetRelativeMouseMode() == SDL_TRUE;
+    return SDL_window && SDL_GetWindowRelativeMouseMode(SDL_window) == true;
 }

@@ -23,7 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL.h"
 #else
-#	include <SDL.h>
+#	include <SDL3/SDL.h>
 #endif
 
 #include "../renderercommon/tr_common.h"
@@ -77,9 +77,10 @@ void GLimp_SetGamma( unsigned char red[256], unsigned char green[256], unsigned 
 		}
 	}
 
-	if (SDL_SetWindowGammaRamp(SDL_window, table[0], table[1], table[2]) < 0)
-	{
-		ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowGammaRamp() failed: %s\n", SDL_GetError() );
-	}
+	(void)table;
+	(void)red;
+	(void)green;
+	(void)blue;
+	// SDL3 removed SDL_SetWindowGammaRamp; hardware gamma is handled by the shader/post-pass.
 }
 

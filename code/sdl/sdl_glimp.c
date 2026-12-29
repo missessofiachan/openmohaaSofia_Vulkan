@@ -23,7 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL.h"
 #else
-#	include <SDL.h>
+#	include <SDL3/SDL.h>
 #endif
 
 #include <stdarg.h>
@@ -155,17 +155,22 @@ static void GLimp_DetectAvailableModes(void)
 	SDL_Rect *modes;
 	int numModes = 0;
 
-	SDL_DisplayMode windowMode;
-	int display = SDL_GetWindowDisplayIndex( SDL_window );
-	if( display < 0 )
+	SDL_DisplayID display = SDL_GetDisplayForWindow( SDL_window );
+	const SDL_DisplayMode *windowModePtr;
+	SDL_DisplayMode **sdlModes;
+	if( !display )
 	{
 		ri.Printf( PRINT_WARNING, "Couldn't get window display index, no resolutions detected: %s\n", SDL_GetError() );
 		return;
 	}
-	numSDLModes = SDL_GetNumDisplayModes( display );
+	sdlModes = SDL_GetFullscreenDisplayModes( display, &numSDLModes );
+	windowModePtr = SDL_GetWindowFullscreenMode( SDL_window );
+	if( !windowModePtr )
+		windowModePtr = SDL_GetDesktopDisplayMode( display );
 
-	if( SDL_GetWindowDisplayMode( SDL_window, &windowMode ) < 0 || numSDLModes <= 0 )
+	if( !windowModePtr || !sdlModes || numSDLModes <= 0 )
 	{
+		if( sdlModes ) SDL_free( sdlModes );
 		ri.Printf( PRINT_WARNING, "Couldn't get window display mode, no resolutions detected: %s\n", SDL_GetError() );
 		return;
 	}
@@ -173,41 +178,43 @@ static void GLimp_DetectAvailableModes(void)
 	modes = SDL_calloc( (size_t)numSDLModes, sizeof( SDL_Rect ) );
 	if ( !modes )
 	{
+		SDL_free( sdlModes );
 		ri.Error( ERR_FATAL, "Out of memory" );
 	}
 
 	for( i = 0; i < numSDLModes; i++ )
 	{
-		SDL_DisplayMode mode;
-
-		if( SDL_GetDisplayMode( display, i, &mode ) < 0 )
+		const SDL_DisplayMode *mode = sdlModes[i];
+		if( !mode )
 			continue;
 
-		if( !mode.w || !mode.h )
+		if( !mode->w || !mode->h )
 		{
 			ri.Printf( PRINT_ALL, "Display supports any resolution\n" );
 			SDL_free( modes );
+			SDL_free( sdlModes );
 			return;
 		}
 
-		if( windowMode.format != mode.format )
+		if( windowModePtr->format != mode->format )
 			continue;
 
 		// SDL can give the same resolution with different refresh rates.
 		// Only list resolution once.
 		for( j = 0; j < numModes; j++ )
 		{
-			if( mode.w == modes[ j ].w && mode.h == modes[ j ].h )
+			if( mode->w == modes[ j ].w && mode->h == modes[ j ].h )
 				break;
 		}
 
 		if( j != numModes )
 			continue;
 
-		modes[ numModes ].w = mode.w;
-		modes[ numModes ].h = mode.h;
+		modes[ numModes ].w = mode->w;
+		modes[ numModes ].h = mode->h;
 		numModes++;
 	}
+	SDL_free( sdlModes );
 
 	if( numModes > 1 )
 		qsort( modes, numModes, sizeof( SDL_Rect ), GLimp_CompareModes );
@@ -422,43 +429,46 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		flags |= SDL_WINDOW_RESIZABLE;
 
 #ifdef USE_ICON
-	icon = SDL_CreateRGBSurfaceFrom(
-			(void *)CLIENT_WINDOW_ICON.pixel_data,
+	icon = SDL_CreateSurfaceFrom(
 			CLIENT_WINDOW_ICON.width,
 			CLIENT_WINDOW_ICON.height,
-			CLIENT_WINDOW_ICON.bytes_per_pixel * 8,
-			CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width,
-#ifdef Q3_LITTLE_ENDIAN
-			0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000
-#else
-			0xFF000000, 0x00FF0000, 0x0000FF00, 0x000000FF
-#endif
+			SDL_PIXELFORMAT_ABGR8888,
+			(void *)CLIENT_WINDOW_ICON.pixel_data,
+			CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width
 			);
 #endif
 
 	// If a window exists, note its display index
 	if( SDL_window != NULL )
 	{
-		display = SDL_GetWindowDisplayIndex( SDL_window );
-		if( display < 0 )
+		display = SDL_GetDisplayForWindow( SDL_window );
+		if( !display )
 		{
-			ri.Printf( PRINT_DEVELOPER, "SDL_GetWindowDisplayIndex() failed: %s\n", SDL_GetError() );
-			display = 0;
+			ri.Printf( PRINT_DEVELOPER, "SDL_GetDisplayForWindow() failed: %s\n", SDL_GetError() );
+			display = SDL_GetPrimaryDisplay();
 		}
-	}
-
-	if( SDL_GetDesktopDisplayMode( display, &desktopMode ) == 0 )
-	{
-		displayAspect = (float)desktopMode.w / (float)desktopMode.h;
-
-		ri.Printf( PRINT_ALL, "Display aspect: %.3f\n", displayAspect );
 	}
 	else
 	{
-		Com_Memset( &desktopMode, 0, sizeof( SDL_DisplayMode ) );
+		display = SDL_GetPrimaryDisplay();
+	}
 
-		ri.Printf( PRINT_ALL,
+	{
+		const SDL_DisplayMode *desktopModePtr = SDL_GetDesktopDisplayMode( display );
+		if( desktopModePtr != NULL )
+		{
+			desktopMode = *desktopModePtr;
+			displayAspect = (float)desktopMode.w / (float)desktopMode.h;
+
+			ri.Printf( PRINT_ALL, "Display aspect: %.3f\n", displayAspect );
+		}
+		else
+		{
+			Com_Memset( &desktopMode, 0, sizeof( SDL_DisplayMode ) );
+
+			ri.Printf( PRINT_ALL,
 				"Cannot determine display aspect, assuming 1.333\n" );
+		}
 	}
 
 	ri.Printf (PRINT_ALL, "...setting mode %d:", mode );
@@ -499,7 +509,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	if( SDL_glContext != NULL )
 	{
 		GLimp_ClearProcAddresses();
-		SDL_GL_DeleteContext( SDL_glContext );
+		SDL_GL_DestroyContext( SDL_glContext );
 		SDL_glContext = NULL;
 	}
 
@@ -716,12 +726,13 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, contexts[type].majorVersion );
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, contexts[type].minorVersion );
 
-			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE, x, y,
+			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
 					glConfig.vidWidth, glConfig.vidHeight, flags ) ) == NULL )
 			{
 				ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
 				break;
 			}
+			SDL_SetWindowPosition( SDL_window, x, y );
 
 			SDL_glContext = SDL_GL_CreateContext( SDL_window );
 			if ( !SDL_glContext )
@@ -736,7 +747,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			{
 				ri.Printf( PRINT_ALL, "GLimp_GetProcAddresses() for %s context failed\n", contextName );
 				GLimp_ClearProcAddresses();
-				SDL_GL_DeleteContext( SDL_glContext );
+				SDL_GL_DestroyContext( SDL_glContext );
 				SDL_glContext = NULL;
 				SDL_DestroyWindow( SDL_window );
 				SDL_window = NULL;
@@ -753,7 +764,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 					ri.Printf( PRINT_ALL, "GL_RENDERER is %s, rejecting %s context\n", renderer, contextName );
 
 					GLimp_ClearProcAddresses();
-					SDL_GL_DeleteContext( SDL_glContext );
+					SDL_GL_DestroyContext( SDL_glContext );
 					SDL_glContext = NULL;
 					SDL_DestroyWindow( SDL_window );
 					SDL_window = NULL;
@@ -787,12 +798,11 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 			desiredMode.w = glConfig.vidWidth;
 			desiredMode.h = glConfig.vidHeight;
-			desiredMode.refresh_rate = glConfig.displayFrequency = ri.Cvar_VariableIntegerValue( "r_displayRefresh" );
-			desiredMode.driverdata = NULL;
+			desiredMode.refresh_rate = (float)(glConfig.displayFrequency = ri.Cvar_VariableIntegerValue( "r_displayRefresh" ));
 
-			if( SDL_SetWindowDisplayMode( SDL_window, &desiredMode ) < 0 )
+			if( !SDL_SetWindowFullscreenMode( SDL_window, &desiredMode ) )
 			{
-				ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowDisplayMode failed: %s\n", SDL_GetError( ) );
+				ri.Printf( PRINT_DEVELOPER, "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
 				continue;
 			}
 		}
@@ -821,7 +831,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		break;
 	}
 
-	SDL_FreeSurface( icon );
+	SDL_DestroySurface( icon );
 
 	if( !SDL_window )
 	{
@@ -977,9 +987,9 @@ static void GLimp_InitExtensions( qboolean fixedFunction )
 		{
 			if ( r_ext_multitexture->value )
 			{
-				qglMultiTexCoord2fARB = SDL_GL_GetProcAddress( "glMultiTexCoord2fARB" );
-				qglActiveTextureARB = SDL_GL_GetProcAddress( "glActiveTextureARB" );
-				qglClientActiveTextureARB = SDL_GL_GetProcAddress( "glClientActiveTextureARB" );
+				qglMultiTexCoord2fARB = (void (*)(GLenum, GLfloat, GLfloat))SDL_GL_GetProcAddress( "glMultiTexCoord2fARB" );
+				qglActiveTextureARB = (void (*)(GLenum))SDL_GL_GetProcAddress( "glActiveTextureARB" );
+				qglClientActiveTextureARB = (void (*)(GLenum))SDL_GL_GetProcAddress( "glClientActiveTextureARB" );
 
 				if ( qglActiveTextureARB )
 				{
@@ -1128,9 +1138,8 @@ success:
 	glConfig.driverType = GLDRV_ICD;
 	glConfig.hardwareType = GLHW_GENERIC;
 
-	// Only using SDL_SetWindowBrightness to determine if hardware gamma is supported
-	glConfig.deviceSupportsGamma = !r_ignorehwgamma->integer &&
-		SDL_SetWindowBrightness( SDL_window, 1.0f ) >= 0;
+	// SDL3 removed SDL_SetWindowBrightness; hardware gamma is not used
+	glConfig.deviceSupportsGamma = qfalse;
 
 	// get our config strings
 	Q_strncpyz( glConfig.vendor_string, (char *) qglGetString (GL_VENDOR), sizeof( glConfig.vendor_string ) );
