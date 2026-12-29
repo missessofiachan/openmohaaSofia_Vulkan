@@ -121,7 +121,7 @@ static int SofiaWorker_TraceRay( const vec3_t start, const vec3_t end, const sof
 		g_checkVal = 1;
 	}
 
-	CM_RayTraceReadOnly( &tr, start, end, MASK_SOLID, g_brushCheck, g_brushCheckCount, NULL, 0, NULL, 0, g_checkVal );
+	CM_RayTraceReadOnly( &tr, start, end, CONTENTS_SOLID, g_brushCheck, g_brushCheckCount, NULL, 0, NULL, 0, g_checkVal );
 	bestFrac = tr.fraction;
 
 	for ( i = 0; i < job->numDoors && i < SOFIA_WORKER_MAX_DOORS; i++ ) {

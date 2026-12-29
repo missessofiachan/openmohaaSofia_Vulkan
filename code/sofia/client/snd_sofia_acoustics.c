@@ -154,7 +154,8 @@ sofiaSoundRole_t S_SofiaAcoustics_ClassifySound( const char *soundName, qboolean
 		return SOFIA_SND_ROLE_AMBIENT;
 	}
 
-	if ( SofiaAcoustics_StrContainsI( soundName, "sound/weapons/" ) ) {
+	if ( SofiaAcoustics_StrContainsI( soundName, "sound/weapons/" ) ||
+		 SofiaAcoustics_StrContainsI( soundName, "weapons/" ) ) {
 		if ( SofiaAcoustics_StrContainsI( soundName, "reload" ) ||
 			 SofiaAcoustics_StrContainsI( soundName, "clip" ) ||
 			 SofiaAcoustics_StrContainsI( soundName, "brass" ) ||

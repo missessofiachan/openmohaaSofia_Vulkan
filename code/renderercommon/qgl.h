@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef __QGL_H__
 #define __QGL_H__
 
+#include "../qcommon/q_shared.h"
+
 #ifdef USE_INTERNAL_SDL_HEADERS
 #	include "SDL_opengl.h"
 #else
@@ -341,5 +343,24 @@ extern int qglMajorVersion, qglMinorVersion;
 extern int qglesMajorVersion, qglesMinorVersion;
 #define QGL_VERSION_ATLEAST( major, minor ) ( qglMajorVersion > major || ( qglMajorVersion == major && qglMinorVersion >= minor ) )
 #define QGLES_VERSION_ATLEAST( major, minor ) ( qglesMajorVersion > major || ( qglesMajorVersion == major && qglesMinorVersion >= minor ) )
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void		GLimp_Init( qboolean fixedFunction );
+void		GLimp_Shutdown( void );
+void		GLimp_EndFrame( void );
+
+void		GLimp_LogComment( char *comment );
+void		GLimp_Minimize(void);
+
+void		GLimp_SetGamma( unsigned char red[256],
+		unsigned char green[256],
+		unsigned char blue[256] );
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

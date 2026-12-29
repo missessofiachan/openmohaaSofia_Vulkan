@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 #include "../sofia/client/cl_sofia_discord.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include "../server/server.h"
 #include "cl_ui.h"
 #include "../corepp/tiki.h"
@@ -3202,16 +3203,16 @@ void CL_InitRef( void ) {
 #define RENDERER_ARCH_DLL_EXT DLL_SUFFIX DLL_EXT
 
 #ifdef USE_RENDERER_DLOPEN
-	cl_renderer = Cvar_Get("cl_renderer", "opengl1", CVAR_ARCHIVE | CVAR_LATCH);
+	cl_renderer = Cvar_Get("cl_renderer", "vulkan", CVAR_ARCHIVE | CVAR_LATCH);
 
 	Com_sprintf(dllName, sizeof(dllName), "renderer_%s" RENDERER_ARCH_DLL_EXT, cl_renderer->string);
 
-	if(!(rendererLib = Sys_LoadDll(dllName, qfalse)) && strcmp(cl_renderer->string, cl_renderer->resetString))
+	if(!(rendererLib = Sys_LoadDll(dllName, qfalse)) && strcmp(cl_renderer->string, "opengl1"))
 	{
 		Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
-		Cvar_ForceReset("cl_renderer");
+		Cvar_Set("cl_renderer", "opengl1");
 
-		Com_sprintf(dllName, sizeof(dllName), "renderer_%s" RENDERER_ARCH_DLL_EXT, cl_renderer->resetString);
+		Com_sprintf(dllName, sizeof(dllName), "renderer_opengl1" RENDERER_ARCH_DLL_EXT);
 		rendererLib = Sys_LoadDll(dllName, qfalse);
 	}
 
@@ -3280,6 +3281,7 @@ void CL_InitRef( void ) {
 	ri.CG_ProcessInitCommands = CL_CG_ProcessInitCommands;
 	ri.CG_EndTiki = CL_CG_EndTiki;
 	ri.SetPerformanceCounters = CL_RefSetPerformanceCounters;
+	ri.SofiaProfiler_RecordGpuNs = Com_SofiaProfiler_RecordGpuNs;
 
     ri.DebugLines = &DebugLines;
     ri.numDebugLines = &numDebugLines;
@@ -3340,6 +3342,24 @@ void CL_InitRef( void ) {
 	ri.SKEL_GetMorphWeightFrame = CL_RefSKEL_GetMorphWeightFrame;
 
 	ret = GetRefAPI( REF_API_VERSION, &ri );
+
+#ifdef USE_RENDERER_DLOPEN
+	if ( !ret && strcmp( cl_renderer->string, "opengl1" ) != 0 ) {
+		Com_Printf( "Renderer '%s' failed to initialize, falling back to 'opengl1'\n",
+			cl_renderer->string );
+		Sys_UnloadLibrary( rendererLib );
+		rendererLib = NULL;
+		Cvar_Set( "cl_renderer", "opengl1" );
+		Com_sprintf( dllName, sizeof(dllName), "renderer_opengl1" RENDERER_ARCH_DLL_EXT );
+		rendererLib = Sys_LoadDll( dllName, qfalse );
+		if ( rendererLib ) {
+			GetRefAPI = (GetRefAPI_t)Sys_LoadFunction( rendererLib, "GetRefAPI" );
+			if ( GetRefAPI ) {
+				ret = GetRefAPI( REF_API_VERSION, &ri );
+			}
+		}
+	}
+#endif
 
 #if defined __USEA3D && defined __A3D_GEOM
 	hA3Dg_ExportRenderGeom (ret);

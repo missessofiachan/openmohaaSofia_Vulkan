@@ -246,11 +246,18 @@ in_container() {
 
 run_in_distrobox() {
     local extra_args=("$@")
+    local cmd_args=""
     if ! command -v distrobox >/dev/null 2>&1; then
         log_err "distrobox not found on host"
         exit 1
     fi
-    distrobox enter "$OPENMOHAA_DISTROBOX" -- bash -lc "cd $(printf '%q' "$REPO_ROOT") && ./build.sh $(printf '%q ' "${ORIG_ARGS[@]}") $(printf '%q ' "${extra_args[@]}")"
+    if (( ${#ORIG_ARGS[@]} > 0 )); then
+        cmd_args+="$(printf '%q ' "${ORIG_ARGS[@]}")"
+    fi
+    if (( ${#extra_args[@]} > 0 )); then
+        cmd_args+="$(printf '%q ' "${extra_args[@]}")"
+    fi
+    distrobox enter "$OPENMOHAA_DISTROBOX" -- bash -lc "cd $(printf '%q' "$REPO_ROOT") && ./build.sh ${cmd_args}"
 }
 
 # ==============================================================================
@@ -402,6 +409,7 @@ stage_binaries() {
         return 0
     fi
     mkdir -p "$OPENMOHAA_INSTALL_DIR"
+    find "$OPENMOHAA_INSTALL_DIR" -maxdepth 1 -type f \( -name "openmohaa" -o -name "omohaaded" -o -name "launch_openmohaa_*" -o -name "renderer_*.so" -o -name "cgame.so" -o -name "game.so" \) -delete
     local staged=0
     local bin_dir="${BUILD_DIR}/bin"
     [[ ! -d "$bin_dir" ]] && bin_dir="$BUILD_DIR"
@@ -422,6 +430,7 @@ bundle_shared_libs() {
     fi
 
     local lib_dir="${OPENMOHAA_INSTALL_DIR}/lib"
+    rm -rf "$lib_dir"
     mkdir -p "$lib_dir"
 
     local targets=()

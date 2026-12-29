@@ -380,7 +380,7 @@ void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int no
 				trace_t tr;
 
 				VectorMA( listenerPos, SOFIA_REV_MAX_DIST, g_revRayDirs[rayIdx], end );
-				CM_BoxTrace( &tr, listenerPos, end, vec3_origin, vec3_origin, 0, MASK_SOLID, qfalse );
+				CM_BoxTrace( &tr, listenerPos, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse );
 
 				g_revProbes[rayIdx].hit = ( tr.fraction < 1.0f ) ? 1 : 0;
 				g_revProbes[rayIdx].dist = tr.fraction * SOFIA_REV_MAX_DIST;

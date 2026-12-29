@@ -18,25 +18,40 @@
 #include <time.h>
 #include <unistd.h>
 
-#define DISCORD_APP_ID        "1587360674919751773"
-#define DISCORD_OP_HANDSHAKE  0u
-#define DISCORD_OP_FRAME      1u
-#define DISCORD_OP_CLOSE      2u
-#define RPC_SOCKET_TIMEOUT_MS 1500
+#define DISCORD_APP_ID           "1587360674919751773"
+#define DISCORD_OP_HANDSHAKE     0u
+#define DISCORD_OP_FRAME         1u
+#define DISCORD_OP_CLOSE         2u
+#define RPC_SOCKET_TIMEOUT_MS    1500
+#define RPC_MIN_SEND_INTERVAL_MS 4000
 
-static cvar_t *cl_sofiaDiscordRPC = NULL;
-static cvar_t *cl_sofiaRpcState   = NULL;
+static cvar_t *cl_sofiaDiscordRPC        = NULL;
+static cvar_t *cl_sofiaDiscordEmojis     = NULL;
+static cvar_t *cl_sofiaDiscordTimerMode  = NULL;
+static cvar_t *cl_sofiaDiscordShowServer     = NULL;
+static cvar_t *cl_sofiaDiscordHistoricalNo4T = NULL;
+static cvar_t *cl_sofiaRpcState          = NULL;
 
 static pthread_t       s_rpcThread;
 static pthread_mutex_t s_rpcMutex = PTHREAD_MUTEX_INITIALIZER;
 static qboolean        s_rpcThreadStarted = qfalse;
 static volatile int    s_rpcStop = 0;
 static int             s_rpcLastPollMs = 0;
-static int64_t         s_rpcStartEpoch = 0;
 
-static char s_pendingDetails[128] = "";
-static char s_pendingState[128]   = "";
-static int  s_pendingDirty        = 0;
+static int64_t s_sessionStartEpoch = 0;
+static int64_t s_matchStartEpoch   = 0;
+static char    s_lastMapNorm[64]   = "";
+static int     s_lastConnState     = -1;
+
+static sofiaDiscordSnapshot_t s_pendingSnap;
+static int64_t                s_pendingEpoch = 0;
+static int                    s_pendingDirty = 0;
+
+static int64_t SofiaDiscord_MonotonicMs( void ) {
+    struct timespec ts;
+    clock_gettime( CLOCK_MONOTONIC, &ts );
+    return (int64_t)ts.tv_sec * 1000LL + (int64_t)( ts.tv_nsec / 1000000LL );
+}
 
 static int SofiaDiscord_WriteFrame( int fd, uint32_t opcode, const char *json ) {
     uint32_t len = (uint32_t)strlen( json );
@@ -94,62 +109,59 @@ static int SofiaDiscord_ConnectIPC( void ) {
     return -1;
 }
 
-static void SofiaDiscord_EscapeJson( const char *in, char *out, size_t outSize ) {
-    size_t j = 0;
-    if ( !out || outSize == 0 ) {
-        return;
-    }
-    for ( ; in && *in && j + 2 < outSize; in++ ) {
-        if ( *in == '"' || *in == '\\' ) {
-            out[j++] = '\\';
-        }
-        out[j++] = *in;
-    }
-    out[j] = '\0';
-}
-
 static void *SofiaDiscord_Worker( void *arg ) {
-    int  fd = -1;
-    char lastDetails[128] = "";
-    char lastState[128]   = "";
+    int                    fd = -1;
+    sofiaDiscordSnapshot_t curSnap;
+    int64_t                curEpoch = 0;
+    int                    hasSnap = 0;
+    sofiaDiscordPresence_t lastSent;
+    int64_t                lastSentEpoch = -1;
+    int64_t                lastSendMs    = 0;
+    int                    haveLastSent  = 0;
     (void)arg;
 
-    while ( !s_rpcStop ) {
-        char details[128];
-        char state[128];
-        int  dirty = 0;
+    memset( &curSnap, 0, sizeof( curSnap ) );
+    memset( &lastSent, 0, sizeof( lastSent ) );
 
+    while ( !s_rpcStop ) {
         pthread_mutex_lock( &s_rpcMutex );
         if ( s_pendingDirty ) {
-            Q_strncpyz( details, s_pendingDetails, sizeof( details ) );
-            Q_strncpyz( state, s_pendingState, sizeof( state ) );
+            curSnap        = s_pendingSnap;
+            curEpoch       = s_pendingEpoch;
             s_pendingDirty = 0;
-            dirty = 1;
+            hasSnap        = 1;
         }
         pthread_mutex_unlock( &s_rpcMutex );
 
         if ( fd < 0 ) {
             fd = SofiaDiscord_ConnectIPC();
             if ( fd >= 0 ) {
-                dirty = 1;
-                Q_strncpyz( details, lastDetails[0] ? lastDetails : "MOHAA: Allied Assault", sizeof( details ) );
-                Q_strncpyz( state, lastState[0] ? lastState : "Main Menu", sizeof( state ) );
+                haveLastSent = 0;
             }
         }
 
-        if ( fd >= 0 && dirty ) {
-            char escDet[256], escSt[256], payload[1024];
-            SofiaDiscord_EscapeJson( details, escDet, sizeof( escDet ) );
-            SofiaDiscord_EscapeJson( state, escSt, sizeof( escSt ) );
-            snprintf( payload, sizeof( payload ),
-                "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d,\"activity\":{\"details\":\"%s\",\"state\":\"%s\",\"timestamps\":{\"start\":%lld}}},\"nonce\":\"1\"}",
-                (int)getpid(), escDet, escSt, (long long)s_rpcStartEpoch );
-            if ( SofiaDiscord_WriteFrame( fd, DISCORD_OP_FRAME, payload ) != 0 ) {
-                close( fd );
-                fd = -1;
-            } else {
-                Q_strncpyz( lastDetails, details, sizeof( lastDetails ) );
-                Q_strncpyz( lastState, state, sizeof( lastState ) );
+        if ( fd >= 0 && hasSnap ) {
+            sofiaDiscordPresence_t pres;
+            int64_t                nowMs = SofiaDiscord_MonotonicMs();
+            int                    changed;
+
+            SofiaDiscord_FormatPresence( &curSnap, &pres );
+            changed = !haveLastSent || curEpoch != lastSentEpoch ||
+                      memcmp( &pres, &lastSent, sizeof( pres ) ) != 0;
+
+            if ( changed && ( !haveLastSent || ( nowMs - lastSendMs ) >= RPC_MIN_SEND_INTERVAL_MS ) ) {
+                char payload[2048];
+                if ( SofiaDiscord_BuildPayload( &pres, (int)getpid(), curEpoch, payload, sizeof( payload ) ) > 0 ) {
+                    if ( SofiaDiscord_WriteFrame( fd, DISCORD_OP_FRAME, payload ) != 0 ) {
+                        close( fd );
+                        fd = -1;
+                    } else {
+                        lastSent      = pres;
+                        lastSentEpoch = curEpoch;
+                        lastSendMs    = nowMs;
+                        haveLastSent  = 1;
+                    }
+                }
             }
         }
 
@@ -164,9 +176,17 @@ static void *SofiaDiscord_Worker( void *arg ) {
 }
 
 extern "C" void CL_SofiaDiscordInit( void ) {
-    cl_sofiaDiscordRPC = Cvar_Get( "cl_sofiaDiscordRPC", "1", CVAR_ARCHIVE );
-    cl_sofiaRpcState   = Cvar_Get( "cl_sofiaRpcState", "MENU", CVAR_ROM );
-    s_rpcStartEpoch    = (int64_t)time( NULL );
+    cl_sofiaDiscordRPC        = Cvar_Get( "cl_sofiaDiscordRPC", "1", CVAR_ARCHIVE );
+    cl_sofiaDiscordEmojis     = Cvar_Get( "cl_sofiaDiscordEmojis", "1", CVAR_ARCHIVE );
+    cl_sofiaDiscordTimerMode  = Cvar_Get( "cl_sofiaDiscordTimerMode", "1", CVAR_ARCHIVE );
+    cl_sofiaDiscordShowServer     = Cvar_Get( "cl_sofiaDiscordShowServer", "1", CVAR_ARCHIVE );
+    cl_sofiaDiscordHistoricalNo4T = Cvar_Get( "cl_sofiaDiscordHistoricalNo4T", "1", CVAR_ARCHIVE );
+    cl_sofiaRpcState          = Cvar_Get( "cl_sofiaRpcState", "MENU", CVAR_ROM );
+
+    s_sessionStartEpoch = (int64_t)time( NULL );
+    s_matchStartEpoch   = s_sessionStartEpoch;
+    s_lastMapNorm[0]    = '\0';
+    s_lastConnState     = -1;
 
     if ( !s_rpcThreadStarted ) {
         s_rpcStop = 0;
@@ -177,7 +197,12 @@ extern "C" void CL_SofiaDiscordInit( void ) {
 }
 
 extern "C" void CL_SofiaDiscordTick( void ) {
-    int now;
+    int                    now;
+    sofiaDiscordSnapshot_t snap;
+    char                   mapNorm[64];
+    int64_t                epoch;
+    int                    i;
+
     if ( !cl_sofiaDiscordRPC || !cl_sofiaDiscordRPC->integer ) {
         return;
     }
@@ -187,33 +212,83 @@ extern "C" void CL_SofiaDiscordTick( void ) {
     }
     s_rpcLastPollMs = now;
 
-    int         targetGame = Cvar_VariableIntegerValue( "com_target_game" );
-    const char *gameTitle  = SofiaDiscord_FormatGameTitle( targetGame );
-    char        details[128];
-    char        state[128];
+    memset( &snap, 0, sizeof( snap ) );
+    snap.target_game = Cvar_VariableIntegerValue( "com_target_game" );
+    snap.gametype    = Cvar_VariableIntegerValue( "g_gametype" );
+    snap.skill       = Cvar_VariableIntegerValue( "skill" );
+    snap.use_emojis  = ( cl_sofiaDiscordEmojis && cl_sofiaDiscordEmojis->integer ) ? 1 : 0;
+    snap.show_server     = ( cl_sofiaDiscordShowServer && cl_sofiaDiscordShowServer->integer ) ? 1 : 0;
+    snap.historical_no4t = ( cl_sofiaDiscordHistoricalNo4T && cl_sofiaDiscordHistoricalNo4T->integer ) ? 1 : 0;
+    snap.is_paused   = Cvar_VariableIntegerValue( "cl_paused" ) ? 1 : 0;
+    snap.max_clients = Cvar_VariableIntegerValue( "sv_maxclients" );
+
+    SofiaDiscord_CopyStr( snap.mapname, sizeof( snap.mapname ), Cvar_VariableString( "mapname" ) );
+    SofiaDiscord_CopyStr( snap.hostname, sizeof( snap.hostname ), Cvar_VariableString( "sv_hostname" ) );
 
     if ( clc.state == CA_ACTIVE ) {
-        const char *mapRaw   = Cvar_VariableString( "mapname" );
-        const char *mapTitle = SofiaDiscord_LookupMapTitle( mapRaw );
-        const char *diff     = SofiaDiscord_FormatDifficulty( Cvar_VariableIntegerValue( "skill" ) );
-        int         hp       = cl.snap.ps.stats[STAT_HEALTH];
-        if ( hp < 0 ) hp = 0;
+        snap.conn_state     = 2;
+        snap.health         = cl.snap.ps.stats[STAT_HEALTH];
+        snap.vehicle_health = cl.snap.ps.stats[STAT_VEHICLE_HEALTH];
+        snap.team           = cl.snap.ps.stats[STAT_TEAM];
+        snap.kills          = cl.snap.ps.stats[STAT_KILLS];
+        snap.is_dead        = ( cl.snap.ps.pm_type == PM_DEAD ) ? 1 : 0;
+        snap.is_spectating  = ( cl.snap.ps.pm_flags & ( PMF_SPECTATING | PMF_SPECTATE_FOLLOW ) ) ? 1 : 0;
+        snap.is_turret      = ( cl.snap.ps.pm_flags & PMF_TURRET ) ? 1 : 0;
+        snap.is_vehicle     = ( snap.vehicle_health > 0 ) ? 1 : 0;
 
-        Com_sprintf( details, sizeof( details ), "%s — %s", gameTitle, mapTitle );
-        Com_sprintf( state, sizeof( state ), "%s · %d%% HP", diff, hp );
+        {
+            const char *msg = CL_ConfigString( CS_MESSAGE );
+            if ( msg && msg[0] ) {
+                SofiaDiscord_CopyStr( snap.world_message, sizeof( snap.world_message ), msg );
+            }
+        }
+        {
+            int wpnIdx = cl.snap.ps.activeItems[ITEM_WEAPON];
+            if ( wpnIdx > 0 ) {
+                const char *wpn = CL_ConfigString( CS_WEAPONS + wpnIdx );
+                if ( wpn && wpn[0] ) {
+                    SofiaDiscord_CopyStr( snap.weapon_raw, sizeof( snap.weapon_raw ), wpn );
+                }
+            }
+        }
+        if ( snap.gametype > 0 ) {
+            int count = 0;
+            for ( i = 0; i < MAX_CLIENTS; i++ ) {
+                const char *cs = CL_ConfigString( CS_PLAYERS + i );
+                if ( cs && cs[0] ) {
+                    count++;
+                }
+            }
+            snap.player_count = count;
+        }
+    } else if ( clc.state == CA_LOADING || clc.state == CA_PRIMED ) {
+        snap.conn_state = 1;
     } else {
-        Q_strncpyz( details, gameTitle, sizeof( details ) );
-        Q_strncpyz( state, "Main Menu", sizeof( state ) );
+        snap.conn_state = 0;
     }
 
+    SofiaDiscord_NormalizeMapName( snap.mapname, mapNorm, sizeof( mapNorm ) );
+    if ( snap.conn_state != s_lastConnState ||
+         ( snap.conn_state > 0 && strcmp( mapNorm, s_lastMapNorm ) != 0 ) ) {
+        s_matchStartEpoch = (int64_t)time( NULL );
+        s_lastConnState   = snap.conn_state;
+        SofiaDiscord_CopyStr( s_lastMapNorm, sizeof( s_lastMapNorm ), mapNorm );
+    }
+
+    epoch = ( cl_sofiaDiscordTimerMode && cl_sofiaDiscordTimerMode->integer == 0 )
+                ? s_sessionStartEpoch
+                : s_matchStartEpoch;
+
     if ( cl_sofiaRpcState ) {
-        Cvar_Set( "cl_sofiaRpcState", va( "%s | %s", details, state ) );
+        sofiaDiscordPresence_t pres;
+        SofiaDiscord_FormatPresence( &snap, &pres );
+        Cvar_Set( "cl_sofiaRpcState", va( "%s | %s", pres.details, pres.state ) );
     }
 
     pthread_mutex_lock( &s_rpcMutex );
-    if ( strcmp( s_pendingDetails, details ) != 0 || strcmp( s_pendingState, state ) != 0 ) {
-        Q_strncpyz( s_pendingDetails, details, sizeof( s_pendingDetails ) );
-        Q_strncpyz( s_pendingState, state, sizeof( s_pendingState ) );
+    if ( memcmp( &s_pendingSnap, &snap, sizeof( snap ) ) != 0 || s_pendingEpoch != epoch ) {
+        s_pendingSnap  = snap;
+        s_pendingEpoch = epoch;
         s_pendingDirty = 1;
     }
     pthread_mutex_unlock( &s_rpcMutex );

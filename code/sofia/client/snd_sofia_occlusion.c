@@ -13,7 +13,7 @@
 #define SOFIA_OCC_MAX_BMODELS 128
 #define SOFIA_OCC_CACHE_TTL_MS 250
 #define SOFIA_OCC_MOVE_THRESH_SQ ( 12.0f * 12.0f )
-#define SOFIA_OCC_MIN_DIST 24.0f
+#define SOFIA_OCC_MIN_DIST 32.0f
 #define SOFIA_OCC_PROBE_OFFSET 24.0f
 #define SOFIA_OCC_DEBUG_INTERVAL 500
 
@@ -214,9 +214,15 @@ void S_SofiaOcc_DetachSource( int srcIndex, ALuint alSource ) {
 		return;
 	}
 	slot = &g_occSlots[srcIndex];
-	if ( g_occEFXAvailable && slot->filterAttached && alSource != 0 ) {
+	if ( g_occEFXAvailable && alSource != 0 ) {
 		qalSourcei( alSource, AL_DIRECT_FILTER, AL_FILTER_NULL );
 	}
+	if ( g_occEFXAvailable && slot->hasFilter ) {
+		g_sofiaEFX.Filterf( slot->filter, AL_LOWPASS_GAIN, 1.0f );
+		g_sofiaEFX.Filterf( slot->filter, AL_LOWPASS_GAINHF, 1.0f );
+	}
+	slot->lastGain = 1.0f;
+	slot->lastGainHF = 1.0f;
 	slot->filterAttached = qfalse;
 	slot->currentOcc = 0.0f;
 	slot->targetOcc = 0.0f;
@@ -264,6 +270,10 @@ void S_SofiaOcc_SetDirectGainHF( int srcIndex, ALuint alSource, float gainHF ) {
 	clamped = SofiaOcc_Clamp( gainHF, 0.05f, 1.0f );
 	if ( !slot->filterAttached && clamped >= 0.998f ) {
 		return;
+	}
+	if ( !slot->filterAttached ) {
+		g_sofiaEFX.Filterf( slot->filter, AL_LOWPASS_GAIN, 1.0f );
+		slot->lastGain = 1.0f;
 	}
 	if ( !slot->filterAttached || fabsf( clamped - slot->lastGainHF ) > 0.002f ) {
 		g_sofiaEFX.Filterf( slot->filter, AL_LOWPASS_GAINHF, clamped );
@@ -353,7 +363,7 @@ static float SofiaOcc_CastSingleProbe( const vec3_t start, const vec3_t end, int
 	int bestSurfFlags;
 	int i;
 
-	CM_BoxTrace( &tr, start, end, vec3_origin, vec3_origin, 0, MASK_SOLID, qfalse );
+	CM_BoxTrace( &tr, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse );
 	bestFrac = tr.fraction;
 	bestSurfFlags = tr.surfaceFlags;
 
@@ -370,7 +380,7 @@ static float SofiaOcc_CastSingleProbe( const vec3_t start, const vec3_t end, int
 		}
 
 		CM_TransformedBoxTrace( &btr, start, end, vec3_origin, vec3_origin,
-								bm->model, MASK_SOLID, bm->origin, bm->angles, qfalse );
+								bm->model, CONTENTS_SOLID, bm->origin, bm->angles, qfalse );
 		if ( btr.allsolid || btr.startsolid ) {
 			return SofiaOcc_MaterialWeight( btr.surfaceFlags );
 		}

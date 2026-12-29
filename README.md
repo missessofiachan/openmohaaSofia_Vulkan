@@ -27,14 +27,19 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 ### Engine & Input
 - **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
 - **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Migrated from SDL2 to native SDL3 with `SDL_WINDOW_HIGH_PIXEL_DENSITY` (Wayland HiDPI 4K), borderless desktop fullscreen, `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
-- **Unified Linux Home Directory (`~/.openmohaa`):** Configs (`omconfig.cfg`, `autoexec.cfg`, `sofia_cvars.cfg`), custom `.pk3` mods (`~/.openmohaa/main/`, `mainta/`, `maintt/`), saves, screenshots, `pk3cache.dat`, and runtime state all live in `~/.openmohaa` (overrideable via `+set fs_homepath <dir>`).
+- **Unified Linux Home Directory (`~/.openmohaa`):** Configs (`omconfig.cfg`, `autoexec.cfg`, `sofia_cvars.cfg`), custom `.pk3` mods (`~/.openmohaa/main/`, `mainta/`, `maintt/`), saves, screenshots, `pk3cache.dat`, `vkpipelines.bin`, and runtime state all live in `~/.openmohaa` (overrideable via `+set fs_homepath <dir>`).
 - **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `~/.openmohaa/pk3cache.dat` across `main`, `mainta`, and `maintt`.
 - **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
-- **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) so Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`) stay synced.
+- **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) and executes before renderer initialization so `cl_renderer` and latched renderer CVars stay synced across Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`).
+- **Frame, Stall & GPU Profiler (`sofia_profiler 1`):** Lightweight frame-time, stall, and Vulkan GPU timestamp profiler writing periodic summaries to `sofia_perf.log` with console commands `sofia_prof`, `sofia_stalls`, `sofia_prof_dump`, and `sofia_prof_reset`.
 
-### Graphics (OpenGL1)
+### Graphics (Vulkan Default + OpenGL1 Fallback)
+- **Native Vulkan Renderer (`cl_renderer "vulkan"` default, automatic `opengl1` fallback):** Built as `renderer_vulkan.so` with dynamic SDL3 Vulkan loading (zero `libvulkan.so.1` or `libGL.so.1` hard dependency), shared SDL3 window lifecycle (`sdl_window.c`), embedded SPIR-V shaders, 2D UI/console/fonts/RoQ cinematics, 3D BSP/lightmaps/terrain/skybox/sky portals/farplane fog, TIKI skeletal & static models, decals, and MoHAA FX/flares.
+- **16-bit HDR + 8-bit Dithering & Live Wayland Gamma (`r_hdr 1`):** Offscreen `RGBA16F` 3D scene target composited to the native swapchain with live `r_gamma` and interleaved-gradient-noise (IGN) dithering.
+- **Live Supersampling / Render Scale (`r_sofiaRenderScale 1.0`):** Scales internal 3D rendering (`0.5`–`2.0`) while keeping 2D HUD, menus, and console at native display resolution.
+- **MSAA + Alpha-to-Coverage (`r_ext_multisample 4`, `r_alphaToCoverage 1`):** Supported on both Vulkan and OpenGL1 for smooth foliage, fences, and grates.
 - **16x Anisotropic Filtering & Negative LOD Bias:** `r_ext_texture_filter_anisotropic 1`, `r_ext_max_anisotropy 16`, and `r_mipLodBias -0.35` applied to both standard and compressed `.dds` textures.
-- **MSAA + Alpha-to-Coverage:** `r_ext_multisample 4` with `r_alphaToCoverage 1` (`GL_SAMPLE_ALPHA_TO_COVERAGE`) for smooth foliage, fences, and grates.
+- **Disk Pipeline Cache (`~/.openmohaa/vkpipelines.bin`) & GPU Timestamps:** UUID/checksum-validated atomic Vulkan pipeline cache and per-frame GPU pass timing wired into `sofia_profiler`.
 - **1080p / 1440p / 4K Resolution Modes:** Added `r_mode 12` (`1920x1080`), `r_mode 13` (`2560x1440`), and `r_mode 14` (`3840x2160`).
 
 ### Audio (OpenAL Soft)
@@ -46,7 +51,7 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 - **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
 
 ### Build & Packaging (`./build.sh`)
-Containerized Fedora Distrobox build (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), GOG staging (`OPENMOHAA_INSTALL_DIR`), `$ORIGIN/lib` bundling + `patchelf`, and host `ldd` portability verification:
+Containerized Fedora Distrobox build (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), clean GOG staging (`OPENMOHAA_INSTALL_DIR`, wiping stale binaries and `lib/` before copying `renderer_vulkan.so` + `renderer_opengl1.so`), `$ORIGIN/lib` bundling + `patchelf` (excluding host ICDs `libvulkan.so.1` and `libGL.so.1`), and host `ldd` portability verification:
 
 ```bash
 ./build.sh             # Full 2-pass PGO build + GOG staging

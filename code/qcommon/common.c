@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "q_shared.h"
 #include "qcommon.h"
 #include "../sofia/qcommon/cvar_sofia_manifest.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include "q_version.h"
 #include <setjmp.h>
 #ifndef _WIN32
@@ -1913,6 +1914,9 @@ void Com_Init( char *commandLine ) {
 		Cvar_WriteSofiaVariables();
 	}
 	Cbuf_AddText( "exec sofia_cvars.cfg\n" );
+	Cbuf_Execute( 0 );
+	Com_StartupVariable( NULL );
+	Com_SofiaProfiler_Init();
 	deathmatch = Cvar_Get( "deathmatch", "0", 0 );
 	paused = Cvar_Get( "paused", "0", 64 );
 	autopaused = Cvar_Get( "autopaused", "1", CVAR_ARCHIVE );
@@ -2263,6 +2267,8 @@ void Com_Frame( void ) {
 		return;			// an ERR_DROP was thrown
 	}
 
+	Com_SofiaProfiler_BeginFrame();
+
 	SV_SetFrameNumber(com_frameNumber);
 
 #ifndef DEDICATED
@@ -2569,6 +2575,8 @@ void Com_Frame( void ) {
 	Com_ReadFromPipe();
 
     Sys_ProcessBackgroundTasks();
+
+	Com_SofiaProfiler_EndFrame( com_frameNumber );
 
 	com_frameNumber++;
 }

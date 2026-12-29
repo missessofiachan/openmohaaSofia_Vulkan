@@ -32,26 +32,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <math.h>
 
 #include "../renderercommon/tr_common.h"
+#include "../renderercommon/qgl.h"
 #include "../sys/sys_local.h"
-#include "sdl_icon.h"
+#include "sdl_window.h"
 
-typedef enum
-{
-	RSERR_OK,
-
-	RSERR_INVALID_FULLSCREEN,
-	RSERR_INVALID_MODE,
-
-	RSERR_UNKNOWN
-} rserr_t;
-
-SDL_Window *SDL_window = NULL;
 static SDL_GLContext SDL_glContext = NULL;
 
 cvar_t *r_allowSoftwareGL; // Don't abort out if a hardware visual can't be obtained
-cvar_t *r_allowResize; // make window resizable
-cvar_t *r_centerWindow;
-cvar_t *r_sdlDriver;
 cvar_t *r_preferOpenGLES;
 
 int qglMajorVersion, qglMinorVersion;
@@ -88,9 +75,13 @@ GLimp_Shutdown
 */
 void GLimp_Shutdown( void )
 {
-	ri.IN_Shutdown();
+	if( SDL_glContext != NULL )
+	{
+		SDL_GL_DestroyContext( SDL_glContext );
+		SDL_glContext = NULL;
+	}
 
-	SDL_QuitSubSystem( SDL_INIT_VIDEO );
+	SDL_Window_Shutdown();
 }
 
 /*
@@ -102,7 +93,7 @@ Minimize the game so that user is back at the desktop
 */
 void GLimp_Minimize( void )
 {
-	SDL_MinimizeWindow( SDL_window );
+	SDL_Window_Minimize();
 }
 
 
@@ -113,129 +104,6 @@ GLimp_LogComment
 */
 void GLimp_LogComment( char *comment )
 {
-}
-
-/*
-===============
-GLimp_CompareModes
-===============
-*/
-static int GLimp_CompareModes( const void *a, const void *b )
-{
-	const float ASPECT_EPSILON = 0.001f;
-	SDL_Rect *modeA = (SDL_Rect *)a;
-	SDL_Rect *modeB = (SDL_Rect *)b;
-	float aspectA = (float)modeA->w / (float)modeA->h;
-	float aspectB = (float)modeB->w / (float)modeB->h;
-	int areaA = modeA->w * modeA->h;
-	int areaB = modeB->w * modeB->h;
-	float aspectDiffA = fabs( aspectA - displayAspect );
-	float aspectDiffB = fabs( aspectB - displayAspect );
-	float aspectDiffsDiff = aspectDiffA - aspectDiffB;
-
-	if( aspectDiffsDiff > ASPECT_EPSILON )
-		return 1;
-	else if( aspectDiffsDiff < -ASPECT_EPSILON )
-		return -1;
-	else
-		return areaA - areaB;
-}
-
-
-/*
-===============
-GLimp_DetectAvailableModes
-===============
-*/
-static void GLimp_DetectAvailableModes(void)
-{
-	int i, j;
-	char buf[ MAX_STRING_CHARS ] = { 0 };
-	int numSDLModes;
-	SDL_Rect *modes;
-	int numModes = 0;
-
-	SDL_DisplayID display = SDL_GetDisplayForWindow( SDL_window );
-	const SDL_DisplayMode *windowModePtr;
-	SDL_DisplayMode **sdlModes;
-	if( !display )
-	{
-		ri.Printf( PRINT_WARNING, "Couldn't get window display index, no resolutions detected: %s\n", SDL_GetError() );
-		return;
-	}
-	sdlModes = SDL_GetFullscreenDisplayModes( display, &numSDLModes );
-	windowModePtr = SDL_GetWindowFullscreenMode( SDL_window );
-	if( !windowModePtr )
-		windowModePtr = SDL_GetDesktopDisplayMode( display );
-
-	if( !windowModePtr || !sdlModes || numSDLModes <= 0 )
-	{
-		if( sdlModes ) SDL_free( sdlModes );
-		ri.Printf( PRINT_WARNING, "Couldn't get window display mode, no resolutions detected: %s\n", SDL_GetError() );
-		return;
-	}
-
-	modes = SDL_calloc( (size_t)numSDLModes, sizeof( SDL_Rect ) );
-	if ( !modes )
-	{
-		SDL_free( sdlModes );
-		ri.Error( ERR_FATAL, "Out of memory" );
-	}
-
-	for( i = 0; i < numSDLModes; i++ )
-	{
-		const SDL_DisplayMode *mode = sdlModes[i];
-		if( !mode )
-			continue;
-
-		if( !mode->w || !mode->h )
-		{
-			ri.Printf( PRINT_ALL, "Display supports any resolution\n" );
-			SDL_free( modes );
-			SDL_free( sdlModes );
-			return;
-		}
-
-		if( windowModePtr->format != mode->format )
-			continue;
-
-		// SDL can give the same resolution with different refresh rates.
-		// Only list resolution once.
-		for( j = 0; j < numModes; j++ )
-		{
-			if( mode->w == modes[ j ].w && mode->h == modes[ j ].h )
-				break;
-		}
-
-		if( j != numModes )
-			continue;
-
-		modes[ numModes ].w = mode->w;
-		modes[ numModes ].h = mode->h;
-		numModes++;
-	}
-	SDL_free( sdlModes );
-
-	if( numModes > 1 )
-		qsort( modes, numModes, sizeof( SDL_Rect ), GLimp_CompareModes );
-
-	for( i = 0; i < numModes; i++ )
-	{
-		const char *newModeString = va( "%ux%u ", modes[ i ].w, modes[ i ].h );
-
-		if( strlen( newModeString ) < (int)sizeof( buf ) - strlen( buf ) )
-			Q_strcat( buf, sizeof( buf ), newModeString );
-		else
-			ri.Printf( PRINT_WARNING, "Skipping mode %ux%u, buffer too small\n", modes[ i ].w, modes[ i ].h );
-	}
-
-	if( *buf )
-	{
-		buf[ strlen( buf ) - 1 ] = 0;
-		ri.Printf( PRINT_ALL, "Available modes: '%s'\n", buf );
-		ri.Cvar_Set( "r_availableModes", buf );
-	}
-	SDL_free( modes );
 }
 
 /*
@@ -417,98 +285,14 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	int colorBits, depthBits, stencilBits;
 	int samples;
 	int i = 0;
-	SDL_Surface *icon = NULL;
-	Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL;
-	SDL_DisplayMode desktopMode;
-	int display = 0;
-	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
+	sdlWindowConfig_t winCfg;
+	rserr_t modeErr;
 
 	ri.Printf( PRINT_ALL, "Initializing OpenGL display\n");
 
-	if ( r_allowResize->integer )
-		flags |= SDL_WINDOW_RESIZABLE;
-	flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
-
-#ifdef USE_ICON
-	icon = SDL_CreateSurfaceFrom(
-			CLIENT_WINDOW_ICON.width,
-			CLIENT_WINDOW_ICON.height,
-			SDL_PIXELFORMAT_ABGR8888,
-			(void *)CLIENT_WINDOW_ICON.pixel_data,
-			CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width
-			);
-#endif
-
-	// If a window exists, note its display index
-	if( SDL_window != NULL )
-	{
-		display = SDL_GetDisplayForWindow( SDL_window );
-		if( !display )
-		{
-			ri.Printf( PRINT_DEVELOPER, "SDL_GetDisplayForWindow() failed: %s\n", SDL_GetError() );
-			display = SDL_GetPrimaryDisplay();
-		}
-	}
-	else
-	{
-		display = SDL_GetPrimaryDisplay();
-	}
-
-	{
-		const SDL_DisplayMode *desktopModePtr = SDL_GetDesktopDisplayMode( display );
-		if( desktopModePtr != NULL )
-		{
-			desktopMode = *desktopModePtr;
-			displayAspect = (float)desktopMode.w / (float)desktopMode.h;
-
-			ri.Printf( PRINT_ALL, "Display aspect: %.3f\n", displayAspect );
-		}
-		else
-		{
-			Com_Memset( &desktopMode, 0, sizeof( SDL_DisplayMode ) );
-
-			ri.Printf( PRINT_ALL,
-				"Cannot determine display aspect, assuming 1.333\n" );
-		}
-	}
-
-	ri.Printf (PRINT_ALL, "...setting mode %d:", mode );
-
-	if (mode == -2)
-	{
-		// use desktop video resolution (physical pixels)
-		if( desktopMode.h > 0 )
-		{
-			float density = ( desktopMode.pixel_density > 0.0f ) ? desktopMode.pixel_density : 1.0f;
-			glConfig.vidWidth = (int)( (float)desktopMode.w * density + 0.5f );
-			glConfig.vidHeight = (int)( (float)desktopMode.h * density + 0.5f );
-		}
-		else
-		{
-			glConfig.vidWidth = 640;
-			glConfig.vidHeight = 480;
-			ri.Printf( PRINT_ALL,
-					"Cannot determine display resolution, assuming 640x480\n" );
-		}
-
-		glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
-	}
-	else if ( !R_GetModeInfo( &glConfig.vidWidth, &glConfig.vidHeight, &glConfig.windowAspect, mode ) )
-	{
-		ri.Printf( PRINT_ALL, " invalid mode\n" );
-		return RSERR_INVALID_MODE;
-	}
-	ri.Printf( PRINT_ALL, " %d %d\n", glConfig.vidWidth, glConfig.vidHeight);
-
-	// Center window (in logical points)
-	if( r_centerWindow->integer && !fullscreen )
-	{
-		float density = ( desktopMode.pixel_density > 0.0f ) ? desktopMode.pixel_density : 1.0f;
-		int winW = (int)( (float)glConfig.vidWidth / density + 0.5f );
-		int winH = (int)( (float)glConfig.vidHeight / density + 0.5f );
-		x = ( desktopMode.w / 2 ) - ( winW / 2 );
-		y = ( desktopMode.h / 2 ) - ( winH / 2 );
-	}
+	modeErr = SDL_Window_PrepareMode( mode, fullscreen, noborder, SDL_WINDOW_OPENGL, &winCfg );
+	if ( modeErr != RSERR_OK )
+		return modeErr;
 
 	// Destroy existing state if it exists
 	if( SDL_glContext != NULL )
@@ -518,26 +302,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		SDL_glContext = NULL;
 	}
 
-	if( SDL_window != NULL )
-	{
-		SDL_GetWindowPosition( SDL_window, &x, &y );
-		ri.Printf( PRINT_DEVELOPER, "Existing window at %dx%d before being destroyed\n", x, y );
-		SDL_DestroyWindow( SDL_window );
-		SDL_window = NULL;
-	}
-
-	if( fullscreen )
-	{
-		flags |= SDL_WINDOW_FULLSCREEN;
-		glConfig.isFullscreen = qtrue;
-	}
-	else
-	{
-		if( noborder )
-			flags |= SDL_WINDOW_BORDERLESS;
-
-		glConfig.isFullscreen = qfalse;
-	}
+	SDL_Window_Destroy();
 
 	colorBits = r_colorbits->value;
 	if ((!colorBits) || (colorBits >= 32))
@@ -731,27 +496,15 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, contexts[type].majorVersion );
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, contexts[type].minorVersion );
 
+			if( SDL_Window_Create( &winCfg ) == NULL )
 			{
-				float density = ( desktopMode.pixel_density > 0.0f ) ? desktopMode.pixel_density : 1.0f;
-				int winW = fullscreen && desktopMode.w > 0 ? desktopMode.w : (int)( (float)glConfig.vidWidth / density + 0.5f );
-				int winH = fullscreen && desktopMode.h > 0 ? desktopMode.h : (int)( (float)glConfig.vidHeight / density + 0.5f );
-				if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
-						winW, winH, flags ) ) == NULL )
-				{
-					ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
-					break;
-				}
+				break;
 			}
-			if ( !fullscreen && x != SDL_WINDOWPOS_UNDEFINED && y != SDL_WINDOWPOS_UNDEFINED ) {
-				SDL_SetWindowPosition( SDL_window, x, y );
-			}
-			SDL_GetWindowSizeInPixels( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
 
 			SDL_glContext = SDL_GL_CreateContext( SDL_window );
 			if ( !SDL_glContext )
 			{
-				SDL_DestroyWindow( SDL_window );
-				SDL_window = NULL;
+				SDL_Window_Destroy();
 				ri.Printf( PRINT_ALL, "SDL_GL_CreateContext() for %s context failed: %s\n", contextName, SDL_GetError() );
 				continue;
 			}
@@ -762,8 +515,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 				GLimp_ClearProcAddresses();
 				SDL_GL_DestroyContext( SDL_glContext );
 				SDL_glContext = NULL;
-				SDL_DestroyWindow( SDL_window );
-				SDL_window = NULL;
+				SDL_Window_Destroy();
 				continue;
 			}
 
@@ -779,8 +531,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 					GLimp_ClearProcAddresses();
 					SDL_GL_DestroyContext( SDL_glContext );
 					SDL_glContext = NULL;
-					SDL_DestroyWindow( SDL_window );
-					SDL_window = NULL;
+					SDL_Window_Destroy();
 					continue;
 				}
 			}
@@ -793,20 +544,11 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		}
 
 		if ( !SDL_glContext ) {
-			SDL_DestroyWindow( SDL_window );
-			SDL_window = NULL;
+			SDL_Window_Destroy();
 			continue;
 		}
 
-		if( fullscreen )
-		{
-			SDL_SetWindowFullscreenMode( SDL_window, NULL );
-			SDL_SetWindowFullscreen( SDL_window, true );
-			SDL_SyncWindow( SDL_window );
-			SDL_GetWindowSizeInPixels( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
-		}
-
-		SDL_SetWindowIcon( SDL_window, icon );
+		SDL_Window_Finalize( fullscreen );
 
 		qglClearColor( 0, 0, 0, 1 );
 		qglClear( GL_COLOR_BUFFER_BIT );
@@ -830,17 +572,13 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		break;
 	}
 
-	SDL_DestroySurface( icon );
-
 	if( !SDL_window )
 	{
 		ri.Printf( PRINT_ALL, "Couldn't get a visual\n" );
 		return RSERR_INVALID_MODE;
 	}
 
-	SDL_ShowWindow( SDL_window );
-
-	GLimp_DetectAvailableModes();
+	SDL_Window_ShowAndDetectModes();
 
 	glstring = (char *) qglGetString (GL_RENDERER);
 	ri.Printf( PRINT_ALL, "GL_RENDERER: %s\n", glstring );
@@ -857,28 +595,12 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qbool
 {
 	rserr_t err;
 
-	if (!SDL_WasInit(SDL_INIT_VIDEO))
+	if ( !SDL_Window_InitVideo() )
 	{
-		const char *driverName;
-
-		if (!SDL_Init(SDL_INIT_VIDEO))
-		{
-			ri.Printf( PRINT_ALL, "SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());
-			return qfalse;
-		}
-
-		driverName = SDL_GetCurrentVideoDriver( );
-		ri.Printf( PRINT_ALL, "SDL using driver \"%s\"\n", driverName );
-		ri.Cvar_Set( "r_sdlDriver", driverName );
+		return qfalse;
 	}
 
-	if (fullscreen && ri.Cvar_VariableIntegerValue( "in_nograb" ) )
-	{
-		ri.Printf( PRINT_ALL, "Fullscreen not allowed with in_nograb 1\n");
-		ri.Cvar_Set( "r_fullscreen", "0" );
-		r_fullscreen->modified = qfalse;
-		fullscreen = qfalse;
-	}
+	fullscreen = SDL_Window_SanitizeFullscreen( fullscreen );
 	
 	err = GLimp_SetMode(mode, fullscreen, noborder, gl3Core);
 
@@ -1079,33 +801,13 @@ static void GLimp_InitExtensions( qboolean fixedFunction )
 	}
 }
 
-#define R_MODE_FALLBACK 3 // 640 * 480
-
-/*
-===============
-GLimp_Init
-
-This routine is responsible for initializing the OS specific portions
-of OpenGL
-===============
-*/
 void GLimp_Init( qboolean fixedFunction )
 {
 	ri.Printf( PRINT_DEVELOPER, "Glimp_Init( )\n" );
 
 	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
-	r_sdlDriver = ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
-	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
-	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_preferOpenGLES = ri.Cvar_Get( "r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH );
-
-	if( ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )
-	{
-		ri.Cvar_Set( "r_mode", va( "%d", R_MODE_FALLBACK ) );
-		ri.Cvar_Set( "r_fullscreen", "0" );
-		ri.Cvar_Set( "r_centerWindow", "0" );
-		ri.Cvar_Set( "com_abnormalExit", "0" );
-	}
+	SDL_Window_RegisterCvars();
 
 	ri.Sys_GLimpInit( );
 
@@ -1181,10 +883,7 @@ success:
 	// initialize extensions
 	GLimp_InitExtensions( fixedFunction );
 
-	ri.Cvar_Get( "r_availableModes", "", CVAR_ROM );
-
-	// This depends on SDL_INIT_VIDEO, hence having it here
-	ri.IN_Init( SDL_window );
+	SDL_Window_InitInput();
 }
 
 
@@ -1203,39 +902,5 @@ void GLimp_EndFrame( void )
 		SDL_GL_SwapWindow( SDL_window );
 	}
 
-	if( r_fullscreen->modified )
-	{
-		int         fullscreen;
-		qboolean    needToToggle;
-		qboolean    sdlToggled = qfalse;
-
-		// Find out the current state
-		fullscreen = !!( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_FULLSCREEN );
-
-		if( r_fullscreen->integer && ri.Cvar_VariableIntegerValue( "in_nograb" ) )
-		{
-			ri.Printf( PRINT_ALL, "Fullscreen not allowed with in_nograb 1\n");
-			ri.Cvar_Set( "r_fullscreen", "0" );
-			r_fullscreen->modified = qfalse;
-		}
-
-		// Is the state we want different from the current state?
-		needToToggle = !!r_fullscreen->integer != fullscreen;
-
-		if( needToToggle )
-		{
-			if ( r_fullscreen->integer ) {
-				SDL_SetWindowFullscreenMode( SDL_window, NULL );
-			}
-			sdlToggled = SDL_SetWindowFullscreen( SDL_window, r_fullscreen->integer != 0 ) ? qtrue : qfalse;
-
-			// SDL_WM_ToggleFullScreen didn't work, so do it the slow way
-			if( !sdlToggled )
-				ri.Cmd_ExecuteText(EXEC_APPEND, "vid_restart\n");
-
-			ri.IN_Restart( );
-		}
-
-		r_fullscreen->modified = qfalse;
-	}
+	SDL_Window_HandleFullscreenToggle();
 }

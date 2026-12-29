@@ -13,9 +13,18 @@ set(RENDERER_COMMON_SOURCES
 	${SOURCE_DIR}/tiki/tiki_mesh.cpp
 )
 
-set(SDL_RENDERER_SOURCES
+set(SDL_WINDOW_SOURCES
+    ${SOURCE_DIR}/sdl/sdl_window.c
+)
+
+set(SDL_GL_RENDERER_SOURCES
     ${SOURCE_DIR}/sdl/sdl_gamma.c
     ${SOURCE_DIR}/sdl/sdl_glimp.c
+)
+
+set(SDL_RENDERER_SOURCES
+    ${SDL_WINDOW_SOURCES}
+    ${SDL_GL_RENDERER_SOURCES}
 )
 
 set(DYNAMIC_RENDERER_SOURCES

@@ -98,6 +98,8 @@ static unsigned int al_frequency               = 22050;
 static ALCcontext  *al_context_id              = NULL;
 static ALCdevice   *al_device                  = NULL;
 static ALsizei      al_default_resampler_index = 0;
+static vec3_t       s_vListenerOrigin          = {0, 0, 0};
+static bool         s_bHasListenerOrigin       = false;
 static ALsizei      al_resampler_index         = 0;
 
 static ALboolean (*_alutLoadMP3_LOKI)(unsigned int buffer, const byte *data, int length);
@@ -1551,7 +1553,14 @@ static void S_OPENAL_Start2DSound(
                 pChannel->iFlags |= CHANNEL_FLAG_MISSING_ENT;
             }
         } else {
-            VectorClear(pChannel->vOrigin);
+            if (iEntNum == s_iListenerNumber || s_entity[iEntNum].use_listener) {
+                const vec3_t &lPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
+                VectorCopy(lPos, pChannel->vOrigin);
+            } else if (s_entity[iEntNum].time > 0) {
+                VectorCopy(s_entity[iEntNum].position, pChannel->vOrigin);
+            } else {
+                VectorClear(pChannel->vOrigin);
+            }
             pChannel->iTime = 0;
         }
     }
@@ -1738,7 +1747,14 @@ void S_OPENAL_StartSound(
                 pChannel->iFlags |= CHANNEL_FLAG_MISSING_ENT;
             }
         } else {
-            VectorClear(pChannel->vOrigin);
+            if (iEntNum == s_iListenerNumber || s_entity[iEntNum].use_listener) {
+                const vec3_t &lPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
+                VectorCopy(lPos, pChannel->vOrigin);
+            } else if (s_entity[iEntNum].time > 0) {
+                VectorCopy(s_entity[iEntNum].position, pChannel->vOrigin);
+            } else {
+                VectorClear(pChannel->vOrigin);
+            }
             pChannel->iTime = 0;
         }
         pChannel->set_position(pChannel->vOrigin[0], pChannel->vOrigin[1], pChannel->vOrigin[2]);
@@ -1762,6 +1778,21 @@ void S_OPENAL_StartSound(
         pChannel->iBaseRate = pSfx->info.rate;
         pChannel->set_sample_playback_rate(pChannel->iBaseRate * pChannel->fNewPitchMult);
         pChannel->fNewPitchMult = 0;
+
+        S_SofiaOcc_DetachSource(iChannel, pChannel->source);
+        {
+            const vec3_t &listenerPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
+            int occEntNum = (pChannel->iFlags & CHANNEL_FLAG_NO_ENTITY) ? ENTITYNUM_NONE : pChannel->iEntNum;
+            qboolean occExempt = ((pChannel->iFlags & CHANNEL_FLAG_LOCAL_LISTENER) != 0
+                                  || (occEntNum != ENTITYNUM_NONE
+                                      && (occEntNum == s_iListenerNumber || s_entity[occEntNum].use_listener)))
+                                     ? qtrue
+                                     : qfalse;
+            int inWater = (CM_PointContents(listenerPos, 0) & CONTENTS_WATER) ? 1 : 0;
+            S_SofiaOcc_OnSourceStart(
+                iChannel, pChannel->source, listenerPos, pChannel->vOrigin,
+                occEntNum, s_iListenerNumber, occExempt, inWater, Sys_Milliseconds());
+        }
 
         pChannel->play();
         pChannel->iEndTime   = cl.serverTime + (int)pChannel->pSfx->time_length + 250;
@@ -2098,6 +2129,7 @@ static int S_OPENAL_Start3DLoopSound(
     pChan3D->set_sample_loop_count(0);
     pChan3D->fVolume = fVolumeToPlay;
     pChan3D->set_gain(fVolumeToPlay);
+    S_SofiaOcc_DetachSource(iChannel, pChan3D->source);
     pChan3D->play();
 
     S_OPENAL_reverb(iChannel, s_iReverbType, s_fReverbLevel);
@@ -2458,6 +2490,8 @@ void S_OPENAL_Respatialize(int iEntNum, const vec3_t vHeadPos, const vec3_t vAxi
     //
     VectorCopy(vHeadPos, alvec);
     VectorCopy(alvec, vListenerOrigin);
+    VectorCopy(vListenerOrigin, s_vListenerOrigin);
+    s_bHasListenerOrigin = true;
     qalListenerfv(AL_POSITION, alvec);
     alDieIfError();
 
@@ -2499,6 +2533,7 @@ void S_OPENAL_Respatialize(int iEntNum, const vec3_t vHeadPos, const vec3_t vAxi
 
             if (pChannel->iFlags & CHANNEL_FLAG_LOCAL_LISTENER) {
                 VectorCopy(vListenerOrigin, vOrigin);
+                VectorCopy(vListenerOrigin, pChannel->vOrigin);
                 if (i >= MAX_SOUNDSYSTEM_CHANNELS_3D) {
                     fVolume = fMaxVolume;
                     iPan    = 64;
@@ -2525,6 +2560,7 @@ void S_OPENAL_Respatialize(int iEntNum, const vec3_t vHeadPos, const vec3_t vAxi
             }
         } else if (pChannel->iFlags & CHANNEL_FLAG_LOCAL_LISTENER) {
             VectorCopy(vListenerOrigin, vOrigin);
+            VectorCopy(vListenerOrigin, pChannel->vOrigin);
             if (i >= MAX_SOUNDSYSTEM_CHANNELS_3D) {
                 fVolume = fMaxVolume;
                 iPan    = 64;
@@ -2549,6 +2585,7 @@ void S_OPENAL_Respatialize(int iEntNum, const vec3_t vHeadPos, const vec3_t vAxi
 
             if (s_entity[pChannel->iEntNum].use_listener) {
                 VectorCopy(vListenerOrigin, vOrigin);
+                VectorCopy(vListenerOrigin, pChannel->vOrigin);
             }
 
             if (pChannel->iEntNum == s_iListenerNumber) {
@@ -2691,10 +2728,11 @@ void S_OPENAL_Update()
         }
         s_lastOccMs = nowMs;
 
-        int inWater = (CM_PointContents(cl.snap.ps.origin, 0) & CONTENTS_WATER) ? 1 : 0;
+        const vec3_t &listenerPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
+        int inWater = (CM_PointContents(listenerPos, 0) & CONTENTS_WATER) ? 1 : 0;
         S_SofiaOcc_BeginFrame(nowMs);
         S_SofiaAcoustics_Frame(occDt);
-        S_SofiaRev_UpdateEnvironment(cl.snap.ps.origin, inWater, nowMs, occDt);
+        S_SofiaRev_UpdateEnvironment(listenerPos, inWater, nowMs, occDt);
 
         if (S_SofiaOcc_CheckDisabledTransition()) {
             for (i = 0; i < MAX_SOUNDSYSTEM_CHANNELS_3D; i++) {
@@ -2716,27 +2754,39 @@ void S_OPENAL_Update()
             if (!ch || !ch->source || !ch->is_playing()) {
                 continue;
             }
-            float occHF = S_SofiaOcc_UpdateSource(
-                i, ch->source, cl.snap.ps.origin, ch->vOrigin,
-                ch->iEntNum, cl.snap.ps.clientNum, qfalse, inWater, nowMs, occDt);
+            int occEntNum = (ch->iFlags & CHANNEL_FLAG_NO_ENTITY) ? ENTITYNUM_NONE : ch->iEntNum;
+            qboolean occExempt = ((ch->iFlags & CHANNEL_FLAG_LOCAL_LISTENER) != 0
+                                  || (occEntNum != ENTITYNUM_NONE
+                                      && (occEntNum == s_iListenerNumber || s_entity[occEntNum].use_listener)))
+                                     ? qtrue
+                                     : qfalse;
 
-            sofiaOcclusionProbe_t probe;
-            vec3_t virtOrigin;
-            if (S_SofiaOcc_GetProbe(i, &probe)) {
-                S_SofiaAcoustics_UpdateSourcePosition(i, ch->vOrigin, &probe, occDt, virtOrigin);
-                ch->set_position(virtOrigin[0], virtOrigin[1], virtOrigin[2]);
+            S_SofiaOcc_UpdateSource(
+                i, ch->source, listenerPos, ch->vOrigin,
+                occEntNum, s_iListenerNumber, occExempt, inWater, nowMs, occDt);
+
+            if (!occExempt) {
+                sofiaOcclusionProbe_t probe;
+                vec3_t virtOrigin;
+                if (S_SofiaOcc_GetProbe(i, &probe)) {
+                    S_SofiaAcoustics_UpdateSourcePosition(i, ch->vOrigin, &probe, occDt, virtOrigin);
+                    ch->set_position(virtOrigin[0], virtOrigin[1], virtOrigin[2]);
+                }
+
+                float occHF = S_SofiaOcc_GetCurrentGainHF(i);
+                float finalHF = occHF;
+                vec3_t dVec;
+                VectorSubtract(listenerPos, ch->vOrigin, dVec);
+                float dist = VectorLength(dVec);
+                sofiaSoundRole_t role = S_SofiaAcoustics_ClassifySound(ch->pSfx ? ch->pSfx->name : "", qfalse, qfalse);
+                S_SofiaAcoustics_ModulateDirect(role, qfalse, dist, occHF, &finalHF, NULL);
+                S_SofiaOcc_SetDirectGainHF(i, ch->source, finalHF);
+
+                float occFactor = S_SofiaOcc_GetCurrentOcclusion(i);
+                S_SofiaRev_UpdateSource(i, ch->source, occFactor, dist);
+            } else {
+                S_SofiaRev_UpdateSource(i, ch->source, 0.0f, 0.0f);
             }
-
-            float finalHF = occHF;
-            vec3_t dVec;
-            VectorSubtract(cl.snap.ps.origin, ch->vOrigin, dVec);
-            float dist = VectorLength(dVec);
-            sofiaSoundRole_t role = S_SofiaAcoustics_ClassifySound(ch->pSfx ? ch->pSfx->name : "", qfalse, qfalse);
-            S_SofiaAcoustics_ModulateDirect(role, qfalse, dist, occHF, &finalHF, NULL);
-            S_SofiaOcc_SetDirectGainHF(i, ch->source, finalHF);
-
-            float occFactor = S_SofiaOcc_GetCurrentOcclusion(i);
-            S_SofiaRev_UpdateSource(i, ch->source, occFactor, dist);
         }
         S_SofiaOcc_EndFrame(nowMs);
     }
@@ -3162,6 +3212,9 @@ openal_channel::set_no_3d
 */
 void openal_channel::set_no_3d()
 {
+    if (S_SofiaOcc_IsEFXAvailable() && source) {
+        qalSourcei(source, AL_DIRECT_FILTER, AL_FILTER_NULL);
+    }
     qalSource3f(source, AL_POSITION, 0, 0, 0);
     alDieIfError();
     qalSource3f(source, AL_VELOCITY, 0, 0, 0);
