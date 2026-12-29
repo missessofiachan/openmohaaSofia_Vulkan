@@ -1545,7 +1545,7 @@ void R_Register( void )
 	r_alphaToCoverage = ri.Cvar_Get("r_alphaToCoverage", "0", CVAR_ARCHIVE);
 	r_sofiaRenderScale = ri.Cvar_Get("r_sofiaRenderScale", "1.0", CVAR_ARCHIVE);
 	r_sofiaViewDistScale = ri.Cvar_Get("r_sofiaViewDistScale", "1.25", CVAR_ARCHIVE);
-	ri.Cvar_CheckRange(r_sofiaViewDistScale, 1.0f, 2.0f, qfalse);
+	ri.Cvar_CheckRange(r_sofiaViewDistScale, 1.0f, 8.0f, qfalse);
 	r_sofiaPopInFix = ri.Cvar_Get("r_sofiaPopInFix", "1", CVAR_ARCHIVE);
 	r_sofiaSoftParticles = ri.Cvar_Get("r_sofiaSoftParticles", "1", CVAR_ARCHIVE);
 	r_sofiaSoftParticleRange = ri.Cvar_Get("r_sofiaSoftParticleRange", "24.0", CVAR_ARCHIVE);

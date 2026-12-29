@@ -9,8 +9,9 @@ static void test_scale_clamping(void) {
     assert(fabsf(R_SofiaClampViewDistScale(0.5f) - 1.0f) < 1e-6f);
     assert(fabsf(R_SofiaClampViewDistScale(NAN) - 1.0f) < 1e-6f);
     assert(fabsf(R_SofiaClampViewDistScale(1.25f) - 1.25f) < 1e-6f);
-    assert(fabsf(R_SofiaClampViewDistScale(2.5f) - 2.0f) < 1e-6f);
-    assert(fabsf(R_SofiaClampViewDistScale(100.0f) - 2.0f) < 1e-6f);
+    assert(fabsf(R_SofiaClampViewDistScale(4.0f) - 4.0f) < 1e-6f);
+    assert(fabsf(R_SofiaClampViewDistScale(8.0f) - 8.0f) < 1e-6f);
+    assert(fabsf(R_SofiaClampViewDistScale(100.0f) - 8.0f) < 1e-6f);
 }
 
 static void test_vanilla_parity(void) {
