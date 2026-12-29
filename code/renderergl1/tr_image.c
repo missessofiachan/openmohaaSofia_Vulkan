@@ -684,8 +684,16 @@ done:
 	if (numMipmaps)
 	{
 		if ( textureFilterAnisotropic )
+#ifndef GL_TEXTURE_LOD_BIAS
+#define GL_TEXTURE_LOD_BIAS 0x8501
+#endif
+
 			qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
 					(GLint)Com_Clamp( 1, maxAnisotropy, r_ext_max_anisotropy->integer ) );
+			if ( r_mipLodBias ) {
+				qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS,
+						Com_Clamp( -2.0f, 2.0f, r_mipLodBias->value ) );
+			}
 
 		qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
 		qglTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);

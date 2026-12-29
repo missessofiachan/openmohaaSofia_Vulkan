@@ -1505,6 +1505,7 @@ extern cvar_t	*r_ext_texture_env_add;
 extern cvar_t	*r_ext_texture_env_combine;
 extern cvar_t	*r_ext_aniso_filter;
 extern cvar_t	*r_ext_max_anisotropy;
+extern cvar_t	*r_mipLodBias;
 extern cvar_t	*r_forceClampToEdge;
 extern cvar_t	*r_geForce3WorkAround;
 extern cvar_t	*r_reset_tc_array;

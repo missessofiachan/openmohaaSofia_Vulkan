@@ -23,6 +23,9 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "s_sofiaHotplug",       "1", CVAR_ARCHIVE, "0/1: Auto-reopen OpenAL Soft device on disconnect/output switch" },
     { "s_sofiaLimiter",       "1", CVAR_ARCHIVE, "0/1: ALC_OUTPUT_LIMITER_SOFT soft output limiter" },
     { "cl_sofiaDiscordRPC",   "1", CVAR_ARCHIVE, "0/1: Off-thread Discord Rich Presence" },
+    { "r_ext_texture_filter_anisotropic", "1", CVAR_ARCHIVE | CVAR_LATCH, "0/1: Enable anisotropic texture filtering" },
+    { "r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH, "1-16: Maximum anisotropic filtering level" },
+    { "r_mipLodBias",         "-0.35", CVAR_ARCHIVE, "-2.0..2.0: Mipmap LOD bias for sharper textures" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {

@@ -90,6 +90,7 @@ cvar_t	*r_ext_texture_env_add;
 cvar_t	*r_ext_texture_env_combine;
 cvar_t	*r_ext_aniso_filter;
 cvar_t	*r_ext_max_anisotropy;
+cvar_t	*r_mipLodBias;
 cvar_t	*r_forceClampToEdge;
 cvar_t	*r_geForce3WorkAround;
 cvar_t	*r_reset_tc_array;
@@ -1320,7 +1321,8 @@ void R_Register( void )
 #endif
 	r_ext_texture_env_combine = ri.Cvar_Get("r_ext_texture_env_combine", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	r_ext_aniso_filter = ri.Cvar_Get("r_ext_aniso_filter", "0", CVAR_ARCHIVE | CVAR_LATCH);
-	r_ext_max_anisotropy = ri.Cvar_Get("r_ext_max_anisotropy", "2", CVAR_ARCHIVE | CVAR_LATCH);
+	r_ext_max_anisotropy = ri.Cvar_Get("r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH);
+	r_mipLodBias = ri.Cvar_Get("r_mipLodBias", "-0.35", CVAR_ARCHIVE);
 	r_forceClampToEdge = ri.Cvar_Get("r_forceClampToEdge", "0", CVAR_ROM);
 	r_geForce3WorkAround = ri.Cvar_Get("r_geForce3WorkAround", "1", CVAR_ARCHIVE);
 	r_reset_tc_array = ri.Cvar_Get("r_reset_tc_array", "1", CVAR_ARCHIVE);
