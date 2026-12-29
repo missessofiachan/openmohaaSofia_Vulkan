@@ -427,6 +427,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 	if ( r_allowResize->integer )
 		flags |= SDL_WINDOW_RESIZABLE;
+	flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 
 #ifdef USE_ICON
 	icon = SDL_CreateSurfaceFrom(
@@ -733,6 +734,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 				break;
 			}
 			SDL_SetWindowPosition( SDL_window, x, y );
+			SDL_GetWindowSizeInPixels( SDL_window, &glConfig.vidWidth, &glConfig.vidHeight );
 
 			SDL_glContext = SDL_GL_CreateContext( SDL_window );
 			if ( !SDL_glContext )
