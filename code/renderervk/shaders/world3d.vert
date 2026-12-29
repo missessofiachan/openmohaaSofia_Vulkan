@@ -7,6 +7,8 @@ layout(push_constant) uniform Push3D {
     vec4 clipPlane;     // object-space clip plane
     uint alphaTestMode; // 0=none, 1=GT0, 2=LT128, 3=GE128
     uint mtMode;        // 0=single tex, 1=modulate, 2=add
+    float softRange;    // soft particle linear depth fade range
+    uint softMode;      // 0=off, 1=alpha, 2=rgb, 3=mult-one
 } pc;
 
 layout(location = 0) in vec3 inPos;

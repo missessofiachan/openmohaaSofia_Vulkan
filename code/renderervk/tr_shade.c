@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_shade.c
 
 #include "tr_local.h"
+#include "vk_m4_math.h"
 
 /*
 
@@ -1629,6 +1630,20 @@ void RB_StageIteratorGeneric( void )
 			stateBits = pStage->stateBits | extraBits;
 			allowFog = ( !isSky && !tess.no_global_fog && !( ( stateBits & GLS_SRCBLEND_BITS ) == GLS_SRCBLEND_ONE &&
 			                          ( stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_ONE ) ) ? qtrue : qfalse;
+			{
+				unsigned int softMode = VK_IsSoftParticleEligible(
+					(r_sofiaSoftParticles && r_sofiaSoftParticles->integer) ? 1 : 0,
+					1,
+					0,
+					isSky ? 1 : 0,
+					backEnd.viewParms.isPortalSky ? 1 : 0,
+					backEnd.isDepthHack ? 1 : 0,
+					backEnd.isParticleSurface ? 1 : 0,
+					stateBits);
+				float softRange = VK_ClampSoftParticleRange(
+					r_sofiaSoftParticleRange ? r_sofiaSoftParticleRange->value : VK_SOFT_PARTICLE_RANGE_DEFAULT);
+				VK_SetSoftParticleState( softMode, softRange );
+			}
 			VK_Draw3D( tex0, tex1, mtMode, stateBits, cullMode, allowFog,
 			           verts3d, input->numVertexes, (const unsigned int *)input->indexes, input->numIndexes );
 		}

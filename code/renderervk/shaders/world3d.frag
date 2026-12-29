@@ -7,10 +7,13 @@ layout(push_constant) uniform Push3D {
     vec4 clipPlane;     // object-space clip plane
     uint alphaTestMode; // 0=none, 1=GT0, 2=LT128, 3=GE128
     uint mtMode;        // 0=single tex, 1=modulate, 2=add
+    float softRange;    // soft particle linear depth fade range
+    uint softMode;      // 0=off, 1=alpha, 2=rgb, 3=mult-one
 } pc;
 
 layout(set = 0, binding = 0) uniform sampler2D uTex0;
 layout(set = 1, binding = 0) uniform sampler2D uTex1;
+layout(set = 2, binding = 0) uniform sampler2D uSceneDepth;
 
 layout(location = 0) in vec2 fragUV0;
 layout(location = 1) in vec2 fragUV1;
@@ -40,6 +43,20 @@ void main() {
     if (pc.fogParams.y > 0.5) {
         float f = clamp((fragFogDist - pc.fogColor.a) / max(pc.fogParams.x - pc.fogColor.a, 0.001), 0.0, 1.0);
         c.rgb = mix(c.rgb, pc.fogColor.rgb, f);
+    }
+
+    if (pc.softMode != 0u) {
+        ivec2 coord = clamp(ivec2(gl_FragCoord.xy), ivec2(0), textureSize(uSceneDepth, 0) - ivec2(1));
+        float sceneZ = texelFetch(uSceneDepth, coord, 0).r;
+        float deltaZ = sceneZ - fragFogDist;
+        float softFade = smoothstep(0.0, max(pc.softRange, 1e-3), max(deltaZ, 0.0));
+        if (pc.softMode == 1u) {
+            c.a *= softFade;
+        } else if (pc.softMode == 2u) {
+            c.rgb *= softFade;
+        } else if (pc.softMode == 3u) {
+            c.rgb = mix(vec3(1.0), c.rgb, softFade);
+        }
     }
 
     outColor = c;

@@ -1282,6 +1282,8 @@ typedef struct {
 	trRefEntity_t entity2D;	// currentEntity will point at this when doing 2D rendering
     int backEndMsec;
     float shaderStartTime;
+    qboolean isParticleSurface;
+    qboolean isDepthHack;
 } backEndState_t;
 
 /*
@@ -1500,6 +1502,8 @@ extern cvar_t	*r_alphaToCoverage;
 extern cvar_t	*r_sofiaRenderScale;
 extern cvar_t	*r_sofiaViewDistScale;
 extern cvar_t	*r_sofiaPopInFix;
+extern cvar_t	*r_sofiaSoftParticles;
+extern cvar_t	*r_sofiaSoftParticleRange;
 extern cvar_t	*r_hdr;
 extern cvar_t	*r_forceClampToEdge;
 extern cvar_t	*r_geForce3WorkAround;

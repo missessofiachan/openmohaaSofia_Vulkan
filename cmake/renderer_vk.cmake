@@ -23,6 +23,8 @@ set(VK_SHADER_SOURCES
     ${VK_SHADER_DIR}/world3d.frag
     ${VK_SHADER_DIR}/composite.vert
     ${VK_SHADER_DIR}/composite.frag
+    ${VK_SHADER_DIR}/depth_resolve.frag
+    ${VK_SHADER_DIR}/depth_resolve_ms.frag
 )
 
 add_custom_command(

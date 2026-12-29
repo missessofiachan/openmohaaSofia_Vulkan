@@ -596,6 +596,7 @@ static void RB_Hyperspace( void ) {
 
 static void SetViewportAndScissor( void ) {
 	VK_SetProjectionMatrix( backEnd.viewParms.vkProjectionMatrix );
+	VK_SetViewDepthBounds( r_znear->value, backEnd.viewParms.zFar );
 	VK_Set3DViewport( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
 		backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
 }
@@ -750,7 +751,8 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	backEnd.numSpheresUsed = 0;
 
 	for (i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++) {
-		if ( drawSurf->sort == (unsigned)oldSort && *drawSurf->surface != SF_SPRITE ) {
+		qboolean isParticle = (*drawSurf->surface == SF_SPRITE || *drawSurf->surface == SF_POLY) ? qtrue : qfalse;
+		if ( drawSurf->sort == (unsigned)oldSort && *drawSurf->surface != SF_SPRITE && isParticle == backEnd.isParticleSurface ) {
 			// fast path, same as previous sort
 			rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
 			continue;
@@ -771,13 +773,15 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 		// entities merged into a single batch, like smoke and blood puff sprites
 		if (shader != oldShader || dlightMap != oldDlightMap || (oldShader->flags & 1)
 			|| ( entityNum != oldEntityNum && !shader->entityMergable )
-			|| ( bStaticModel != oldbStaticModel && !shader->entityMergable )) {
+			|| ( bStaticModel != oldbStaticModel && !shader->entityMergable )
+			|| ( isParticle != backEnd.isParticleSurface )) {
 			if (oldShader != NULL) {
 				RB_EndSurface();
 			}
 			RB_BeginSurface( shader );
 			oldShader = shader;
 			oldDlightMap = dlightMap;
+			backEnd.isParticleSurface = isParticle;
 		}
 
 		backEnd.currentSphere = &backEnd.spareSphere;
@@ -833,6 +837,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 					VK_SetDepthRange( 0.0f, 1.0f );
 				}
 				oldDepthRange = depthRange;
+				backEnd.isDepthHack = depthRange;
 			}
 
 			oldEntityNum = entityNum;
@@ -907,6 +912,8 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	if (oldShader != NULL) {
 		RB_EndSurface();
 	}
+	backEnd.isParticleSurface = qfalse;
+	backEnd.isDepthHack = qfalse;
 
 	// go back to the world modelview matrix
 	VK_SetModelViewMatrix( backEnd.viewParms.world.modelMatrix );
@@ -958,6 +965,8 @@ void RB_RenderSpriteSurfList(drawSurf_t* drawSurfs, int numDrawSurfs) {
 	oldShader = NULL;
     depthRange = qfalse;
     oldDepthRange = qfalse;
+    backEnd.isParticleSurface = qtrue;
+    backEnd.isDepthHack = qfalse;
 
     for (i = 0, drawSurf = drawSurfs; i < numDrawSurfs; i++, drawSurf++) {
 		shader = tr.sortedShaders[((refSprite_t*)drawSurf->surface)->shaderNum];
@@ -984,6 +993,7 @@ void RB_RenderSpriteSurfList(drawSurf_t* drawSurfs, int numDrawSurfs) {
 			}
 
             oldDepthRange = depthRange;
+            backEnd.isDepthHack = depthRange;
         }
 
         backEnd.shaderStartTime = ((refSprite_t*)drawSurf->surface)->shaderTime;
@@ -995,6 +1005,8 @@ void RB_RenderSpriteSurfList(drawSurf_t* drawSurfs, int numDrawSurfs) {
 	if (oldShader) {
 		RB_EndSurface();
 	}
+	backEnd.isParticleSurface = qfalse;
+	backEnd.isDepthHack = qfalse;
 
     // go back to the world modelview matrix
     VK_SetModelViewMatrix( backEnd.viewParms.world.modelMatrix );

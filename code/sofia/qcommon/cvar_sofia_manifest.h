@@ -40,6 +40,8 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "r_sofiaRenderScale",   "1.0", CVAR_ARCHIVE, "0.5-2.0: Vulkan internal 3D render scale (supersampling/downsampling)" },
     { "r_sofiaViewDistScale", "1.25", CVAR_ARCHIVE, "1.0-2.0: Vulkan outdoor fog/view-distance multiplier (1.0=vanilla)" },
     { "r_sofiaPopInFix",      "1", CVAR_ARCHIVE, "0/1: Pad farplane culling past fog and relax terrain/model LOD pop-in" },
+    { "r_sofiaSoftParticles", "1", CVAR_ARCHIVE, "0/1: Vulkan depth-aware soft particles (smooth fade against world/models)" },
+    { "r_sofiaSoftParticleRange", "24.0", CVAR_ARCHIVE, "4.0-128.0: Soft particle linear depth fade distance in world units" },
     { "r_hdr",                "1", CVAR_ARCHIVE, "0/1: Vulkan 16-bit HDR offscreen scene target with 8-bit dithering" },
     { "s_sofiaOcclusion",     "1", CVAR_ARCHIVE, "0/1: 5-ray OpenAL EFX low-pass occlusion" },
     { "s_sofiaOcclusionStrength", "0.25", CVAR_ARCHIVE, "0.0-1.5: Occlusion low-pass damping strength" },

@@ -50,6 +50,8 @@ void VK_SetModelViewMatrix(const float m[16]);
 void VK_SetFog(qboolean enabled, const float color[3], float start, float end);
 void VK_SetStencilMode(int mode);
 void VK_SetClipPlane(qboolean enabled, const float eyePlane[4]);
+void VK_SetViewDepthBounds(float zNear, float zFar);
+void VK_SetSoftParticleState(unsigned int softMode, float softRange);
 
 void VK_Draw3D(
     unsigned int tex0,
