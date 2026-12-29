@@ -22,6 +22,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "s_sofiaLoopPhaseLock", "1", CVAR_ARCHIVE, "0/1: Phase-lock OpenAL ambient loops on range/PVS re-entry" },
     { "s_sofiaHotplug",       "1", CVAR_ARCHIVE, "0/1: Auto-reopen OpenAL Soft device on disconnect/output switch" },
     { "s_sofiaLimiter",       "1", CVAR_ARCHIVE, "0/1: ALC_OUTPUT_LIMITER_SOFT soft output limiter" },
+    { "cl_sofiaDiscordRPC",   "1", CVAR_ARCHIVE, "0/1: Off-thread Discord Rich Presence" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {

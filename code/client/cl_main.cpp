@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cl_main.c  -- client main loop
 
 #include "client.h"
+#include "../sofia/client/cl_sofia_discord.h"
 #include "../server/server.h"
 #include "cl_ui.h"
 #include "../corepp/tiki.h"
@@ -2678,6 +2679,7 @@ CL_Frame
 ==================
 */
 void CL_Frame ( int msec ) {
+	CL_SofiaDiscordTick();
 
 	if ( !com_cl_running->integer ) {
 		return;
@@ -3544,6 +3546,7 @@ CL_Init
 ====================
 */
 void CL_Init( void ) {
+	CL_SofiaDiscordInit();
 	int start, end;
 
 	if( cl_bCLSystemStarted ) {
@@ -3783,6 +3786,7 @@ CL_Shutdown
 ===============
 */
 void CL_Shutdown(const char* finalmsg, qboolean disconnect, qboolean quit) {
+	CL_SofiaDiscordShutdown();
 	static qboolean recursive = qfalse;
 
 	// check whether the client is running at all.

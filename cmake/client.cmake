@@ -55,6 +55,7 @@ set(CLIENT_SOURCES
     ${SOURCE_DIR}/client/snd_miles_new.cpp
     ${SOURCE_DIR}/client/snd_openal_new.cpp
     ${SOURCE_DIR}/client/usignal.cpp
+    ${SOURCE_DIR}/sofia/client/cl_sofia_discord.cpp
     ${SOURCE_DIR}/sdl/sdl_input.c
     ${SOURCE_DIR}/sdl/sdl_mouse.c
     ${CLIENT_PLATFORM_SOURCES}

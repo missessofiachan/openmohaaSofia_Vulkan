@@ -36,6 +36,7 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 - **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Restores wall-clock `AL_SEC_OFFSET` when ambient loops re-enter audible range.
 - **Device Hot-Plug (`s_sofiaHotplug 1`):** Automatic `ALC_SOFT_reopen_device` recovery on output switch/disconnect (plus manual `s_sofia_reopen` console command).
 - **Soft Output Limiter (`s_sofiaLimiter 1`):** Enables `ALC_OUTPUT_LIMITER_SOFT` on context creation.
+- **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
 
 ### Build & Packaging (`./build.sh`)
 Containerized Fedora Distrobox build (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), GOG staging (`OPENMOHAA_INSTALL_DIR`), `$ORIGIN/lib` bundling + `patchelf`, and host `ldd` portability verification:
