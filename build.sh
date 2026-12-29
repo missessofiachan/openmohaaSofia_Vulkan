@@ -677,7 +677,13 @@ if (( UPDATE_DEPS )); then
 fi
 
 if (( RUN_FORMAT_CHECK )); then
-    run_logged "Checking clang-format" find "${REPO_ROOT}/code/sofia" -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + 2>/dev/null || true
+    run_logged "Checking clang-format" bash -c "find '${REPO_ROOT}/code/sofia' -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + && clang-format --dry-run -Werror '${REPO_ROOT}'/tests/test_sofia_*.c"
+fi
+
+if (( RUN_TIDY )); then
+    if [[ ! -f "${REPO_ROOT}/compile_commands.json" ]]; then
+        GEN_COMPILE_DB=1
+    fi
 fi
 
 if (( USE_PGO )); then

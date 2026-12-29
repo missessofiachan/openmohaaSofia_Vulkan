@@ -139,13 +139,9 @@ void GL_TextureMode( const char *string ) {
 		glt = &tr.images[ i ];
 		if ( glt->numMipmaps && glt->texnum ) {
 			GL_Bind (glt);
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			if ( textureFilterAnisotropic ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 			if ( r_mipLodBias ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 		}
 	}
@@ -688,7 +684,6 @@ static void Upload32(
 				R_BlendOverTexture( (byte *)scaledBuffer, scaled_width * scaled_height, mipBlendColors[miplevel] );
 			}
 
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 done:
@@ -696,21 +691,14 @@ done:
 	if (numMipmaps)
 	{
 		if ( textureFilterAnisotropic )
-			/* TODO(vk-m2) */ (void)0;
 			if ( r_mipLodBias ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
 	}
 	else
 	{
-		if (textureFilterAnisotropic)
-			/* TODO(vk-m2) */ (void)0;
-
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		if (textureFilterAnisotropic) {
+		}
 	}
 
 	GL_CheckErrors();
@@ -817,7 +805,6 @@ static void UploadCompressed(
 			*pBytesUsed += size;
 		}
 
-		/* TODO(vk-m2) */ (void)0;
 		GL_CheckErrors();
 
 		if (i < iMipmapsAvailable && w > 1 && h > 1) {
@@ -831,18 +818,12 @@ static void UploadCompressed(
 
 	if (numMipmaps > 1) {
 		if ( textureFilterAnisotropic ) {
-			/* TODO(vk-m2) */ (void)0;
 		}
 		if ( r_mipLodBias ) {
-			/* TODO(vk-m2) */ (void)0;
 		}
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
 	} else {
-		if (textureFilterAnisotropic)
-			/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
+		if (textureFilterAnisotropic) {
+		}
 	}
 
 	GL_CheckErrors();
@@ -967,10 +948,7 @@ image_t* R_CreateImageOld(
 		);
 	}
 
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 
-	/* TODO(vk-m2) */ (void)0;
 
 	glState.currenttextures[image->TMU] = -1;
 	if ( image->TMU == 1 ) {
@@ -2948,11 +2926,8 @@ void R_DeleteTextures( void ) {
 	if ( 0 ) {
 		if ( 0 ) {
 			GL_SelectTexture( 1 );
-			/* TODO(vk-m2) */ (void)0;
 			GL_SelectTexture( 0 );
-			/* TODO(vk-m2) */ (void)0;
 		} else {
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 }

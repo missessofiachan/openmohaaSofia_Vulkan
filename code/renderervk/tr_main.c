@@ -22,7 +22,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_main.c -- main control flow for each frame
 
 #include "tr_local.h"
-#include "vk_m4_math.h"
+#include "vk_depth_math.h"
+#include "vk_viewdist_math.h"
 #include "../corepp/tiki.h"
 
 trGlobals_t		tr;
@@ -1555,23 +1556,13 @@ void R_DebugPolygon( int color, int numPoints, float *points ) {
 
 	// draw solid shade
 
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 	for ( i = 0 ; i < numPoints ; i++ ) {
-		/* TODO(vk-m2) */ (void)0;
 	}
-	/* TODO(vk-m2) */ (void)0;
 
 	// draw wireframe outline
 	GL_State( GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 	for ( i = 0 ; i < numPoints ; i++ ) {
-		/* TODO(vk-m2) */ (void)0;
 	}
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 }
 
 /*
@@ -1721,8 +1712,6 @@ void R_DrawDebugLines(void) {
 		GL_State(GLS_POLYMODE_LINE);
 	}
 
-    /* TODO(vk-m2) */ (void)0;
-    /* TODO(vk-m2) */ (void)0;
 
     width = 1.0;
     factor = 4;
@@ -1730,43 +1719,27 @@ void R_DrawDebugLines(void) {
 
     if (r_stipplelines->integer)
     {
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
     }
 
-	/* TODO(vk-m2) */ (void)0;
 
 	for (i = 0; i < *ri.numDebugLines; i++) {
 		line = &(*ri.DebugLines)[i];
 
 		if (r_stipplelines->integer) {
 			if (line->width != width || line->factor != factor || line->pattern != pattern) {
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
                 factor = line->factor;
                 width = line->width;
                 pattern = line->pattern;
 			}
 		}
 
-		/* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
 	}
 
-    /* TODO(vk-m2) */ (void)0;
 
     if (r_stipplelines->integer)
     {
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
     }
 
-    /* TODO(vk-m2) */ (void)0;
 }
 
 /*

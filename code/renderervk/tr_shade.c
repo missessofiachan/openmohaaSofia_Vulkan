@@ -22,7 +22,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_shade.c
 
 #include "tr_local.h"
-#include "vk_m4_math.h"
+#include "vk_viewdist_math.h"
+#include "vk_soft_particles_math.h"
 
 /*
 

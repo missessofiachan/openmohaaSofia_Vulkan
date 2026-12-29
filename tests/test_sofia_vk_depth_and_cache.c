@@ -1,7 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "renderervk/vk_m4_math.h"
+#include "renderervk/vk_pipeline_cache.h"
+#include "renderervk/vk_depth_math.h"
 
 static void test_render_scale_clamping(void) {
     uint32_t w = 0, h = 0;

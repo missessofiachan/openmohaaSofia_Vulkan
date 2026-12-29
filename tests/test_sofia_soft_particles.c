@@ -1,7 +1,8 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
-#include "renderervk/vk_m4_math.h"
+#include "renderervk/vk_depth_math.h"
+#include "renderervk/vk_soft_particles_math.h"
 
 /* Exact GLS_* bit definitions from code/renderervk/tr_local.h */
 #define TEST_GLS_SRC_ZERO               0x00000001u

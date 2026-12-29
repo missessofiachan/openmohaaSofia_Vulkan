@@ -363,11 +363,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		else
 		{
 			R_IssuePendingRenderCommands();
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 		}
 		r_measureOverdraw->modified = qfalse;
 	}
@@ -376,7 +371,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		// this is only reached if it was on and is now off
 		if ( r_measureOverdraw->modified ) {
 			R_IssuePendingRenderCommands();
-			/* TODO(vk-m2) */ (void)0;
 		}
 		r_measureOverdraw->modified = qfalse;
 	}
@@ -430,13 +424,7 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 			if(r_anaglyphMode->modified)
 			{
 				// clear both, front and backbuffer.
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
 				
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
 				
 				r_anaglyphMode->modified = qfalse;
 			}
@@ -482,7 +470,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 			if(r_anaglyphMode->modified)
 			{
-				/* TODO(vk-m2) */ (void)0;
 				r_anaglyphMode->modified = qfalse;
 			}
 

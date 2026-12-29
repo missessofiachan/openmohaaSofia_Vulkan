@@ -60,10 +60,12 @@ cvar_t *s_lastSoundTime;
 cvar_t *s_openaldriver;
 cvar_t *s_alAvailableDevices;
 // Sofia Edition Audio Enhancements
+#if USE_SOFIA_AUDIO
 cvar_t *s_sofiaResampler;
 cvar_t *s_sofiaLoopPhaseLock;
 cvar_t *s_sofiaHotplug;
 cvar_t *s_sofiaLimiter;
+#endif
 
 #ifndef AL_NUM_RESAMPLERS_SOFT
 #define AL_NUM_RESAMPLERS_SOFT    0x1210
@@ -686,10 +688,12 @@ qboolean S_OPENAL_Init()
     // Added in OPM
     //  Initialize the AL driver DLL
     s_openaldriver       = Cvar_Get("s_openaldriver", ALDRIVER_DEFAULT, CVAR_LATCH | CVAR_PROTECTED);
+#if USE_SOFIA_AUDIO
     s_sofiaResampler     = Cvar_Get("s_sofiaResampler", "2", CVAR_ARCHIVE);
     s_sofiaLoopPhaseLock = Cvar_Get("s_sofiaLoopPhaseLock", "1", CVAR_ARCHIVE);
     s_sofiaHotplug       = Cvar_Get("s_sofiaHotplug", "1", CVAR_ARCHIVE);
     s_sofiaLimiter       = Cvar_Get("s_sofiaLimiter", "1", CVAR_ARCHIVE);
+#endif
     S_SofiaOcc_RegisterCvars();
     S_SofiaRev_RegisterCvars();
 
@@ -1781,7 +1785,7 @@ void S_OPENAL_StartSound(
 
         S_SofiaOcc_DetachSource(iChannel, pChannel->source);
         {
-            const vec3_t &listenerPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
+        const vec3_t &listenerPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
             int occEntNum = (pChannel->iFlags & CHANNEL_FLAG_NO_ENTITY) ? ENTITYNUM_NONE : pChannel->iEntNum;
             qboolean occExempt = ((pChannel->iFlags & CHANNEL_FLAG_LOCAL_LISTENER) != 0
                                   || (occEntNum != ENTITYNUM_NONE
@@ -2728,6 +2732,7 @@ void S_OPENAL_Update()
         }
         s_lastOccMs = nowMs;
 
+#if USE_SOFIA_AUDIO
         const vec3_t &listenerPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
         int inWater = (CM_PointContents(listenerPos, 0) & CONTENTS_WATER) ? 1 : 0;
         S_SofiaOcc_BeginFrame(nowMs);
@@ -2790,6 +2795,7 @@ void S_OPENAL_Update()
         }
         S_SofiaOcc_EndFrame(nowMs);
     }
+#endif /* USE_SOFIA_AUDIO */
 
     if (cl.snap.ps.stats[STAT_CINEMATIC]) {
         S_SetGlobalAmbientVolumeLevel(0.5f);
@@ -3212,9 +3218,11 @@ openal_channel::set_no_3d
 */
 void openal_channel::set_no_3d()
 {
+#if USE_SOFIA_AUDIO
     if (S_SofiaOcc_IsEFXAvailable() && source) {
         qalSourcei(source, AL_DIRECT_FILTER, AL_FILTER_NULL);
     }
+#endif
     qalSource3f(source, AL_POSITION, 0, 0, 0);
     alDieIfError();
     qalSource3f(source, AL_VELOCITY, 0, 0, 0);

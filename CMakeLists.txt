@@ -33,6 +33,22 @@ option(USE_FREETYPE "Freetype font rendering" OFF)
 
 option(USE_INTERNAL_LIBS "Use internally packaged libraries" ON)
 option(USE_INTERNAL_SDL "Use internal SDL binary (if available)" ${USE_INTERNAL_LIBS})
+
+option(USE_SOFIA_AUDIO "Enable Sofia OpenAL EFX acoustics" ON)
+option(USE_SOFIA_DISCORD "Enable Sofia Discord Rich Presence" ON)
+option(USE_SOFIA_PROFILER "Enable Sofia frame/GPU/storage profiler" ON)
+option(USE_SOFIA_BLOOD "Enable Sofia client-side blood splatter decals and mist" ON)
+option(USE_SOFIA_PK3CACHE "Enable Sofia PK3 central-directory disk cache" ON)
+option(USE_SOFIA_QOL "Enable Sofia engine/UI QoL enhancements" ON)
+
+add_compile_definitions(
+    USE_SOFIA_AUDIO=$<BOOL:${USE_SOFIA_AUDIO}>
+    USE_SOFIA_DISCORD=$<BOOL:${USE_SOFIA_DISCORD}>
+    USE_SOFIA_PROFILER=$<BOOL:${USE_SOFIA_PROFILER}>
+    USE_SOFIA_BLOOD=$<BOOL:${USE_SOFIA_BLOOD}>
+    USE_SOFIA_PK3CACHE=$<BOOL:${USE_SOFIA_PK3CACHE}>
+    USE_SOFIA_QOL=$<BOOL:${USE_SOFIA_QOL}>
+)
 option(USE_INTERNAL_ZLIB "Use internal copy of zlib" ${USE_INTERNAL_LIBS})
 option(USE_INTERNAL_JPEG "Use internal copy of libjpeg" ${USE_INTERNAL_LIBS})
 option(USE_INTERNAL_OGG "Use internal copy of ogg" ${USE_INTERNAL_LIBS})

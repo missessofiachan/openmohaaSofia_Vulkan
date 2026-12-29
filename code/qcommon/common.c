@@ -21,9 +21,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 // common.c -- misc functions used in client and server
 
+#include "../sofia/sofia_config.h"
 #include "q_shared.h"
 #include "qcommon.h"
+#if USE_SOFIA_QOL
 #include "../sofia/qcommon/cvar_sofia_manifest.h"
+#endif
 #include "../sofia/qcommon/com_sofia_profiler.h"
 #include "q_version.h"
 #include <setjmp.h>

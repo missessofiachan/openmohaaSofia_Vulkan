@@ -495,7 +495,6 @@ byte *RB_ReadPixels(int x, int y, int width, int height, size_t *offset, int *pa
 	int padwidth, linelen;
 	GLint packAlign = 1;
 	
-	/* TODO(vk-m2) */ (void)0;
 	
 	linelen = width * 3;
 	padwidth = PAD(linelen, packAlign);
@@ -975,7 +974,6 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 	
 	cmd = (const videoFrameCommand_t *)data;
 	
-	/* TODO(vk-m2) */ (void)0;
 
 	linelen = cmd->width * 3;
 
@@ -988,7 +986,6 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 
 	cBuf = PADP(cmd->captureBuffer, packAlign);
 		
-	/* TODO(vk-m2) */ (void)0;
 
 	memcount = padwidth * cmd->height;
 
@@ -1043,11 +1040,8 @@ const void *RB_TakeVideoFrameCmd( const void *data )
 */
 void GL_SetDefaultState( void )
 {
-	/* TODO(vk-m2) */ (void)0;
 
-	/* TODO(vk-m2) */ (void)0;
 
-	/* TODO(vk-m2) */ (void)0;
 
 	// initialize downstream texture unit if we're running
 	// in a multitexture environment
@@ -1055,34 +1049,22 @@ void GL_SetDefaultState( void )
 		GL_SelectTexture( 1 );
 		GL_TextureMode( r_textureMode->string );
 		GL_TexEnv( GL_MODULATE );
-		/* TODO(vk-m2) */ (void)0;
 		GL_SelectTexture( 0 );
 	}
 
-	/* TODO(vk-m2) */ (void)0;
 	GL_TextureMode( r_textureMode->string );
 	GL_TexEnv( GL_MODULATE );
 
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 
 	// the vertex array is always enabled, but the color and texture
 	// arrays are enabled and disabled around the compiled vertex array call
-	/* TODO(vk-m2) */ (void)0;
 
 	//
 	// make sure our GL state vector is set correctly
 	//
 	glState.glStateBits = GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_TRUE;
 
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 
-	/* TODO(vk-m2) */ (void)0;
 
 	glState.fFogColor[0] = 0.0;
 	glState.fFogColor[1] = 0.0;
@@ -1606,14 +1588,6 @@ void R_InitExtensions() {
 	glState.cntTexEnvExt = 0;
 	glState.cntnvblendmode = 0;
 
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 #endif
 }
 

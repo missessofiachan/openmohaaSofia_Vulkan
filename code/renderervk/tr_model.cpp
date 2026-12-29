@@ -23,7 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_models.cpp -- model loading and caching
 
 #include "tr_local.h"
-#include "vk_m4_math.h"
+#include "vk_viewdist_math.h"
 #include "../corepp/tiki.h"
 #include "../corepp/vector.h"
 
@@ -624,8 +624,6 @@ void RB_DrawSkeletor(trRefEntity_t *ent)
         orientation_t parent_or;
         int           iParentBone;
 
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
 
         for (i = 0; i < ri.TIKI_GetNumChannels(tiki); i++) { // draw a skeleton
 
@@ -639,9 +637,6 @@ void RB_DrawSkeletor(trRefEntity_t *ent)
                 AxisCopy(ent->e.axis, parent_or.axis);
             }
 
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
 
             // draw bone axis
             /*glColor3f( 1, 0, 0 );
@@ -665,29 +660,20 @@ void RB_DrawSkeletor(trRefEntity_t *ent)
 			glVertex3fv( vUp );
 			glVertex3fv( ori.origin );*/
         }
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
     } else if (r_showSkeleton->integer == 2) { // draw skeleton with bones
         orientation_t ori;
         orientation_t parent_or;
         int           iParentBone;
 
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
         for (i = 0; i < ri.TIKI_GetNumChannels(tiki); i++) {
             iParentBone = ri.SKEL_GetBoneParent(skeletor, i);
 
             if (iParentBone > 0) {
                 ori       = R_GetTagPositionAndOrientation(&ent->e, i);
                 parent_or = R_GetTagPositionAndOrientation(&ent->e, iParentBone);
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
             }
         }
-        /* TODO(vk-m2) */ (void)0;
 
-        /* TODO(vk-m2) */ (void)0;
         for (i = 0; i < ri.TIKI_GetNumChannels(tiki); i++) {
             vec3_t up, down, front;
             ori = R_GetTagPositionAndOrientation(&ent->e, i);
@@ -699,17 +685,8 @@ void RB_DrawSkeletor(trRefEntity_t *ent)
             VectorCopy(ori.origin, front);
             front[0] += 5;
 
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
-            /* TODO(vk-m2) */ (void)0;
         }
 
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
     }
 }
 
@@ -1803,8 +1780,6 @@ void R_DebugSkeleton(void)
     GL_Bind(tr.whiteImage);
     GL_State(GLS_POLYMODE_LINE);
 
-    /* TODO(vk-m2) */ (void)0;
-    /* TODO(vk-m2) */ (void)0;
 
     for (i = 0; i < tr.refdef.num_entities; i++) {
         ent = &tr.refdef.entities[i];

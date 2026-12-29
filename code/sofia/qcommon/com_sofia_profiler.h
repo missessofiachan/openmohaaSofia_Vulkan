@@ -1,9 +1,7 @@
 #ifndef COM_SOFIA_PROFILER_H
 #define COM_SOFIA_PROFILER_H
 
-#ifndef USE_SOFIA_PROFILER
-#define USE_SOFIA_PROFILER 1
-#endif
+#include "../sofia_config.h"
 #include "../../qcommon/q_shared.h"
 #include "com_sofia_profiler_math.h"
 

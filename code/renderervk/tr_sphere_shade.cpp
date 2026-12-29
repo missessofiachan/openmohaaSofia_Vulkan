@@ -620,27 +620,14 @@ static void RB_Sphere_Light_Sun()
 
                 GL_State(GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE);
 
-                /* TODO(vk-m2) */ (void)0;
 
-                /* TODO(vk-m2) */ (void)0;
                 // Clear the depth range
-                /* TODO(vk-m2) */ (void)0;
 
-                /* TODO(vk-m2) */ (void)0;
 
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
-                /* TODO(vk-m2) */ (void)0;
 
-                /* TODO(vk-m2) */ (void)0;
 
                 // Bring the depth range back
-                /* TODO(vk-m2) */ (void)0;
 
-                /* TODO(vk-m2) */ (void)0;
             }
 
             return;
@@ -662,33 +649,19 @@ static void RB_Sphere_Light_Sun()
 
         GL_State(GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE);
 
-        /* TODO(vk-m2) */ (void)0;
 
-        /* TODO(vk-m2) */ (void)0;
         // Clear the depth range
-        /* TODO(vk-m2) */ (void)0;
 
-        /* TODO(vk-m2) */ (void)0;
 
-        /* TODO(vk-m2) */ (void)0;
 
         if (hitSun) {
-            /* TODO(vk-m2) */ (void)0;
         } else {
-            /* TODO(vk-m2) */ (void)0;
         }
 
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
 
-        /* TODO(vk-m2) */ (void)0;
 
         // Bring the depth range back
-        /* TODO(vk-m2) */ (void)0;
 
-        /* TODO(vk-m2) */ (void)0;
     }
 
     if (hitSun) {
@@ -824,13 +797,9 @@ static void RB_Sphere_DrawDebugLine(const spherel_t *thislight, float falloff, c
         return;
     }
 
-    /* TODO(vk-m2) */ (void)0;
 
-    /* TODO(vk-m2) */ (void)0;
     // Clear the depth range
-    /* TODO(vk-m2) */ (void)0;
 
-    /* TODO(vk-m2) */ (void)0;
 
     if (r_light_lines->integer == 2) {
         newColor[0] = thislight->color[0] * (falloff * r_entlight_scale->value / 255.0);
@@ -850,35 +819,22 @@ static void RB_Sphere_DrawDebugLine(const spherel_t *thislight, float falloff, c
         newColor[2] = 1.0;
     }
 
-    /* TODO(vk-m2) */ (void)0;
 
-    /* TODO(vk-m2) */ (void)0;
-    /* TODO(vk-m2) */ (void)0;
-    /* TODO(vk-m2) */ (void)0;
 
     for (i = 0; i < 5; i += 2) {
         VectorMA(origin, 16.0, spheredef[i], fakeLine);
         VectorMA(origin, -16.0, spheredef[i], fakeLine2);
 
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
     }
 
     if (thislight->spot_light) {
-        /* TODO(vk-m2) */ (void)0;
 
         MatrixTransformVectorRight(backEnd.currentEntity->e.axis, thislight->spot_dir, fakeLine);
         VectorMA(origin, 32.0, fakeLine, fakeLine);
 
-        /* TODO(vk-m2) */ (void)0;
-        /* TODO(vk-m2) */ (void)0;
     }
 
-    /* TODO(vk-m2) */ (void)0;
-    /* TODO(vk-m2) */ (void)0;
     // Restore depth
-    /* TODO(vk-m2) */ (void)0;
-    /* TODO(vk-m2) */ (void)0;
 }
 
 static void RB_Sphere_AddSpotLight(const spherel_t *thislight)

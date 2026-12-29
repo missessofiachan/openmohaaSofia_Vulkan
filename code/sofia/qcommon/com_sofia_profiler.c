@@ -1,6 +1,4 @@
-#ifndef USE_SOFIA_PROFILER
-#define USE_SOFIA_PROFILER 1
-#endif
+#include "../sofia_config.h"
 #if USE_SOFIA_PROFILER
 
 #include "../../qcommon/q_shared.h"

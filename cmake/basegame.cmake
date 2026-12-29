@@ -14,6 +14,7 @@ file(GLOB_RECURSE BG_SOURCES
 
 file(GLOB_RECURSE CGAME_SOURCES
     ${SOURCE_DIR}/cgame/*.c ${SOURCE_DIR}/cgame/*.cpp
+    ${SOURCE_DIR}/sofia/cgame/cg_sofia_blood.cpp
 )
 
 set(CGAME_BINARY_SOURCES)
@@ -28,11 +29,11 @@ file(GLOB_RECURSE GAME_SOURCES
 # Compile lexer and grammar files
 
 if (FLEX_FOUND)
-	flex_target(fgame-lexer ${CMAKE_SOURCE_DIR}/code/parser/lex_source.txt ${CMAKE_SOURCE_DIR}/code/parser/generated/yyLexer.cpp DEFINES_FILE ${CMAKE_SOURCE_DIR}/code/parser/generated/yyLexer.h COMPILE_FLAGS "-Cem --nounistd")
+	flex_target(fgame-lexer ${CMAKE_SOURCE_DIR}/code/parser/lex_source.txt ${CMAKE_SOURCE_DIR}/code/parser/generated/yyLexer.cpp DEFINES_FILE ${CMAKE_SOURCE_DIR}/code/parser/generated/yyLexer.h COMPILE_FLAGS "-Cem --nounistd --noline")
 endif()
 
 if (BISON_FOUND)
-	bison_target(fgame-parser ${CMAKE_SOURCE_DIR}/code/parser/bison_source.txt ${CMAKE_SOURCE_DIR}/code/parser/generated/yyParser.cpp)
+	bison_target(fgame-parser ${CMAKE_SOURCE_DIR}/code/parser/bison_source.txt ${CMAKE_SOURCE_DIR}/code/parser/generated/yyParser.cpp COMPILE_FLAGS "--no-lines")
 endif()
 
 file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/code/parser/generated")

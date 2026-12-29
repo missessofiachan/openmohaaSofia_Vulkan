@@ -45,7 +45,6 @@ void GL_SetFogColor(const vec4_t fColor) {
 	glState.fFogColor[3] = fColor[3];
 
 	if (!(glState.glStateBits & GLS_FOG_COLOR)) {
-		/* TODO(vk-m2) */ (void)0;
 	}
 }
 
@@ -72,7 +71,6 @@ void GL_Bind( image_t *image ) {
 			image->frameUsed = tr.frameCount;
 		}
 		glState.currenttextures[glState.currenttmu] = texnum;
-		/* TODO(vk-m2) */ (void)0;
 	}
 }
 
@@ -88,16 +86,12 @@ void GL_SelectTexture( int unit )
 
 	if ( unit == 0 )
 	{
-		/* TODO(vk-m2) */ (void)0;
 		GLimp_LogComment( "glActiveTextureARB( GL_TEXTURE0_ARB )\n" );
-		/* TODO(vk-m2) */ (void)0;
 		GLimp_LogComment( "glClientActiveTextureARB( GL_TEXTURE0_ARB )\n" );
 	}
 	else if ( unit == 1 )
 	{
-		/* TODO(vk-m2) */ (void)0;
 		GLimp_LogComment( "glActiveTextureARB( GL_TEXTURE1_ARB )\n" );
-		/* TODO(vk-m2) */ (void)0;
 		GLimp_LogComment( "glClientActiveTextureARB( GL_TEXTURE1_ARB )\n" );
 	} else {
 		ri.Error( ERR_DROP, "GL_SelectTexture: unit = %i", unit );
@@ -124,13 +118,11 @@ void GL_BindMultitexture( image_t *image0, GLuint env0, image_t *image1, GLuint 
 		GL_SelectTexture( 1 );
 		image1->frameUsed = tr.frameCount;
 		glState.currenttextures[1] = texnum1;
-		/* TODO(vk-m2) */ (void)0;
 	}
 	if ( glState.currenttextures[0] != texnum0 ) {
 		GL_SelectTexture( 0 );
 		image0->frameUsed = tr.frameCount;
 		glState.currenttextures[0] = texnum0;
-		/* TODO(vk-m2) */ (void)0;
 	}
 }
 
@@ -147,32 +139,26 @@ void GL_Cull( int cullType ) {
 
 	if ( cullType == CT_TWO_SIDED ) 
 	{
-		/* TODO(vk-m2) */ (void)0;
 	} 
 	else 
 	{
-		/* TODO(vk-m2) */ (void)0;
 
 		if ( cullType == CT_BACK_SIDED )
 		{
 			if ( backEnd.viewParms.isMirror )
 			{
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else
 			{
-				/* TODO(vk-m2) */ (void)0;
 			}
 		}
 		else
 		{
 			if ( backEnd.viewParms.isMirror )
 			{
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else
 			{
-				/* TODO(vk-m2) */ (void)0;
 			}
 		}
 	}
@@ -194,20 +180,15 @@ void GL_TexEnv( int env )
 	switch ( env )
 	{
 	case GL_MODULATE:
-		/* TODO(vk-m2) */ (void)0;
 		break;
 	case GL_REPLACE:
-		/* TODO(vk-m2) */ (void)0;
 		break;
 	case GL_DECAL:
-		/* TODO(vk-m2) */ (void)0;
 		break;
 	case GL_ADD:
-		/* TODO(vk-m2) */ (void)0;
 		break;
 	case GL_COMBINE4_NV:
 	case GL_COMBINE:
-		/* TODO(vk-m2) */ (void)0;
 		break;
 	default:
 		ri.Error( ERR_DROP, "GL_TexEnv: invalid env '%d' passed\n", env );
@@ -237,11 +218,9 @@ void GL_State( unsigned long stateBits )
 	{
 		if ( stateBits & GLS_DEPTHFUNC_EQUAL )
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 		else
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 
@@ -321,12 +300,9 @@ void GL_State( unsigned long stateBits )
 				break;
 			}
 
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 		}
 		else
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 
@@ -337,11 +313,9 @@ void GL_State( unsigned long stateBits )
 	{
 		if ( stateBits & GLS_DEPTHMASK_TRUE )
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 		else
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 
@@ -352,11 +326,9 @@ void GL_State( unsigned long stateBits )
 	{
 		if ( stateBits & GLS_POLYMODE_LINE )
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 		else
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 
@@ -367,11 +339,9 @@ void GL_State( unsigned long stateBits )
 	{
 		if ( stateBits & GLS_DEPTHTEST_DISABLE )
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 		else
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 
@@ -385,14 +355,6 @@ void GL_State( unsigned long stateBits )
 		{
 			if (glState.cntTexEnvExt != GLS_MULTITEXTURE)
 			{
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
-				/* TODO(vk-m2) */ (void)0;
 				glState.cntTexEnvExt = GLS_MULTITEXTURE;
 			}
 
@@ -413,47 +375,28 @@ void GL_State( unsigned long stateBits )
 		switch (stateBits & GLS_ATEST_BITS)
 		{
 		case 0:
-			/* TODO(vk-m2) */ (void)0;
 			if ( r_ext_multisample && r_ext_multisample->integer > 1 ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 			break;
 		case GLS_ATEST_GT_0:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			if ( a2c ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 			break;
 		case GLS_ATEST_LT_80:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			if ( r_ext_multisample && r_ext_multisample->integer > 1 ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 			break;
 		case GLS_ATEST_GE_80:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			if ( a2c ) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 			break;
 		case GLS_ATEST_LT_FOLIAGE1:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			break;
 		case GLS_ATEST_GE_FOLIAGE1:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			break;
 		case GLS_ATEST_LT_FOLIAGE2:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			break;
 		case GLS_ATEST_GE_FOLIAGE2:
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 			break;
 		default:
 			assert(0);
@@ -489,20 +432,14 @@ void GL_State( unsigned long stateBits )
 			int currenttmu = glState.currenttmu;
 
 			GL_SelectTexture(0);
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 
 			GL_SelectTexture(1);
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 
 			GL_SelectTexture(currenttmu);
 		}
 		else
 		{
 			GL_SelectTexture(0);
-			/* TODO(vk-m2) */ (void)0;
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 	
@@ -510,28 +447,23 @@ void GL_State( unsigned long stateBits )
 	{
 		if (glState.externalSetState & GLS_FOG)
 		{
-			/* TODO(vk-m2) */ (void)0;
 
 			if (stateBits & GLS_FOG_BLACK)
 			{
 				vec4_t fBlackFogColor = { 0, 0, 0, 1 };
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else if (stateBits & GLS_FOG_WHITE)
 			{
 				vec4_t fWhiteFogColor = { 1, 1, 1, 1 };
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else
 			{
 				//
 				// Use the global fog
-				/* TODO(vk-m2) */ (void)0;
 			}
 		}
 		else
 		{
-			/* TODO(vk-m2) */ (void)0;
 		}
 	}
 	else if (glState.externalSetState & GLS_FOG)
@@ -539,10 +471,8 @@ void GL_State( unsigned long stateBits )
 		if (diff & GLS_FOG_ENABLED)
 		{
 			if (stateBits & GLS_FOG_ENABLED) {
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else {
-				/* TODO(vk-m2) */ (void)0;
 			}
 		}
 
@@ -551,18 +481,15 @@ void GL_State( unsigned long stateBits )
 			if (stateBits & GLS_FOG_BLACK)
 			{
 				vec4_t fBlackFogColor = { 0, 0, 0, 1 };
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else if (stateBits & GLS_FOG_WHITE)
 			{
 				vec4_t fWhiteFogColor = { 1, 1, 1, 1 };
-				/* TODO(vk-m2) */ (void)0;
 			}
 			else
             {
                 //
                 // Use the global fog
-                /* TODO(vk-m2) */ (void)0;
             }
 		}
 	}
@@ -587,8 +514,6 @@ static void RB_Hyperspace( void ) {
 	}
 
 	c = ( backEnd.refdef.time & 255 ) / 255.0f;
-	/* TODO(vk-m2) */ (void)0;
-	/* TODO(vk-m2) */ (void)0;
 
 	backEnd.isHyperspace = qtrue;
 }
@@ -614,7 +539,6 @@ void RB_BeginDrawingView (void) {
 
 	// sync with gl if needed
 	if ( r_finish->integer == 1 && !glState.finishCalled ) {
-		/* TODO(vk-m2) */ (void)0;
 		glState.finishCalled = qtrue;
 	}
 	if ( r_finish->integer == 0 ) {
@@ -1231,8 +1155,6 @@ void RB_SetupFog() {
 	} else {
 		vec4_t vFogColor;
 
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
 
         vFogColor[0] = backEnd.viewParms.farplane_color[0] * tr.identityLight;
         vFogColor[1] = backEnd.viewParms.farplane_color[1] * tr.identityLight;
@@ -1331,9 +1253,7 @@ void RB_ShowImages( qboolean quiet ) {
 		RB_SetGL2D();
 	}
 
-	/* TODO(vk-m2) */ (void)0;
 
-	/* TODO(vk-m2) */ (void)0;
 
 	start = ri.Milliseconds();
 
@@ -1352,19 +1272,8 @@ void RB_ShowImages( qboolean quiet ) {
 		}
 
 		GL_Bind( image );
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
-		/* TODO(vk-m2) */ (void)0;
 	}
 
-	/* TODO(vk-m2) */ (void)0;
 
 	end = ri.Milliseconds();
 
@@ -1383,7 +1292,6 @@ const void *RB_ColorMask(const void *data)
 {
 	const colorMaskCommand_t *cmd = data;
 	
-	/* TODO(vk-m2) */ (void)0;
 	
 	return (const void *)(cmd + 1);
 }
@@ -1440,7 +1348,6 @@ const void	*RB_SwapBuffers( const void *data ) {
 		unsigned char *stencilReadback;
 
 		stencilReadback = ri.Hunk_AllocateTempMemory( glConfig.vidWidth * glConfig.vidHeight );
-		/* TODO(vk-m2) */ (void)0;
 
 		for ( i = 0; i < glConfig.vidWidth * glConfig.vidHeight; i++ ) {
 			sum += stencilReadback[i];

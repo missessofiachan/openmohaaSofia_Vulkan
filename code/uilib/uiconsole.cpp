@@ -531,6 +531,7 @@ void UIConsole::CharEvent(int ch)
 	}
 }
 
+#include "../sofia/sofia_config.h"
 static void UI_ConsoleTabComplete(
 	str& currentline,
 	str& completionbuffer,

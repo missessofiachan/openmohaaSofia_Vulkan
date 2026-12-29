@@ -98,6 +98,7 @@ typedef struct {
 	LPALAUXEFFECTSLOTF_SOFIA AuxSlotf;
 } sofiaEFXProcs_t;
 
+#if USE_SOFIA_AUDIO
 extern sofiaEFXProcs_t g_sofiaEFX;
 
 qboolean S_SofiaEFX_LoadFilters( void );
@@ -105,5 +106,13 @@ qboolean S_SofiaEFX_LoadEffects( void );
 void S_SofiaEFX_Unload( void );
 qboolean S_SofiaEFX_CreateLowpassFilter( ALuint *outFilter );
 void S_SofiaEFX_DeleteFilter( ALuint *filter );
+#else
+static sofiaEFXProcs_t g_sofiaEFX;
+static inline qboolean S_SofiaEFX_LoadFilters( void ) { return qfalse; }
+static inline qboolean S_SofiaEFX_LoadEffects( void ) { return qfalse; }
+static inline void S_SofiaEFX_Unload( void ) {}
+static inline qboolean S_SofiaEFX_CreateLowpassFilter( ALuint *outFilter ) { (void)outFilter; return qfalse; }
+static inline void S_SofiaEFX_DeleteFilter( ALuint *filter ) { (void)filter; }
+#endif
 
 #endif /* SND_SOFIA_EFX_H */

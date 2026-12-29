@@ -62,7 +62,7 @@ Containerized Fedora Distrobox build (`CMake` + `Ninja` + `mold` + `sccache`) wi
 ./build.sh --no-pgo    # Fast incremental build (~4s)
 ```
 
-Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-march=x86-64-v3`), `--clean`, `--no-stage`, `--test` (`ctest` + standalone `tests/test_sofia_*.c`), `--sanitizers` (ASan + UBSan), `--compile-db`, `--tidy`, `--format-check`, `-v`/`--verbose`.
+Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-march=x86-64-v3`), `--clean`, `--no-stage`, `--test` (`ctest` + standalone `tests/test_sofia_*.c`), `--sanitizers` (ASan + UBSan), `--compile-db`, `--tidy`, `--format-check`, `-v`/`--verbose`. See [docs/SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for the full Sofia CVar reference.
 
 ## Getting started
 

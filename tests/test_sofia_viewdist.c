@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
-#include "renderervk/vk_m4_math.h"
+#include "renderervk/vk_viewdist_math.h"
 
 static void test_scale_clamping(void) {
     assert(fabsf(R_SofiaClampViewDistScale(0.0f) - 1.0f) < 1e-6f);

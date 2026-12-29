@@ -1,0 +1,68 @@
+# OpenMoHAA — Sofia Edition CVars
+
+All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file:///var/mnt/nvme-game-1/github/faa/openmohaaSofia_Vulkan/code/sofia/qcommon/cvar_sofia_manifest.h) and persisted to `~/.openmohaa/main/sofia_cvars.cfg` so settings stay synced across Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`).
+
+## Engine, Profiler & QoL
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `cl_renderer` | `vulkan` | `vulkan` / `opengl1` | Active renderer backend (latched). |
+| `com_microFramePacing` | `1` | `0` / `1` | Microsecond hybrid frame pacing via `Sys_Microseconds()`. |
+| `fs_pk3Cache` | `1` | `0` / `1` | Disk cache (`pk3cache.dat`) for `.pk3` central directories. |
+| `sofia_profiler` | `1` | `0` / `1` | Lightweight frame/GPU/storage stall profiler (`sofia_prof`, `sofia_stalls`, `sofia_prof_dump`). |
+| `sofia_profiler_stall_ms` | `16.6` | `> 0.0` | Frame time threshold in ms to record a stall. |
+| `sofia_profiler_stall_log` | `0` | `0` / `1` | Print stall lines to console in real time. |
+| `sofia_profiler_log` | `1` | `0` / `1` | Write periodic summaries and stalls to `sofia_perf.log`. |
+
+## Graphics (Vulkan & OpenGL1)
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `r_hdr` | `1` | `0` / `1` | Vulkan 16-bit HDR offscreen scene target with 8-bit IGN dithering. |
+| `r_sofiaRenderScale` | `1.0` | `0.5`–`2.0` | Vulkan internal 3D render scale (supersampling/downsampling). |
+| `r_sofiaViewDistScale` | `1.25` | `1.0`–`2.0` | Vulkan outdoor fog/view-distance multiplier (`1.0` = vanilla). |
+| `r_sofiaPopInFix` | `1` | `0` / `1` | Pad farplane culling past fog and relax terrain/model/curve LOD pop-in. |
+| `r_sofiaSoftParticles` | `1` | `0` / `1` | Vulkan depth-aware soft particles (smooth fade against world/models). |
+| `r_sofiaSoftParticleRange` | `24.0` | `4.0`–`128.0` | Soft particle linear depth fade distance in world units. |
+| `r_ext_texture_filter_anisotropic` | `1` | `0` / `1` | Enable anisotropic texture filtering (latched). |
+| `r_ext_max_anisotropy` | `16` | `1`–`16` | Maximum anisotropic filtering level (latched). |
+| `r_mipLodBias` | `-0.35` | `-2.0`–`2.0` | Mipmap LOD bias for sharper textures. |
+| `r_ext_multisample` | `0` | `0` / `2` / `4` / `8` | Hardware MSAA sample count (latched). |
+| `r_alphaToCoverage` | `0` | `0` / `1` | Alpha-to-coverage smoothing for foliage/fences under MSAA. |
+
+## Blood FX (`cg_sofiaBlood`)
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `cg_sofiaBlood` | `1` | `0` / `1` | Client-side blood splatter decals and red hit-mist puffs on flesh impacts. |
+| `cg_sofiaBloodScale` | `1.0` | `0.25`–`3.0` | Blood splatter decal and hit-mist size multiplier. |
+
+## Audio (OpenAL Soft EFX)
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `s_sofiaResampler` | `2` | `0`–`4` | OpenAL Soft source resampler (`0`=default, `1`=Linear, `2`=Cubic, `3`=BSinc12, `4`=BSinc24). |
+| `s_sofiaLoopPhaseLock` | `1` | `0` / `1` | Phase-lock OpenAL ambient loops on range/PVS re-entry. |
+| `s_sofiaHotplug` | `1` | `0` / `1` | Auto-reopen OpenAL Soft device on disconnect/output switch. |
+| `s_sofiaLimiter` | `1` | `0` / `1` | `ALC_OUTPUT_LIMITER_SOFT` soft output limiter. |
+| `s_sofiaOcclusion` | `1` | `0` / `1` | 5-ray OpenAL EFX low-pass occlusion. |
+| `s_sofiaOcclusionStrength` | `0.25` | `0.0`–`1.5` | Occlusion low-pass damping strength. |
+| `s_sofiaOcclusionDoors` | `1` | `0` / `1` | Trace dynamic doors in occlusion. |
+| `s_sofiaHRTF` | `1` | `0` / `1` | OpenAL Soft HRTF binaural spatialization. |
+| `s_sofiaReverb` | `1` | `0` / `1` | 14-ray geometry-driven EAXREVERB. |
+| `s_sofiaReverbStrength` | `1.0` | `0.0`–`1.5` | Reverb wet gain multiplier. |
+| `s_sofiaAirAbsorption` | `1` | `0` / `1` | Distance HF air absorption. |
+| `s_sofiaDiffraction` | `1` | `0` / `1` | Virtual doorway/corner diffraction. |
+| `s_sofiaMicroVar` | `1` | `0` / `1` | Anti-repetition pitch/gain micro-variation. |
+| `s_sofiaSourceRadius` | `1` | `0` / `1` | Volumetric `AL_SOFT_source_radius`. |
+| `s_sofiaBlastDuck` | `1` | `0` / `1` | Blast concussion ducking. |
+
+## Discord Rich Presence
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `cl_sofiaDiscordRPC` | `1` | `0` / `1` | Off-thread Discord Rich Presence. |
+| `cl_sofiaDiscordEmojis` | `1` | `0` / `1` | Enable curated Unicode emojis in Discord Rich Presence. |
+| `cl_sofiaDiscordTimerMode` | `1` | `0` / `1` | `0`=session elapsed timer, `1`=reset timer per map/match. |
+| `cl_sofiaDiscordShowServer` | `1` | `0` / `1` | Show sanitized MP server hostname in Discord Rich Presence. |
+| `cl_sofiaDiscordHistoricalNo4T` | `1` | `0` / `1` | Display Breakthrough `uk_w_l42a1` as WWII Lee-Enfield No. 4 (T) (`1`) or Enfield L42A1 (`0`). |

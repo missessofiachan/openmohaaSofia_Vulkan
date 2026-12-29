@@ -398,7 +398,6 @@ void RB_RenderFlares (void) {
 	}
 
 	if ( backEnd.viewParms.isPortal ) {
-		/* TODO(vk-m2) */ (void)0;
 	}
 
 	{

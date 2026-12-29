@@ -1,6 +1,7 @@
 #ifndef CVAR_SOFIA_MANIFEST_H
 #define CVAR_SOFIA_MANIFEST_H
 
+#include "../sofia_config.h"
 #include "../../qcommon/q_shared.h"
 #include "../../qcommon/qcommon.h"
 
@@ -17,32 +18,23 @@ typedef struct {
 
 static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "cl_renderer",          "vulkan", CVAR_ARCHIVE | CVAR_LATCH, "Renderer backend (vulkan / opengl1)" },
+#if USE_SOFIA_QOL
     { "com_microFramePacing", "1", CVAR_ARCHIVE, "0/1: Microsecond hybrid frame pacing" },
+#endif
+#if USE_SOFIA_PROFILER
     { "sofia_profiler",       "1", CVAR_ARCHIVE, "0/1: Lightweight frame/GPU/stall profiler (sofia_prof, sofia_stalls, sofia_prof_dump)" },
     { "sofia_profiler_stall_ms", "16.6", CVAR_ARCHIVE, "Frame time threshold in ms to record a stall" },
     { "sofia_profiler_stall_log", "0", CVAR_ARCHIVE, "0/1: Print stall lines to console in real time" },
     { "sofia_profiler_log",   "1", CVAR_ARCHIVE, "0/1: Write periodic summaries and stalls to sofia_perf.log" },
+#endif
+#if USE_SOFIA_PK3CACHE
     { "fs_pk3Cache",          "1", CVAR_ARCHIVE, "0/1: Disk cache (pk3cache.dat) for .pk3 central directories" },
+#endif
+#if USE_SOFIA_AUDIO
     { "s_sofiaResampler",     "2", CVAR_ARCHIVE, "0-4: OpenAL Soft source resampler (0=default, 1=Linear, 2=Cubic, 3=BSinc12, 4=BSinc24)" },
     { "s_sofiaLoopPhaseLock", "1", CVAR_ARCHIVE, "0/1: Phase-lock OpenAL ambient loops on range/PVS re-entry" },
     { "s_sofiaHotplug",       "1", CVAR_ARCHIVE, "0/1: Auto-reopen OpenAL Soft device on disconnect/output switch" },
     { "s_sofiaLimiter",       "1", CVAR_ARCHIVE, "0/1: ALC_OUTPUT_LIMITER_SOFT soft output limiter" },
-    { "cl_sofiaDiscordRPC",   "1", CVAR_ARCHIVE, "0/1: Off-thread Discord Rich Presence" },
-    { "cl_sofiaDiscordEmojis", "1", CVAR_ARCHIVE, "0/1: Enable curated Unicode emojis in Discord Rich Presence" },
-    { "cl_sofiaDiscordTimerMode", "1", CVAR_ARCHIVE, "0=session elapsed timer, 1=reset timer per map/match" },
-    { "cl_sofiaDiscordShowServer", "1", CVAR_ARCHIVE, "0/1: Show sanitized MP server hostname in Discord Rich Presence" },
-    { "cl_sofiaDiscordHistoricalNo4T", "1", CVAR_ARCHIVE, "0/1: Display Breakthrough uk_w_l42a1 as WWII Lee-Enfield No. 4 (T) (1) or Enfield L42A1 (0)" },
-    { "r_ext_texture_filter_anisotropic", "1", CVAR_ARCHIVE | CVAR_LATCH, "0/1: Enable anisotropic texture filtering" },
-    { "r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH, "1-16: Maximum anisotropic filtering level" },
-    { "r_mipLodBias",         "-0.35", CVAR_ARCHIVE, "-2.0..2.0: Mipmap LOD bias for sharper textures" },
-    { "r_ext_multisample",    "0", CVAR_ARCHIVE | CVAR_LATCH, "0/2/4/8: Hardware MSAA sample count (default 0; TODO: fix MSAA+A2C)" },
-    { "r_alphaToCoverage",    "0", CVAR_ARCHIVE, "0/1: Alpha-to-coverage smoothing for foliage/fences under MSAA (default 0)" },
-    { "r_sofiaRenderScale",   "1.0", CVAR_ARCHIVE, "0.5-2.0: Vulkan internal 3D render scale (supersampling/downsampling)" },
-    { "r_sofiaViewDistScale", "1.25", CVAR_ARCHIVE, "1.0-2.0: Vulkan outdoor fog/view-distance multiplier (1.0=vanilla)" },
-    { "r_sofiaPopInFix",      "1", CVAR_ARCHIVE, "0/1: Pad farplane culling past fog and relax terrain/model LOD pop-in" },
-    { "r_sofiaSoftParticles", "1", CVAR_ARCHIVE, "0/1: Vulkan depth-aware soft particles (smooth fade against world/models)" },
-    { "r_sofiaSoftParticleRange", "24.0", CVAR_ARCHIVE, "4.0-128.0: Soft particle linear depth fade distance in world units" },
-    { "r_hdr",                "1", CVAR_ARCHIVE, "0/1: Vulkan 16-bit HDR offscreen scene target with 8-bit dithering" },
     { "s_sofiaOcclusion",     "1", CVAR_ARCHIVE, "0/1: 5-ray OpenAL EFX low-pass occlusion" },
     { "s_sofiaOcclusionStrength", "0.25", CVAR_ARCHIVE, "0.0-1.5: Occlusion low-pass damping strength" },
     { "s_sofiaOcclusionDoors", "1", CVAR_ARCHIVE, "0/1: Trace dynamic doors in occlusion" },
@@ -54,8 +46,29 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "s_sofiaMicroVar",      "1", CVAR_ARCHIVE, "0/1: Anti-repetition pitch/gain micro-variation" },
     { "s_sofiaSourceRadius",  "1", CVAR_ARCHIVE, "0/1: Volumetric AL_SOFT_source_radius" },
     { "s_sofiaBlastDuck",     "1", CVAR_ARCHIVE, "0/1: Blast concussion ducking" },
+#endif
+#if USE_SOFIA_DISCORD
+    { "cl_sofiaDiscordRPC",   "1", CVAR_ARCHIVE, "0/1: Off-thread Discord Rich Presence" },
+    { "cl_sofiaDiscordEmojis", "1", CVAR_ARCHIVE, "0/1: Enable curated Unicode emojis in Discord Rich Presence" },
+    { "cl_sofiaDiscordTimerMode", "1", CVAR_ARCHIVE, "0=session elapsed timer, 1=reset timer per map/match" },
+    { "cl_sofiaDiscordShowServer", "1", CVAR_ARCHIVE, "0/1: Show sanitized MP server hostname in Discord Rich Presence" },
+    { "cl_sofiaDiscordHistoricalNo4T", "1", CVAR_ARCHIVE, "0/1: Display Breakthrough uk_w_l42a1 as WWII Lee-Enfield No. 4 (T) (1) or Enfield L42A1 (0)" },
+#endif
+    { "r_ext_texture_filter_anisotropic", "1", CVAR_ARCHIVE | CVAR_LATCH, "0/1: Enable anisotropic texture filtering" },
+    { "r_ext_max_anisotropy", "16", CVAR_ARCHIVE | CVAR_LATCH, "1-16: Maximum anisotropic filtering level" },
+    { "r_mipLodBias",         "-0.35", CVAR_ARCHIVE, "-2.0..2.0: Mipmap LOD bias for sharper textures" },
+    { "r_ext_multisample",    "0", CVAR_ARCHIVE | CVAR_LATCH, "0/2/4/8: Hardware MSAA sample count (default 0; TODO: fix MSAA+A2C)" },
+    { "r_alphaToCoverage",    "0", CVAR_ARCHIVE, "0/1: Alpha-to-coverage smoothing for foliage/fences under MSAA (default 0)" },
+    { "r_sofiaRenderScale",   "1.0", CVAR_ARCHIVE, "0.5-2.0: Vulkan internal 3D render scale (supersampling/downsampling)" },
+    { "r_sofiaViewDistScale", "1.25", CVAR_ARCHIVE, "1.0-2.0: Vulkan outdoor fog/view-distance multiplier (1.0=vanilla)" },
+    { "r_sofiaPopInFix",      "1", CVAR_ARCHIVE, "0/1: Pad farplane culling past fog and relax terrain/model LOD pop-in" },
+    { "r_sofiaSoftParticles", "1", CVAR_ARCHIVE, "0/1: Vulkan depth-aware soft particles (smooth fade against world/models)" },
+    { "r_sofiaSoftParticleRange", "24.0", CVAR_ARCHIVE, "4.0-128.0: Soft particle linear depth fade distance in world units" },
+    { "r_hdr",                "1", CVAR_ARCHIVE, "0/1: Vulkan 16-bit HDR offscreen scene target with 8-bit dithering" },
+#if USE_SOFIA_BLOOD
     { "cg_sofiaBlood",        "1", CVAR_ARCHIVE, "0/1: Blood splatter decals on walls and floors from flesh impacts" },
     { "cg_sofiaBloodScale",   "1.0", CVAR_ARCHIVE, "0.25-3.0: Blood splatter decal size multiplier" },
+#endif
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {
