@@ -8,6 +8,65 @@
 
 ![logo](misc/openmohaa-text-sm.png)
 
+## Sofia Edition Enhancements & Build Pipeline
+
+A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, SDL3 input, OpenAL Soft spatial acoustics, and a containerized PGO build pipeline. See [docs/SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for the full CVar reference.
+
+### View-Distance & Pop-In Comparison
+
+| OpenGL1 (Vanilla 1.0x Fog) | Vulkan (`r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1` + `r_sofiaNoVis -1` + Reversed-Z) |
+| :---: | :---: |
+| ![OpenGL1 1.0x Vanilla Fog](docs/assets/images/sofia/opengl1_viewdist_1x.jpg) | ![Vulkan 8.0x View Distance](docs/assets/images/sofia/vulkan_viewdist_8x.jpg) |
+
+### Graphics (Vulkan Default + OpenGL1 Fallback)
+
+- **Native Vulkan Renderer (`cl_renderer "vulkan"` default, automatic `opengl1` fallback):** Built as `renderer_vulkan.so` with dynamic SDL3 Vulkan loading (no hard `libvulkan.so.1` or `libGL.so.1` dependency), shared SDL3 window lifecycle (`sdl_window.c`), and embedded SPIR-V shaders. Supports full 2D UI/console/fonts/RoQ cinematics, 3D BSP/lightmaps/terrain/sky portals/farplane fog, TIKI skeletal and static models, decals, and MoHAA FX/flares.
+- **Reversed-Z 32-Bit Floating-Point Depth:** Uses `D32_SFLOAT_S8_UINT` / `D32_SFLOAT` to eliminate long-range Z-fighting on terrain, distant architecture, and decals.
+- **Safe View-Distance Expansion & Pop-In Fix (`r_sofiaViewDistScale 1.25`, `r_sofiaPopInFix 1`, `r_sofiaNoVis -1`):** Scales outdoor distance fog (`1.0` to `8.0` clamped) and far clip without breaking 3D sky portals or indoor maps. Pads farplane culling past the fog wall, relaxes terrain/static-model/TIKI LOD pop-in, auto-bypasses BSP PVS leaf culling at `>= 2.0x`, and raises Vulkan ring-buffer (`32 MB` VB / `8 MB` IB) and static-model surface (`16384`) limits.
+- **16-Bit HDR + 8-Bit Dithering & Live Wayland Gamma (`r_hdr 1`):** Renders to an offscreen `RGBA16F` 3D scene target and composites to the native swapchain with live `r_gamma` and interleaved-gradient-noise (IGN) dithering.
+- **Depth-Aware Soft Particles (`r_sofiaSoftParticles 1`, `r_sofiaSoftParticleRange 24.0`):** Resolves 1x or MSAA scene depth to `R32_SFLOAT` linear eye-space depth between opaque and particle passes so smoke, explosions, dust, and `cg_sofiaBlood` hit mist fade smoothly against world geometry.
+- **Live Supersampling / Render Scale (`r_sofiaRenderScale 1.0`):** Scales internal 3D resolution (`0.5` to `2.0`) while keeping 2D HUD, menus, and console at native display resolution.
+- **16x Anisotropic Filtering & Negative LOD Bias:** Applies `r_ext_texture_filter_anisotropic 1`, `r_ext_max_anisotropy 16`, and `r_mipLodBias -0.35` to both standard and compressed `.dds` textures.
+- **MSAA + Alpha-to-Coverage (`r_ext_multisample 0`, `r_alphaToCoverage 0`):** Available on both Vulkan and OpenGL1 (disabled by default; see [docs/TODO.md](docs/TODO.md)).
+- **Disk Pipeline Cache (`~/.openmohaa/vkpipelines.bin`) & GPU Timestamps:** UUID/checksum-validated atomic Vulkan pipeline cache with per-frame GPU pass timing wired into `sofia_profiler`.
+- **Modern Resolution Modes:** Added `r_mode 12` (`1920x1080`), `r_mode 13` (`2560x1440`), and `r_mode 14` (`3840x2160`).
+
+### Engine, Input & Quality of Life
+
+- **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
+- **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Full migration from SDL2 to SDL3 with `SDL_WINDOW_HIGH_PIXEL_DENSITY` (Wayland HiDPI 4K), borderless desktop fullscreen, `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
+- **Unified Linux Home Directory (`~/.openmohaa`):** Stores configs (`omconfig.cfg`, `autoexec.cfg`, `sofia_cvars.cfg`), custom `.pk3` mods (`main/`, `mainta/`, `maintt/`), saves, screenshots, `pk3cache.dat`, and `vkpipelines.bin` in one place (overrideable via `+set fs_homepath <dir>`).
+- **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Persists Sofia CVars in `BASEGAME` (`main/`) and executes before renderer init so `cl_renderer` and latched renderer CVars stay synced across Allied Assault, Spearhead, and Breakthrough.
+- **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `~/.openmohaa/pk3cache.dat` across all three campaigns.
+- **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
+- **Frame, Stall & GPU Profiler (`sofia_profiler 1`):** Lightweight frame-time, stall, and Vulkan GPU timestamp profiler writing summaries to `sofia_perf.log`, with console commands `sofia_prof`, `sofia_stalls`, `sofia_prof_dump`, and `sofia_prof_reset`.
+- **Enhanced Console `TAB` Autocomplete (`uiconsole.cpp`):** Handles optional leading `/` or `\`, completes longest common prefix, lists all matching commands and CVars with current values in both `UIConsole` and `UIDMConsole` on first `TAB`, and cycles through matches on repeated presses.
+- **Client-Side Blood Decals & Hit Mist (`cg_sofiaBlood 1`, `cg_sofiaBloodScale 1.0`):** Procedural wall/cover and floor/snow/terrain splatters plus fast-fading red hit mist puffs on flesh impacts across `main`, `mainta`, and `maintt` (packed into `~/.openmohaa/main/zzzz_sofia_blood.pk3` via `tools/gen_sofia_blood_pk3.py`).
+- **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
+
+### Audio (OpenAL Soft)
+
+- **Sofia EFX Spatial Acoustics:** Off-thread terrain-aware raytraced occlusion (`s_sofiaOcclusion`), EAXREVERB room acoustics (`s_sofiaReverb`), HRTF spatialization (`s_sofiaHRTF`), edge diffraction (`s_sofiaDiffraction`), air absorption (`s_sofiaAirAbsorption`), micro-variation (`s_sofiaMicroVar`), source radius (`s_sofiaSourceRadius`), and blast ducking (`s_sofiaBlastDuck`).
+- **Cubic / BSinc24 Resampling (`s_sofiaResampler 2`):** Live-updatable `AL_SOFT_source_resampler` presets (`0`=default, `1`=Linear, `2`=Cubic, `3`=BSinc12, `4`=BSinc24) for 22 kHz WWII gunshots and voices.
+- **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Restores wall-clock `AL_SEC_OFFSET` when ambient loops re-enter audible range.
+- **Device Hot-Plug (`s_sofiaHotplug 1`):** Automatic `ALC_SOFT_reopen_device` recovery on output switch/disconnect, plus the manual `s_sofia_reopen` console command.
+- **Soft Output Limiter (`s_sofiaLimiter 1`):** Enables `ALC_OUTPUT_LIMITER_SOFT` on context creation.
+
+### Build, Modularity & Testing (`./build.sh`)
+
+Containerized Fedora Distrobox pipeline (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), clean GOG staging (`OPENMOHAA_INSTALL_DIR`), `$ORIGIN/lib` bundling + `patchelf` (excluding host ICDs `libvulkan.so.1` and `libGL.so.1`), and host `ldd` portability checks.
+
+All 6 Sofia subsystems can be toggled cleanly at compile time via CMake options (`USE_SOFIA_AUDIO`, `USE_SOFIA_DISCORD`, `USE_SOFIA_PROFILER`, `USE_SOFIA_BLOOD`, `USE_SOFIA_PK3CACHE`, `USE_SOFIA_QOL`) and are verified by CTest plus 8 standalone unit test suites (`tests/test_sofia_*.c`).
+
+```bash
+./build.sh             # Full 2-pass PGO build + GOG staging
+./build.sh --no-pgo    # Fast incremental build (~4s)
+```
+
+Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-march=x86-64-v3`), `--clean`, `--no-stage`, `--test`, `--sanitizers` (ASan + UBSan), `--compile-db`, `--tidy`, `--format-check`, `-v`/`--verbose`.
+
+---
+
 ## What is OpenMoHAA?
 
 OpenMoHAA is an open-source project aimed at preserving and enhancing **Medal of Honor: Allied Assault** (including Spearhead and Breakthrough expansions) by providing more features and bugfixes, across modern platforms and architectures.
@@ -22,54 +81,6 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 
 *OpenMoHAA is an independent project and is not affiliated with or endorsed by Electronic Arts.*
 
-## Sofia Edition Enhancements & Build Pipeline
-
-### Engine & Input
-- **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
-- **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Migrated from SDL2 to native SDL3 with `SDL_WINDOW_HIGH_PIXEL_DENSITY` (Wayland HiDPI 4K), borderless desktop fullscreen, `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
-- **Unified Linux Home Directory (`~/.openmohaa`):** Configs (`omconfig.cfg`, `autoexec.cfg`, `sofia_cvars.cfg`), custom `.pk3` mods (`~/.openmohaa/main/`, `mainta/`, `maintt/`), saves, screenshots, `pk3cache.dat`, `vkpipelines.bin`, and runtime state all live in `~/.openmohaa` (overrideable via `+set fs_homepath <dir>`).
-- **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `~/.openmohaa/pk3cache.dat` across `main`, `mainta`, and `maintt`.
-- **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
-- **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Registers and persists Sofia CVars in `BASEGAME` (`main/`) and executes before renderer initialization so `cl_renderer` and latched renderer CVars stay synced across Allied Assault (`main`), Spearhead (`mainta`), and Breakthrough (`maintt`).
-- **Frame, Stall & GPU Profiler (`sofia_profiler 1`):** Lightweight frame-time, stall, and Vulkan GPU timestamp profiler writing periodic summaries to `sofia_perf.log` with console commands `sofia_prof`, `sofia_stalls`, `sofia_prof_dump`, and `sofia_prof_reset`.
-- **Enhanced Console `TAB` Autocomplete (`uiconsole.cpp`):** Supports optional leading `/` or `\`, completes longest common prefix, prints all matching commands and CVars (with current values) directly into both `UIConsole` and `UIDMConsole` on first `TAB`, and cycles through matches on repeated `TAB` presses (handy for quick bot setup, e.g. `g_bot` + `TAB`).
-- **Client-Side Blood Splatter Decals & Hit Mist (`cg_sofiaBlood 1`, `cg_sofiaBloodScale 1.0`):** Original procedural wall/cover and floor/snow/terrain splatters plus fast-fading red hit mist puffs on flesh impacts across `main`, `mainta`, and `maintt`, packed in `~/.openmohaa/main/zzzz_sofia_blood.pk3` via `tools/gen_sofia_blood_pk3.py`.
-
-### Graphics (Vulkan Default + OpenGL1 Fallback)
-- **Native Vulkan Renderer (`cl_renderer "vulkan"` default, automatic `opengl1` fallback):** Built as `renderer_vulkan.so` with dynamic SDL3 Vulkan loading (zero `libvulkan.so.1` or `libGL.so.1` hard dependency), shared SDL3 window lifecycle (`sdl_window.c`), embedded SPIR-V shaders, **Reversed-Z 32-bit floating-point depth buffer (`D32_SFLOAT_S8_UINT` / `D32_SFLOAT`)** eliminating long-range Z-fighting on terrain, distant architecture, and decals, 2D UI/console/fonts/RoQ cinematics, 3D BSP/lightmaps/terrain/skybox/sky portals/farplane fog, TIKI skeletal & static models, decals, and MoHAA FX/flares.
-- **16-bit HDR + 8-bit Dithering & Live Wayland Gamma (`r_hdr 1`):** Offscreen `RGBA16F` 3D scene target composited to the native swapchain with live `r_gamma` and interleaved-gradient-noise (IGN) dithering.
-- **Live Supersampling / Render Scale (`r_sofiaRenderScale 1.0`):** Scales internal 3D rendering (`0.5`–`2.0`) while keeping 2D HUD, menus, and console at native display resolution.
-- **Safe View-Distance Expansion & Pop-In Fix (`r_sofiaViewDistScale 1.25`, `r_sofiaPopInFix 1`, `r_sofiaNoVis -1`):** Dynamically scales outdoor distance fog (`1.0`–`8.0` clamped) and far clip without affecting 3D sky portals or indoor maps, pads farplane culling past the fog wall, relaxes terrain/static-model/TIKI LOD pop-in, auto-bypasses BSP PVS leaf culling at `>= 2.0x`, and raises Vulkan ring-buffer (`32 MB` VB / `8 MB` IB) and static-model surface (`16384`) headroom.
-- **Depth-Aware Soft Particles (`r_sofiaSoftParticles 1`, `r_sofiaSoftParticleRange 24.0`):** Resolves 1x or MSAA scene depth to `R32_SFLOAT` linear eye-space depth between opaque and particle passes so smoke, explosions, dust, and `cg_sofiaBlood` hit mist fade smoothly against walls, terrain, and models.
-- **MSAA + Alpha-to-Coverage (`r_ext_multisample 0`, `r_alphaToCoverage 0`):** Disabled by default (see `docs/TODO.md`); available on both Vulkan and OpenGL1.
-- **16x Anisotropic Filtering & Negative LOD Bias:** `r_ext_texture_filter_anisotropic 1`, `r_ext_max_anisotropy 16`, and `r_mipLodBias -0.35` applied to both standard and compressed `.dds` textures.
-- **Disk Pipeline Cache (`~/.openmohaa/vkpipelines.bin`) & GPU Timestamps:** UUID/checksum-validated atomic Vulkan pipeline cache and per-frame GPU pass timing wired into `sofia_profiler`.
-- **1080p / 1440p / 4K Resolution Modes:** Added `r_mode 12` (`1920x1080`), `r_mode 13` (`2560x1440`), and `r_mode 14` (`3840x2160`).
-
-#### View-Distance & Pop-In Comparison (OpenGL1 1.0x vs. Vulkan `r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1`)
-
-| OpenGL1 (Vanilla 1.0x Fog) | Vulkan (`r_sofiaViewDistScale 8.0` + `r_sofiaPopInFix 1` + `r_sofiaNoVis -1` + Reversed-Z) |
-| :---: | :---: |
-| ![OpenGL1 1.0x Vanilla Fog](docs/assets/images/sofia/opengl1_viewdist_1x.jpg) | ![Vulkan 8.0x View Distance](docs/assets/images/sofia/vulkan_viewdist_8x.jpg) |
-
-### Audio (OpenAL Soft)
-- **Cubic / BSinc24 Resampling (`s_sofiaResampler 2`):** Live-updatable `AL_SOFT_source_resampler` presets (`0`=default, `1`=Linear, `2`=Cubic, `3`=BSinc12, `4`=BSinc24) for 22 kHz WWII gunshots and voices.
-- **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Restores wall-clock `AL_SEC_OFFSET` when ambient loops re-enter audible range.
-- **Device Hot-Plug (`s_sofiaHotplug 1`):** Automatic `ALC_SOFT_reopen_device` recovery on output switch/disconnect (plus manual `s_sofia_reopen` console command).
-- **Soft Output Limiter (`s_sofiaLimiter 1`):** Enables `ALC_OUTPUT_LIMITER_SOFT` on context creation.
-- **Sofia EFX Spatial Acoustics (`s_sofiaOcclusion`, `s_sofiaReverb`, `s_sofiaHRTF`, `s_sofiaDiffraction`, `s_sofiaAirAbsorption`, `s_sofiaMicroVar`, `s_sofiaSourceRadius`, `s_sofiaBlastDuck`):** Off-thread terrain-aware raytraced occlusion, EAXREVERB room acoustics, HRTF spatialization, edge diffraction, air absorption, micro-variation, source radius, and blast ducking.
-- **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
-
-### Build & Packaging (`./build.sh`)
-Containerized Fedora Distrobox build (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), clean GOG staging (`OPENMOHAA_INSTALL_DIR`, wiping stale binaries and `lib/` before copying `renderer_vulkan.so` + `renderer_opengl1.so`), `$ORIGIN/lib` bundling + `patchelf` (excluding host ICDs `libvulkan.so.1` and `libGL.so.1`), and host `ldd` portability verification:
-
-```bash
-./build.sh             # Full 2-pass PGO build + GOG staging
-./build.sh --no-pgo    # Fast incremental build (~4s)
-```
-
-Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-march=x86-64-v3`), `--clean`, `--no-stage`, `--test` (`ctest` + standalone `tests/test_sofia_*.c`), `--sanitizers` (ASan + UBSan), `--compile-db`, `--tidy`, `--format-check`, `-v`/`--verbose`. See [docs/SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for the full Sofia CVar reference.
-
 ## Getting started
 
 - 📦 [Installing OpenMoHAA](docs/markdown/01-intro/01-installation.md)
@@ -81,7 +92,7 @@ Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-
 
 > [!NOTE]
 > OpenMoHAA hasn't hit version 1.0.0 yet. Think of it like a beta build from the golden age of LAN parties. Features are being added, bugs are getting squashed, and more things are being tweaked. Things might change, break, or get even better over time.
-> 
+>
 > If that sounds like your kind of mission, gear up, frag some bots, and help level up OpenMoHAA!
 
 If you encounter a bug or a problem, you can do one of the following:
