@@ -43,6 +43,7 @@ A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, S
 - **Enhanced Console `TAB` Autocomplete (`uiconsole.cpp`):** Handles optional leading `/` or `\`, completes longest common prefix, lists all matching commands and CVars with current values in both `UIConsole` and `UIDMConsole` on first `TAB`, and cycles through matches on repeated presses.
 - **Client-Side Blood Decals & Hit Mist (`cg_sofiaBlood 1`, `cg_sofiaBloodScale 1.0`):** Procedural wall/cover and floor/snow/terrain splatters plus fast-fading red hit mist puffs on flesh impacts across `main`, `mainta`, and `maintt` (packed into `~/.openmohaa/main/zzzz_sofia_blood.pk3` via `tools/gen_sofia_blood_pk3.py`).
 - **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
+- **Historical WWII Weapon Names on HUD (`cl_uistd.cpp`):** Displays full historical WWII designations (e.g. `Karabiner 98k (Zf.39)`, `StG 44`, `Colt M1911A1`, `Lee-Enfield No. 4 (T)`) on the in-game HUD while keeping `CS_WEAPONS` intact.
 
 ### Audio (OpenAL Soft)
 
