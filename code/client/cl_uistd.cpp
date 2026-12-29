@@ -22,6 +22,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110EV_DEFAULT301  U
 
 #include "cl_ui.h"
 #include "../qcommon/localization.h"
+#include "../sofia/sofia_config.h"
+#if USE_SOFIA_QOL
+#include "../sofia/client/cl_sofia_discord_tables_mohaa.h"
+#endif
 
 Event EV_Layout_PlayerStat
 (
@@ -1532,12 +1536,23 @@ void UIFakkLabel::Draw(void)
 
         m_font->setColor(m_foreground_color);
 
+        const char *rawWpn = CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[m_itemindex]);
+        const char *dispWpn = Sys_LV_CL_ConvertString(va("%s", rawWpn));
+#if USE_SOFIA_QOL
+        char histShort[64];
+        if (rawWpn && rawWpn[0] &&
+            SofiaDiscord_LookupWeapon(rawWpn, 1, histShort, sizeof(histShort), NULL, 0) != NULL &&
+            histShort[0]) {
+            dispWpn = histShort;
+        }
+#endif
+
         if (m_bOutlinedText) {
             m_font->PrintOutlinedJustified(
                 getClientFrame(),
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
-                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[m_itemindex]))),
+                dispWpn,
                 UBlack,
                 getVirtualScale()
             );
@@ -1546,7 +1561,7 @@ void UIFakkLabel::Draw(void)
                 getClientFrame(),
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
-                Sys_LV_CL_ConvertString(va("%s", CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[m_itemindex]))),
+                dispWpn,
                 getVirtualScale()
             );
         }
