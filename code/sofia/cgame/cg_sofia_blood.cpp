@@ -28,6 +28,7 @@ typedef struct {
     float               speed;
     byte                rgb[3];
     sofiaParticleKind_t kind;
+    int                 variant;
 } sofiaBloodMist_t;
 
 typedef struct {
@@ -42,9 +43,7 @@ typedef struct {
 
 static cvar_t                      *s_cg_sofiaBlood;
 static cvar_t                      *s_cg_sofiaBloodScale;
-static qhandle_t                    s_sofiaBloodMarkShaders[4];
-static qhandle_t                    s_sofiaBloodMistShader;
-static qhandle_t                    s_sofiaClothDustShader;
+static qhandle_t                    s_sofiaBloodPools[SOFIA_BLOOD_POOL_COUNT][SOFIA_BLOOD_POOL_VARIANTS];
 static sofiaBloodMist_t             s_sofiaBloodMist[MAX_SOFIA_BLOOD_MIST];
 static int                          s_sofiaBloodMistHead;
 static sofiaLensFleck_t             s_sofiaLensFlecks[MAX_SOFIA_LENS_FLECKS];
@@ -52,10 +51,22 @@ static int                          s_sofiaLensFleckHead;
 static sofia_blood_drip_queue_t     s_sofiaDripQueue;
 static sofia_blood_burst_throttle_t s_sofiaBurstThrottle;
 static uint32_t                     s_sofiaRngState = 0x5A17C3B1u;
-static int                          s_lastShaderVariant = -1;
+static int                          s_lastPoolVariant[SOFIA_BLOOD_POOL_COUNT] = {-1, -1, -1, -1, -1};
 static int                          s_lastLocalFireTime = -10000;
 static int                          s_lastVMAnimChanged = -1;
 static char                         s_lastLocalFireWeapon[64];
+
+static qhandle_t CG_SofiaBlood_PickPoolShader(sofia_blood_pool_t pool, int *outVariant)
+{
+    int variant = CG_SofiaBlood_PickShaderVariant(
+        SOFIA_BLOOD_POOL_VARIANTS, s_lastPoolVariant[pool], &s_sofiaRngState
+    );
+    s_lastPoolVariant[pool] = variant;
+    if (outVariant) {
+        *outVariant = variant;
+    }
+    return s_sofiaBloodPools[pool][variant];
+}
 
 static void CG_SofiaBlood_SampleWorldLight(const vec3_t pos, float outLight[3])
 {
@@ -186,7 +197,8 @@ static void CG_SofiaBlood_PushParticle(
     float               endSize,
     float               maxAlpha,
     const float         rgb[3],
-    sofiaParticleKind_t kind)
+    sofiaParticleKind_t kind,
+    int                 variant)
 {
     sofiaBloodMist_t *p = &s_sofiaBloodMist[s_sofiaBloodMistHead % MAX_SOFIA_BLOOD_MIST];
     s_sofiaBloodMistHead++;
@@ -200,6 +212,7 @@ static void CG_SofiaBlood_PushParticle(
     p->gravity   = gravity;
     p->speed     = speed;
     p->kind      = kind;
+    p->variant   = variant;
     VectorCopy(origin, p->origin);
     VectorCopy(dir, p->dir);
     VectorNormalize(p->dir);
@@ -234,14 +247,16 @@ extern "C" void CG_SofiaBlood_Reset(void)
 
 extern "C" void CG_SofiaBlood_RegisterMedia(void)
 {
-    s_sofiaBloodMarkShaders[0] = cgi.R_RegisterShader("sofia_blood_splat0");
-    s_sofiaBloodMarkShaders[1] = cgi.R_RegisterShader("sofia_blood_splat1");
-    s_sofiaBloodMarkShaders[2] = cgi.R_RegisterShader("sofia_blood_splat2");
-    s_sofiaBloodMarkShaders[3] = cgi.R_RegisterShader("sofia_blood_splat3");
-    s_sofiaBloodMistShader     = cgi.R_RegisterShader("sofia_blood_mist");
-    s_sofiaClothDustShader     = cgi.R_RegisterShader("bodyhitpuff");
-    if (!s_sofiaClothDustShader) {
-        s_sofiaClothDustShader = s_sofiaBloodMistShader;
+    static const char *s_poolNames[SOFIA_BLOOD_POOL_COUNT] = {
+        "primary", "streak", "cluster", "soak", "puff"
+    };
+    int pool, v;
+    for (pool = 0; pool < SOFIA_BLOOD_POOL_COUNT; pool++) {
+        for (v = 0; v < SOFIA_BLOOD_POOL_VARIANTS; v++) {
+            s_sofiaBloodPools[pool][v] = cgi.R_RegisterShader(
+                va("sofia_blood_%s_%02d", s_poolNames[pool], v + 1)
+            );
+        }
     }
     CG_SofiaBlood_Reset();
 }
@@ -252,7 +267,7 @@ extern "C" void CG_SofiaBlood_AddMist(void)
     polyVert_t verts[4];
     vec3_t     right, up;
 
-    if (!s_cg_sofiaBlood || !s_cg_sofiaBlood->integer || !s_sofiaBloodMistShader) {
+    if (!s_cg_sofiaBlood || !s_cg_sofiaBlood->integer || !s_sofiaBloodPools[SOFIA_BLOOD_POOL_PUFF][0]) {
         return;
     }
 
@@ -276,11 +291,9 @@ extern "C" void CG_SofiaBlood_AddMist(void)
                 float rMult = 1.0f, aMult = 1.0f;
                 int   allowRun = 0;
                 if (CG_SofiaBlood_EvalSurface(tr.surfaceFlags, &rMult, &aMult, &allowRun)) {
-                    int       variant = CG_SofiaBlood_PickShaderVariant(4, s_lastShaderVariant, &s_sofiaRngState);
-                    qhandle_t shader  = s_sofiaBloodMarkShaders[variant];
+                    qhandle_t shader = CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_SOAK, NULL);
                     if (shader) {
                         float sz = dripScale * CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.30f, 0.55f) * rMult;
-                        s_lastShaderVariant = variant;
                         CG_ImpactMark(
                             shader, tr.endpos, tr.plane.normal,
                             CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
@@ -354,10 +367,10 @@ extern "C" void CG_SofiaBlood_AddMist(void)
             verts[v].modulate[3] = aByte;
         }
 
-        shader = (p->kind == SOFIA_PARTICLE_CLOTH_DUST && s_sofiaClothDustShader)
-                     ? s_sofiaClothDustShader
-                     : s_sofiaBloodMistShader;
-        cgi.R_AddPolyToScene(shader, 4, verts, 0);
+        shader = s_sofiaBloodPools[SOFIA_BLOOD_POOL_PUFF][p->variant & 3];
+        if (shader) {
+            cgi.R_AddPolyToScene(shader, 4, verts, 0);
+        }
     }
 }
 
@@ -393,7 +406,7 @@ extern "C" void CG_SofiaBlood_Draw2D(void)
         if (elapsed >= f->duration) {
             continue;
         }
-        shader = s_sofiaBloodMarkShaders[f->variant & 3];
+        shader = s_sofiaBloodPools[SOFIA_BLOOD_POOL_CLUSTER][f->variant & 3];
         if (!shader) {
             continue;
         }
@@ -437,7 +450,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
     if (!s_cg_sofiaBlood || !s_cg_sofiaBlood->integer) {
         return;
     }
-    if (!s_sofiaBloodMarkShaders[0]) {
+    if (!s_sofiaBloodPools[SOFIA_BLOOD_POOL_PRIMARY][0]) {
         return;
     }
 
@@ -453,8 +466,8 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
     );
 
     CG_SofiaBlood_SampleWorldLight(pos, worldLight);
-    CG_SofiaBlood_ModulateWorldLight(0.96f, 0.88f, 0.88f, worldLight[0], worldLight[1], worldLight[2], 0.35f, bloodRgb);
-    CG_SofiaBlood_ModulateWorldLight(0.90f, 0.85f, 0.78f, worldLight[0], worldLight[1], worldLight[2], 0.30f, dustRgb);
+    CG_SofiaBlood_ModulateWorldLight(0.58f, 0.07f, 0.08f, worldLight[0], worldLight[1], worldLight[2], 0.35f, bloodRgb);
+    CG_SofiaBlood_ModulateWorldLight(0.76f, 0.70f, 0.62f, worldLight[0], worldLight[1], worldLight[2], 0.30f, dustRgb);
 
     VectorNegate(norm, exitDir);
     if ((cg.time - s_lastLocalFireTime) <= 350) {
@@ -471,6 +484,8 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
     /* 1. Entry-side uniform cloth / dust micro-puff */
     if (gDust > 0) {
         vec3_t dustOrigin, dustDir;
+        int    pVar;
+        CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_PUFF, &pVar);
         VectorMA(pos, 2.0f, norm, dustOrigin);
         CG_SofiaBlood_BuildConeDir(
             norm,
@@ -484,13 +499,14 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
             7.5f, 18.0f,
             140 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 100),
             3.5f * scale, 10.5f * scale, 0.34f,
-            dustRgb, SOFIA_PARTICLE_CLOTH_DUST
+            dustRgb, SOFIA_PARTICLE_CLOTH_DUST, pVar
         );
     }
 
     /* 2. High-drag aerodynamic exit mist */
     for (i = 0; i < gMist; i++) {
         vec3_t mistOrigin, mistDir;
+        int    pVar;
         float  coneDeg = (plan.sprayArchetype == SOFIA_BLOOD_SPRAY_EXIT_JET)
                              ? CG_SofiaBlood_RandRange(&s_sofiaRngState, 2.0f, 12.0f)
                              : CG_SofiaBlood_RandRange(&s_sofiaRngState, 8.0f, 28.0f);
@@ -501,6 +517,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
                              ? (160 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 100))
                              : (220 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 190));
 
+        CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_PUFF, &pVar);
         VectorCopy(pos, mistOrigin);
         mistOrigin[0] += CG_SofiaBlood_RandRange(&s_sofiaRngState, -2.5f, 2.5f);
         mistOrigin[1] += CG_SofiaBlood_RandRange(&s_sofiaRngState, -2.5f, 2.5f);
@@ -515,13 +532,15 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
             CG_SofiaBlood_RandRange(&s_sofiaRngState, 6.0f, 9.0f) * plan.mistRadiusScale,
             CG_SofiaBlood_RandRange(&s_sofiaRngState, 18.0f, 30.0f) * plan.mistRadiusScale,
             CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.68f, 0.88f) * plan.mistAlphaScale,
-            bloodRgb, SOFIA_PARTICLE_MIST
+            bloodRgb, SOFIA_PARTICLE_MIST, pVar
         );
     }
 
     /* 3. Falling gravity-arcing dark micro-droplets */
     for (i = 0; i < plan.dropletCount && i < 3; i++) {
         vec3_t dropDir;
+        int    pVar;
+        CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_PUFF, &pVar);
         CG_SofiaBlood_BuildConeDir(
             exitDir,
             CG_SofiaBlood_RandRange(&s_sofiaRngState, 6.0f, 24.0f),
@@ -534,7 +553,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
             2.2f, 260.0f,
             240 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 140),
             2.6f * scale, 4.2f * scale, 0.85f,
-            bloodRgb, SOFIA_PARTICLE_DROPLET
+            bloodRgb, SOFIA_PARTICLE_DROPLET, pVar
         );
     }
 
@@ -553,16 +572,15 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
 
             if (tr.fraction < 1.0f && !tr.startsolid &&
                 CG_SofiaBlood_EvalSurface(tr.surfaceFlags, &rMult, &aMult, &allowRun)) {
-                float     attRad, attAlpha, extraSpread;
-                int       variant = CG_SofiaBlood_PickShaderVariant(4, s_lastShaderVariant, &s_sofiaRngState);
-                qhandle_t shader  = s_sofiaBloodMarkShaders[variant];
+                float              attRad, attAlpha, extraSpread;
+                sofia_blood_pool_t wallPool = CG_SofiaBlood_SelectWallPool(prof.tier, tr.fraction, i > 0);
+                qhandle_t          shader   = CG_SofiaBlood_PickPoolShader(wallPool, NULL);
 
                 CG_SofiaBlood_ComputeWallTransfer(
                     tr.fraction, plan.wallDecalRadii[i], 0.90f, &attRad, &attAlpha, &extraSpread
                 );
                 if (shader) {
                     float finalRad = attRad * rMult;
-                    s_lastShaderVariant = variant;
                     CG_ImpactMark(
                         shader, tr.endpos, tr.plane.normal,
                         CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
@@ -590,11 +608,9 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
 
         if (tr.fraction < 1.0f && !tr.startsolid &&
             CG_SofiaBlood_EvalSurface(tr.surfaceFlags, &rMult, &aMult, &allowRun)) {
-            int       variant = CG_SofiaBlood_PickShaderVariant(4, s_lastShaderVariant, &s_sofiaRngState);
-            qhandle_t shader  = s_sofiaBloodMarkShaders[variant];
+            qhandle_t shader = CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_SOAK, NULL);
             if (shader) {
                 float finalRad = plan.floorDecalRadii[i] * rMult;
-                s_lastShaderVariant = variant;
                 CG_ImpactMark(
                     shader, tr.endpos, tr.plane.normal,
                     CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
@@ -634,7 +650,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
                     float ma = 0.28f * scale;
                     f->maxAlpha = (ma < 0.08f) ? 0.08f : ((ma > 0.42f) ? 0.42f : ma);
                 }
-                f->variant   = CG_SofiaBlood_PickShaderVariant(4, s_lastShaderVariant, &s_sofiaRngState);
+                CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_CLUSTER, &f->variant);
             }
         }
     }

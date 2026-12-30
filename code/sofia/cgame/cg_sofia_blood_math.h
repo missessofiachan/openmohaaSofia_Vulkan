@@ -65,6 +65,16 @@ extern "C" {
 #define SOFIA_BLOOD_SPRAY_TIGHT 0
 #define SOFIA_BLOOD_SPRAY_EXIT_JET 1
 #define SOFIA_BLOOD_SPRAY_WIDE_BURST 2
+#define SOFIA_BLOOD_POOL_VARIANTS 4
+
+typedef enum {
+    SOFIA_BLOOD_POOL_PRIMARY = 0,
+    SOFIA_BLOOD_POOL_STREAK,
+    SOFIA_BLOOD_POOL_CLUSTER,
+    SOFIA_BLOOD_POOL_SOAK,
+    SOFIA_BLOOD_POOL_PUFF,
+    SOFIA_BLOOD_POOL_COUNT
+} sofia_blood_pool_t;
 
 typedef enum {
     SOFIA_BLOOD_TIER_DEFAULT = 0,
@@ -299,6 +309,21 @@ static inline int CG_SofiaBlood_ContainsTokenCI(const char *haystack, const char
         }
     }
     return 0;
+}
+
+static inline sofia_blood_pool_t CG_SofiaBlood_SelectWallPool(
+    sofia_blood_tier_t tier,
+    float              traceFraction,
+    int                isSatellite)
+{
+    if (tier == SOFIA_BLOOD_TIER_SHOTGUN || traceFraction >= 0.65f) {
+        return SOFIA_BLOOD_POOL_CLUSTER;
+    }
+    if (tier == SOFIA_BLOOD_TIER_HEAVY || tier == SOFIA_BLOOD_TIER_ORDNANCE ||
+        traceFraction >= 0.35f || isSatellite) {
+        return SOFIA_BLOOD_POOL_STREAK;
+    }
+    return SOFIA_BLOOD_POOL_PRIMARY;
 }
 
 static inline sofia_blood_weapon_profile_t CG_SofiaBlood_MakeProfile(sofia_blood_tier_t tier)

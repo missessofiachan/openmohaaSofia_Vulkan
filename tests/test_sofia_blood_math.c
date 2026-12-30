@@ -266,6 +266,27 @@ int main(void)
         assert(outDir[2] <= 0.45f);
     }
 
+    /* 5-pool routing & per-pool anti-repeat selection */
+    {
+        uint32_t rng = 0x13579BDFu;
+        int      pool, i;
+        assert(SOFIA_BLOOD_POOL_COUNT == 5);
+        assert(CG_SofiaBlood_SelectWallPool(SOFIA_BLOOD_TIER_SHOTGUN, 0.10f, 0) == SOFIA_BLOOD_POOL_CLUSTER);
+        assert(CG_SofiaBlood_SelectWallPool(SOFIA_BLOOD_TIER_LIGHT, 0.70f, 0) == SOFIA_BLOOD_POOL_CLUSTER);
+        assert(CG_SofiaBlood_SelectWallPool(SOFIA_BLOOD_TIER_HEAVY, 0.15f, 0) == SOFIA_BLOOD_POOL_STREAK);
+        assert(CG_SofiaBlood_SelectWallPool(SOFIA_BLOOD_TIER_LIGHT, 0.15f, 1) == SOFIA_BLOOD_POOL_STREAK);
+        assert(CG_SofiaBlood_SelectWallPool(SOFIA_BLOOD_TIER_LIGHT, 0.15f, 0) == SOFIA_BLOOD_POOL_PRIMARY);
+
+        for (pool = 0; pool < SOFIA_BLOOD_POOL_COUNT; pool++) {
+            int lastVar = -1;
+            for (i = 0; i < 40; i++) {
+                int v = CG_SofiaBlood_PickShaderVariant(SOFIA_BLOOD_POOL_VARIANTS, lastVar, &rng);
+                assert(v >= 0 && v < SOFIA_BLOOD_POOL_VARIANTS && v != lastVar);
+                lastVar = v;
+            }
+        }
+    }
+
     printf("test_sofia_blood_math: all tests passed!\n");
     return 0;
 }
