@@ -52,19 +52,19 @@ def extract_quadrant(img: Image.Image, key_mode: str, noise_floor: float) -> Ima
             inv = 1.0 - (min(r, g, b) / 255.0)
             if inv <= noise_floor:
                 continue
-            a = min(1.0, ((inv - noise_floor) / denom) ** 0.85)
+            a = min(1.0, ((inv - noise_floor) / denom) ** 1.15)
             if a <= 0.01:
                 continue
-            # Un-premultiply against white background to prevent bunker halos
+            # Un-premultiply against white and grade into deep RealRTCW maroon-crimson
             a_safe = max(a, 0.12)
-            fr = int(max(0.0, min(255.0, (r - (1.0 - a) * 255.0) / a_safe)))
-            fg = int(max(0.0, min(255.0, (g - (1.0 - a) * 255.0) / a_safe)))
-            fb = int(max(0.0, min(255.0, (b - (1.0 - a) * 255.0) / a_safe)))
+            fr = max(0.0, min(255.0, (r - (1.0 - a) * 255.0) / a_safe))
+            fg = max(0.0, min(255.0, (g - (1.0 - a) * 255.0) / a_safe))
+            fb = max(0.0, min(255.0, (b - (1.0 - a) * 255.0) / a_safe))
             idx = i * 4
-            out[idx + 0] = fr
-            out[idx + 1] = fg
-            out[idx + 2] = fb
-            out[idx + 3] = int(a * 255.0)
+            out[idx + 0] = int(8 + 14 * (fr / 255.0))
+            out[idx + 1] = int(2 + 2 * (fg / 255.0))
+            out[idx + 2] = int(2 + 2 * (fb / 255.0))
+            out[idx + 3] = int(a * 228.0)
     else:
         denom = 0.85
         for i, (r, g, b) in enumerate(src):

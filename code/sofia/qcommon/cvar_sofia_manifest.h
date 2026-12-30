@@ -68,6 +68,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
 #if USE_SOFIA_BLOOD
     { "cg_sofiaBlood",        "1", CVAR_ARCHIVE, "0/1: Blood splatter decals on walls and floors from flesh impacts" },
     { "cg_sofiaBloodScale",   "1.0", CVAR_ARCHIVE, "0.25-3.0: Blood splatter decal size multiplier" },
+    { "cg_sofiaBloodTime",    "15", CVAR_ARCHIVE, "0=infinite (stay until pool eviction), >0=fade out after default mark lifetime" },
 #endif
 #if USE_SOFIA_BALLISTICS
     { "cg_sofiaCrosshairSpread", "1", CVAR_ARCHIVE, "0/1: Dynamic tactical crosshair showing real-time ballistic spread and bloom" },

@@ -43,6 +43,7 @@ typedef struct {
 
 static cvar_t                      *s_cg_sofiaBlood;
 static cvar_t                      *s_cg_sofiaBloodScale;
+static cvar_t                      *s_cg_sofiaBloodTime;
 static qhandle_t                    s_sofiaBloodPools[SOFIA_BLOOD_POOL_COUNT][SOFIA_BLOOD_POOL_VARIANTS];
 static sofiaBloodMist_t             s_sofiaBloodMist[MAX_SOFIA_BLOOD_MIST];
 static int                          s_sofiaBloodMistHead;
@@ -230,6 +231,7 @@ extern "C" void CG_SofiaBlood_RegisterCvars(void)
 {
     s_cg_sofiaBlood      = cgi.Cvar_Get("cg_sofiaBlood", "1", CVAR_ARCHIVE);
     s_cg_sofiaBloodScale = cgi.Cvar_Get("cg_sofiaBloodScale", "1.0", CVAR_ARCHIVE);
+    s_cg_sofiaBloodTime  = cgi.Cvar_Get("cg_sofiaBloodTime", "15", CVAR_ARCHIVE);
 }
 
 extern "C" void CG_SofiaBlood_Reset(void)
@@ -298,7 +300,8 @@ extern "C" void CG_SofiaBlood_AddMist(void)
                             shader, tr.endpos, tr.plane.normal,
                             CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
                             sz, sz, 0.96f, 0.88f, 0.88f, 0.90f * aMult,
-                            qtrue, qfalse, qtrue, qfalse, 0.5f, 0.5f
+                            (s_cg_sofiaBloodTime && s_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
+                            qfalse, qtrue, qfalse, 0.5f, 0.5f
                         );
                     }
                 }
@@ -466,7 +469,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
     );
 
     CG_SofiaBlood_SampleWorldLight(pos, worldLight);
-    CG_SofiaBlood_ModulateWorldLight(0.58f, 0.07f, 0.08f, worldLight[0], worldLight[1], worldLight[2], 0.35f, bloodRgb);
+    CG_SofiaBlood_ModulateWorldLight(0.14f, 0.02f, 0.02f, worldLight[0], worldLight[1], worldLight[2], 0.35f, bloodRgb);
     CG_SofiaBlood_ModulateWorldLight(0.76f, 0.70f, 0.62f, worldLight[0], worldLight[1], worldLight[2], 0.30f, dustRgb);
 
     VectorNegate(norm, exitDir);
@@ -585,7 +588,8 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
                         shader, tr.endpos, tr.plane.normal,
                         CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
                         finalRad, finalRad, 0.96f, 0.88f, 0.88f, attAlpha * aMult,
-                        qtrue, qfalse, qtrue, qfalse, 0.5f, 0.5f
+                        (s_cg_sofiaBloodTime && s_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
+                        qfalse, qtrue, qfalse, 0.5f, 0.5f
                     );
                 }
             }
@@ -615,7 +619,8 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
                     shader, tr.endpos, tr.plane.normal,
                     CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
                     finalRad, finalRad, 0.96f, 0.88f, 0.88f, 0.92f * aMult,
-                    qtrue, qfalse, qtrue, qfalse, 0.5f, 0.5f
+                    (s_cg_sofiaBloodTime && s_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
+                    qfalse, qtrue, qfalse, 0.5f, 0.5f
                 );
             }
         }
