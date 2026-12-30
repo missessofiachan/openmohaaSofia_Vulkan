@@ -212,7 +212,7 @@ static void test_realism_math(void)
         uint32_t rng = 0xCAFEBABEu;
         int      i;
         assert(CG_SofiaBlood_ShouldTriggerLensFleck(40.0f, 0.8f, 1, SOFIA_BLOOD_TIER_SHOTGUN) == 0);
-        assert(CG_SofiaBlood_ShouldTriggerLensFleck(120.0f, 0.8f, 0, SOFIA_BLOOD_TIER_SHOTGUN) == 0);
+        assert(CG_SofiaBlood_ShouldTriggerLensFleck(180.0f, 0.8f, 0, SOFIA_BLOOD_TIER_SHOTGUN) == 0);
         assert(CG_SofiaBlood_ShouldTriggerLensFleck(40.0f, 0.8f, 0, SOFIA_BLOOD_TIER_SHOTGUN) == 1);
         for (i = 0; i < 50; i++) {
             float nx, ny, r;
@@ -292,8 +292,8 @@ int main(void)
         uint32_t rng = 0x2468ACE0u;
         int      lastLens = -1, i;
         assert(SOFIA_BLOOD_LENS_VARIANTS == 8);
-        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(0.25f) - 0.18f) < 1e-6f);
-        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(3.0f) - 0.42f) < 1e-6f);
+        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(0.25f) - 0.32f) < 1e-6f);
+        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(3.0f) - 0.72f) < 1e-6f);
         for (i = 0; i < 40; i++) {
             int v = CG_SofiaBlood_PickShaderVariant(SOFIA_BLOOD_LENS_VARIANTS, lastLens, &rng);
             assert(v >= 0 && v < SOFIA_BLOOD_LENS_VARIANTS && v != lastLens);

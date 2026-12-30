@@ -237,7 +237,7 @@ extern "C" void CG_SofiaBlood_RegisterCvars(void)
     s_cg_sofiaBlood      = cgi.Cvar_Get("cg_sofiaBlood", "1", CVAR_ARCHIVE);
     s_cg_sofiaBloodScale = cgi.Cvar_Get("cg_sofiaBloodScale", "1.0", CVAR_ARCHIVE);
     s_cg_sofiaBloodTime  = cgi.Cvar_Get("cg_sofiaBloodTime", "15", CVAR_ARCHIVE);
-    s_cg_sofiaBloodLens     = cgi.Cvar_Get("cg_sofiaBloodLens", "1", CVAR_ARCHIVE);
+    s_cg_sofiaBloodLens     = cgi.Cvar_Get("cg_sofiaBloodLens", "0", CVAR_ARCHIVE);
     s_cg_sofiaBloodLensTime = cgi.Cvar_Get("cg_sofiaBloodLensTime", "1.8", CVAR_ARCHIVE);
 }
 
@@ -439,9 +439,9 @@ extern "C" void CG_SofiaBlood_Draw2D(void)
             continue;
         }
 
-        col[0] = 0.92f;
-        col[1] = 0.84f;
-        col[2] = 0.84f;
+        col[0] = 1.0f;
+        col[1] = 1.0f;
+        col[2] = 1.0f;
         col[3] = alpha;
 
         cgi.R_SetColor(col);
@@ -685,7 +685,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
                     f->startTime = cg.time;
                     f->duration  = baseMs + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 400);
                     CG_SofiaBlood_GeneratePeripheralFleckPos(&s_sofiaRngState, &f->normX, &f->normY);
-                    f->sizePx    = CG_SofiaBlood_RandRange(&s_sofiaRngState, 96.0f, 160.0f) * scale;
+                    f->sizePx    = CG_SofiaBlood_RandRange(&s_sofiaRngState, 180.0f, 260.0f) * scale;
                     f->maxAlpha  = CG_SofiaBlood_ClampLensAlpha(scale);
                     s_lastLensVariant = CG_SofiaBlood_PickShaderVariant(
                         SOFIA_BLOOD_LENS_VARIANTS, s_lastLensVariant, &s_sofiaRngState

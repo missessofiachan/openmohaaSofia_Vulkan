@@ -69,7 +69,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "cg_sofiaBlood",        "1", CVAR_ARCHIVE, "0/1: Blood splatter decals on walls and floors from flesh impacts" },
     { "cg_sofiaBloodScale",   "1.0", CVAR_ARCHIVE, "0.25-3.0: Blood splatter decal size multiplier" },
     { "cg_sofiaBloodTime",    "15", CVAR_ARCHIVE, "0=infinite (stay until pool eviction), >0=fade out after default mark lifetime" },
-    { "cg_sofiaBloodLens",    "1", CVAR_ARCHIVE, "0/1: Restrained CQB peripheral camera-lens blood flecks" },
+    { "cg_sofiaBloodLens",    "0", CVAR_ARCHIVE, "0/1: Restrained CQB peripheral camera-lens blood flecks (TODO/WIP, default off)" },
     { "cg_sofiaBloodLensTime", "1.8", CVAR_ARCHIVE, "0.4-6.0: Camera-lens blood fleck fade duration in seconds" },
 #endif
 #if USE_SOFIA_BALLISTICS

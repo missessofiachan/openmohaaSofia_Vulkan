@@ -902,7 +902,7 @@ static inline int CG_SofiaBlood_ShouldTriggerLensFleck(
     if (isZoomed) {
         return 0;
     }
-    if (distToCam <= 1.0f || distToCam >= 84.0f) {
+    if (distToCam <= 1.0f || distToCam >= 160.0f) {
         return 0;
     }
     if (forwardDot <= 0.35f) {
@@ -918,9 +918,9 @@ static inline int CG_SofiaBlood_ShouldTriggerLensFleck(
 
 static inline float CG_SofiaBlood_ClampLensAlpha(float scale)
 {
-    float a = 0.28f * CG_SofiaBlood_ClampScale(scale);
-    if (a < 0.18f) return 0.18f;
-    if (a > 0.42f) return 0.42f;
+    float a = 0.55f * CG_SofiaBlood_ClampScale(scale);
+    if (a < 0.32f) return 0.32f;
+    if (a > 0.72f) return 0.72f;
     return a;
 }
 
