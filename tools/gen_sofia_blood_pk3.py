@@ -224,7 +224,7 @@ def main() -> None:
                 zf.writestr(tga_path, make_tga_rgba(TARGET_SIZE, TARGET_SIZE, qimg.tobytes()))
 
                 shader_name = f"sofia_blood_{cat}_{idx:02d}"
-                header_kw = "\tpolygonOffset\n" if is_decal else "\tcull none\n"
+                header_kw = "\tcull none\n\tpolygonOffset\n" if is_decal else "\tcull none\n"
                 shader_lines.append(
                     f"{shader_name}\n"
                     "{\n"

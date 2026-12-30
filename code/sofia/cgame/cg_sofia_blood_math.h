@@ -709,7 +709,7 @@ static inline int CG_SofiaBlood_EvalSurface(
     float *outAlphaMult,
     int   *outAllowDripRun)
 {
-    if (surfaceFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW | SURF_NOMARKS)) {
+    if (surfaceFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW)) {
         if (outRadiusMult)   *outRadiusMult = 0.0f;
         if (outAlphaMult)    *outAlphaMult = 0.0f;
         if (outAllowDripRun) *outAllowDripRun = 0;
@@ -1147,15 +1147,15 @@ static inline int SofiaBlood_ValidatePoolFootprint(
     if (!centerHit || !centerNormal || !centerPos || !cornerHit || !cornerNormalZ || !cornerPosZ) {
         return 0;
     }
-    if (centerSurfFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW | SURF_NOMARKS)) {
+    if (centerSurfFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW)) {
         return 0;
     }
-    if (centerNormal[2] < 0.85f) {
+    if (centerNormal[2] < 0.72f) {
         return 0;
     }
     for (i = 0; i < 4; i++) {
         float dz;
-        if (!cornerHit[i] || cornerNormalZ[i] < 0.85f) {
+        if (!cornerHit[i] || cornerNormalZ[i] < 0.72f) {
             return 0;
         }
         dz = cornerPosZ[i] - centerPos[2];
@@ -1291,7 +1291,7 @@ static inline int SofiaBlood_ValidateBootSurface(
     if (!centerHit || !centerNormal || !centerPos || !toeHit || !heelHit) {
         return 0;
     }
-    if (centerSurfFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW | SURF_NOMARKS)) {
+    if (centerSurfFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW)) {
         return 0;
     }
     if (centerNormal[2] < 0.85f || toeNormalZ < 0.85f || heelNormalZ < 0.85f) {
