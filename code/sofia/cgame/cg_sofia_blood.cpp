@@ -9,6 +9,19 @@
 #define MAX_SOFIA_BLOOD_MIST 96
 #define MAX_SOFIA_LENS_FLECKS 12
 #define MAX_SOFIA_CORPSE_CANDIDATES 16
+#define MAX_SOFIA_TERRAIN_DECALS 96
+
+typedef struct {
+    int       active;
+    int       spawnTimeMs;
+    vec3_t    origin;
+    vec3_t    normal;
+    float     radius;
+    float     rollDeg;
+    float     alpha;
+    float     lightRgb[3];
+    qhandle_t shader;
+} sofiaTerrainDecal_t;
 
 typedef struct {
     int                active;
@@ -100,6 +113,8 @@ static sofiaCorpsePool_t            s_corpsePools[SOFIA_BLOOD_MAX_CORPSE_POOLS];
 static int                          s_corpsePoolHead = 0;
 static sofiaFootprint_t             s_footprints[SOFIA_BLOOD_MAX_FOOTPRINTS];
 static int                          s_footprintHead      = 0;
+static sofiaTerrainDecal_t          s_terrainDecals[MAX_SOFIA_TERRAIN_DECALS];
+static int                          s_terrainDecalHead   = 0;
 static int                          s_bootStepsRemaining = 0;
 static int                          s_bootIsRight        = 0;
 static vec3_t                       s_bootLastPos        = {0.0f, 0.0f, 0.0f};
@@ -310,6 +325,8 @@ extern "C" void CG_SofiaBlood_Reset(void)
     s_corpsePoolHead = 0;
     memset(s_footprints, 0, sizeof(s_footprints));
     s_footprintHead      = 0;
+    memset(s_terrainDecals, 0, sizeof(s_terrainDecals));
+    s_terrainDecalHead   = 0;
     s_bootStepsRemaining = 0;
     s_bootIsRight        = 0;
     s_bootStrideAccum    = 0.0f;
@@ -357,6 +374,30 @@ extern "C" void CG_SofiaBlood_RegisterMedia(void)
     memset(s_sofiaBootShaders, 0, sizeof(s_sofiaBootShaders));
     CG_SofiaBlood_EnsureMedia();
     CG_SofiaBlood_Reset();
+}
+
+static void CG_SofiaBlood_PushTerrainDecal(
+    qhandle_t    shader,
+    const vec3_t origin,
+    const vec3_t normal,
+    float        radius,
+    float        rollDeg,
+    float        alpha,
+    const float  worldLight[3])
+{
+    sofiaTerrainDecal_t *d;
+    if (!shader) return;
+    d = &s_terrainDecals[s_terrainDecalHead % MAX_SOFIA_TERRAIN_DECALS];
+    s_terrainDecalHead = (s_terrainDecalHead + 1) % MAX_SOFIA_TERRAIN_DECALS;
+    d->active      = 1;
+    d->spawnTimeMs = cg.time;
+    VectorCopy(origin, d->origin);
+    VectorCopy(normal, d->normal);
+    d->radius  = radius;
+    d->rollDeg = rollDeg;
+    d->alpha   = alpha;
+    d->shader  = shader;
+    CG_SofiaBlood_ModulateWorldLight(0.96f, 0.88f, 0.88f, worldLight[0], worldLight[1], worldLight[2], 0.35f, d->lightRgb);
 }
 
 static void CG_SofiaBlood_GetCorpseAnchor(int entNum, vec3_t outPos)
@@ -784,6 +825,71 @@ extern "C" void CG_SofiaBlood_AddMist(void)
         }
     }
 
+    /* Render active terrain-safe blood decals */
+    {
+        float lifeMs = (s_cg_sofiaBloodTime && s_cg_sofiaBloodTime->value > 0.0f)
+                           ? (s_cg_sofiaBloodTime->value * 1000.0f)
+                           : 0.0f;
+        int dIdx;
+        for (dIdx = 0; dIdx < MAX_SOFIA_TERRAIN_DECALS; dIdx++) {
+            sofiaTerrainDecal_t *d = &s_terrainDecals[dIdx];
+            float ageMs, fade = 1.0f;
+            vec3_t axisRight, axisUp, center, rVec, uVec, tmpR;
+            polyVert_t dVerts[4];
+            byte rB, gB, bB, aB;
+            int v;
+
+            if (!d->active || !d->shader) continue;
+            ageMs = (float)(cg.time - d->spawnTimeMs);
+            if (ageMs < 0.0f) continue;
+            if (lifeMs > 0.0f) {
+                if (ageMs >= lifeMs) {
+                    d->active = 0;
+                    continue;
+                }
+                if (ageMs > lifeMs - 2000.0f) {
+                    fade = (lifeMs - ageMs) / 2000.0f;
+                    if (fade < 0.0f) fade = 0.0f;
+                }
+            }
+
+            PerpendicularVector(tmpR, d->normal);
+            RotatePointAroundVector(axisRight, d->normal, tmpR, d->rollDeg);
+            CrossProduct(d->normal, axisRight, axisUp);
+            VectorScale(axisRight, d->radius, rVec);
+            VectorScale(axisUp, d->radius, uVec);
+            VectorMA(d->origin, 1.25f, d->normal, center);
+
+            VectorSubtract(center, rVec, dVerts[0].xyz);
+            VectorAdd(dVerts[0].xyz, uVec, dVerts[0].xyz);
+            dVerts[0].st[0] = 0.0f; dVerts[0].st[1] = 0.0f;
+
+            VectorAdd(center, rVec, dVerts[1].xyz);
+            VectorAdd(dVerts[1].xyz, uVec, dVerts[1].xyz);
+            dVerts[1].st[0] = 1.0f; dVerts[1].st[1] = 0.0f;
+
+            VectorAdd(center, rVec, dVerts[2].xyz);
+            VectorSubtract(dVerts[2].xyz, uVec, dVerts[2].xyz);
+            dVerts[2].st[0] = 1.0f; dVerts[2].st[1] = 1.0f;
+
+            VectorSubtract(center, rVec, dVerts[3].xyz);
+            VectorSubtract(dVerts[3].xyz, uVec, dVerts[3].xyz);
+            dVerts[3].st[0] = 0.0f; dVerts[3].st[1] = 1.0f;
+
+            rB = (byte)(d->lightRgb[0] * 255.0f);
+            gB = (byte)(d->lightRgb[1] * 255.0f);
+            bB = (byte)(d->lightRgb[2] * 255.0f);
+            aB = (byte)(d->alpha * fade * 255.0f);
+            for (v = 0; v < 4; v++) {
+                dVerts[v].modulate[0] = rB;
+                dVerts[v].modulate[1] = gB;
+                dVerts[v].modulate[2] = bB;
+                dVerts[v].modulate[3] = aB;
+            }
+            cgi.R_AddPolyToScene(d->shader, 4, dVerts, 0);
+        }
+    }
+
     /* Step delayed gravity drips onto floor / snow */
     {
         float dripPos[3];
@@ -1142,13 +1248,17 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
             qhandle_t shader = CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_SOAK, NULL);
             if (shader) {
                 float finalRad = plan.floorDecalRadii[i] * rMult;
-                CG_ImpactMark(
-                    shader, tr.endpos, tr.plane.normal,
-                    CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f),
-                    finalRad, finalRad, 0.96f, 0.88f, 0.88f, 0.92f * aMult,
-                    (s_cg_sofiaBloodTime && s_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
-                    qfalse, qtrue, qfalse, 0.5f, 0.5f
-                );
+                float roll     = CG_SofiaBlood_RandRange(&s_sofiaRngState, 0.0f, 360.0f);
+                if (tr.surfaceFlags & (SURF_SNOW | SURF_DIRT | SURF_MUD | SURF_GRASS | SURF_SAND | SURF_FOLIAGE)) {
+                    CG_SofiaBlood_PushTerrainDecal(shader, tr.endpos, tr.plane.normal, finalRad, roll, 0.92f * aMult, worldLight);
+                } else {
+                    CG_ImpactMark(
+                        shader, tr.endpos, tr.plane.normal, roll,
+                        finalRad, finalRad, 0.96f, 0.88f, 0.88f, 0.92f * aMult,
+                        (s_cg_sofiaBloodTime && s_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
+                        qfalse, qtrue, qfalse, 0.5f, 0.5f
+                    );
+                }
             }
         }
     }
