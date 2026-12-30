@@ -55,7 +55,6 @@ extern "C" qboolean CG_SofiaCrosshair_Draw(int targetRelation)
     float                   cx, cy, tickLen, tickThick;
     vec4_t                  shadowCol = {0.0f, 0.0f, 0.0f, 0.65f};
     vec4_t                  tickCol;
-    qhandle_t               blank = 0; /* 0 = solid white in R_DrawStretchPic */
 
     if (!s_cg_sofiaCrosshairSpread || !s_cg_sofiaCrosshairSpread->integer || !cg.snap) {
         return qfalse;
@@ -136,16 +135,16 @@ extern "C" qboolean CG_SofiaCrosshair_Draw(int targetRelation)
     }
 
     cgi.R_SetColor(shadowCol);
-    cgi.R_DrawStretchPic(cx - s_smoothedGapPx - tickLen - 1.0f, cy - tickThick * 0.5f - 1.0f, tickLen + 2.0f, tickThick + 2.0f, 0, 0, 1, 1, blank);
-    cgi.R_DrawStretchPic(cx + s_smoothedGapPx - 1.0f,           cy - tickThick * 0.5f - 1.0f, tickLen + 2.0f, tickThick + 2.0f, 0, 0, 1, 1, blank);
-    cgi.R_DrawStretchPic(cx - tickThick * 0.5f - 1.0f, cy - s_smoothedGapPx - tickLen - 1.0f, tickThick + 2.0f, tickLen + 2.0f, 0, 0, 1, 1, blank);
-    cgi.R_DrawStretchPic(cx - tickThick * 0.5f - 1.0f, cy + s_smoothedGapPx - 1.0f,           tickThick + 2.0f, tickLen + 2.0f, 0, 0, 1, 1, blank);
+    cgi.R_DrawBox(cx - s_smoothedGapPx - tickLen - 1.0f, cy - tickThick * 0.5f - 1.0f, tickLen + 2.0f, tickThick + 2.0f);
+    cgi.R_DrawBox(cx + s_smoothedGapPx - 1.0f,           cy - tickThick * 0.5f - 1.0f, tickLen + 2.0f, tickThick + 2.0f);
+    cgi.R_DrawBox(cx - tickThick * 0.5f - 1.0f, cy - s_smoothedGapPx - tickLen - 1.0f, tickThick + 2.0f, tickLen + 2.0f);
+    cgi.R_DrawBox(cx - tickThick * 0.5f - 1.0f, cy + s_smoothedGapPx - 1.0f,           tickThick + 2.0f, tickLen + 2.0f);
 
     cgi.R_SetColor(tickCol);
-    cgi.R_DrawStretchPic(cx - s_smoothedGapPx - tickLen, cy - tickThick * 0.5f, tickLen, tickThick, 0, 0, 1, 1, blank);
-    cgi.R_DrawStretchPic(cx + s_smoothedGapPx,           cy - tickThick * 0.5f, tickLen, tickThick, 0, 0, 1, 1, blank);
-    cgi.R_DrawStretchPic(cx - tickThick * 0.5f, cy - s_smoothedGapPx - tickLen, tickThick, tickLen, 0, 0, 1, 1, blank);
-    cgi.R_DrawStretchPic(cx - tickThick * 0.5f, cy + s_smoothedGapPx,           tickThick, tickLen, 0, 0, 1, 1, blank);
+    cgi.R_DrawBox(cx - s_smoothedGapPx - tickLen, cy - tickThick * 0.5f, tickLen, tickThick);
+    cgi.R_DrawBox(cx + s_smoothedGapPx,           cy - tickThick * 0.5f, tickLen, tickThick);
+    cgi.R_DrawBox(cx - tickThick * 0.5f, cy - s_smoothedGapPx - tickLen, tickThick, tickLen);
+    cgi.R_DrawBox(cx - tickThick * 0.5f, cy + s_smoothedGapPx,           tickThick, tickLen);
     cgi.R_SetColor(NULL);
 
     return qtrue;
