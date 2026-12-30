@@ -72,6 +72,17 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "cg_sofiaBloodLens",    "1", CVAR_ARCHIVE, "0/1: Restrained CQB peripheral camera-lens blood flecks" },
     { "cg_sofiaBloodLensTime", "1.8", CVAR_ARCHIVE, "0.4-6.0: Camera-lens blood fleck fade duration in seconds" },
     { "cg_sofiaBloodFootprints", "1", CVAR_ARCHIVE, "0/1: Restrained WWII blood footprints when stepping in fresh corpse blood pools" },
+    { "cg_sofiaBloodPoolChance", "2.0", CVAR_ARCHIVE, "0.0-2.0: Corpse blood pool spawn probability multiplier (0=off, 2.0=always)" },
+    { "cg_sofiaBloodDecalChance", "2.0", CVAR_ARCHIVE, "0.0-2.0: Wall/floor blood decal spawn probability multiplier (0=off, 2.0=always)" },
+    { "cg_sofiaObjectiveOverlay", "1", CVAR_ARCHIVE, "0/1: World-space objective markers using exact HUD objective names" },
+    { "cg_sofiaNavOverlay",       "1", CVAR_ARCHIVE, "0/1: World-space ENTRY/EXIT navigation markers" },
+    { "cg_sofiaOverlayMaxDist",   "200.0", CVAR_ARCHIVE, "Max distance in meters for overlay markers (0=unlimited)" },
+    { "cg_sofiaOverlayScale",     "1.0", CVAR_ARCHIVE, "0.5-2.5: World-space overlay scale multiplier" },
+    { "cg_sofiaOverlayAlpha",     "0.85", CVAR_ARCHIVE, "0.1-1.5: World-space overlay alpha multiplier" },
+    { "cg_sofiaOverlayFocusOnly", "0", CVAR_ARCHIVE, "0/1: Show label pill only for the marker nearest crosshair" },
+    { "cg_sofiaOverlayShowDist",  "1", CVAR_ARCHIVE, "0/1: Show distance in meters on overlay labels" },
+    { "cg_sofiaOverlayOffscreen", "1", CVAR_ARCHIVE, "0/1: Clamp offscreen marker dots to screen edges" },
+    { "cg_sofiaOverlayLOS",       "0", CVAR_ARCHIVE, "0/1: Hide overlay markers occluded by solid world geometry" },
 #endif
 #if USE_SOFIA_BALLISTICS
     { "cg_sofiaCrosshairSpread", "1", CVAR_ARCHIVE, "0/1: Dynamic tactical crosshair showing real-time ballistic spread and bloom" },

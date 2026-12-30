@@ -41,6 +41,22 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | `cg_sofiaBloodLens` | `1` | `0` / `1` | Restrained CQB peripheral camera-lens blood flecks. |
 | `cg_sofiaBloodLensTime` | `1.8` | `0.4`–`6.0` | Camera-lens blood fleck fade duration in seconds. |
 | `cg_sofiaBloodFootprints` | `1` | `0` / `1` | Restrained WWII blood footprints when stepping in fresh corpse blood pools. |
+| `cg_sofiaBloodPoolChance` | `2.0` | `0.0`–`2.0` | Corpse blood pool spawn probability multiplier (`0` = off, `2.0` = always). |
+| `cg_sofiaBloodDecalChance` | `2.0` | `0.0`–`2.0` | Wall/floor blood decal spawn probability multiplier (`0` = off, `2.0` = always). |
+
+## World-Space Overlay (`USE_SOFIA_OVERLAY`)
+
+| CVar | Default | Values | Description |
+| :--- | :---: | :--- | :--- |
+| `cg_sofiaObjectiveOverlay` | `1` | `0` / `1` | World-space objective markers using exact HUD objective names from `CS_OBJECTIVES`. |
+| `cg_sofiaNavOverlay` | `1` | `0` / `1` | World-space `ENTRY` / `EXIT` navigation markers. |
+| `cg_sofiaOverlayMaxDist` | `200.0` | `0+` | Max distance in meters for overlay markers (`0` = unlimited). |
+| `cg_sofiaOverlayScale` | `1.0` | `0.5`–`2.5` | Overlay marker and label scale multiplier. |
+| `cg_sofiaOverlayAlpha` | `0.85` | `0.1`–`1.5` | Overlay opacity multiplier. |
+| `cg_sofiaOverlayFocusOnly` | `0` | `0` / `1` | Show label pill only for the marker nearest crosshair. |
+| `cg_sofiaOverlayShowDist` | `1` | `0` / `1` | Append distance in meters to overlay labels. |
+| `cg_sofiaOverlayOffscreen` | `1` | `0` / `1` | Show clamped dots at screen edges for offscreen markers. |
+| `cg_sofiaOverlayLOS` | `0` | `0` / `1` | Hide markers occluded by solid world geometry. |
 | `cg_sofiaCrosshairSpread` | `1` | `0` / `1` | Dynamic tactical crosshair showing real-time ballistic spread and bloom. |
 | `cg_sofiaCrosshairColor` | `1` | `0` / `1` | Color dynamic crosshair green on friendly and red on enemy (`0` = neutral). |
 

@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Init functions for the cgame
 
 #include "cg_local.h"
+#include "../sofia/cgame/cg_sofia_overlay.h"
 #include "cg_parsemsg.h"
 #include "cg_archive.h"
 #include "cg_radar.h"
@@ -170,6 +171,7 @@ void CG_RegisterCvars(void)
     cg_hud                        = cgi.Cvar_Get("cg_hud", "0", 0);
     CG_SofiaBlood_RegisterCvars();
     CG_SofiaCrosshair_RegisterCvars();
+    CG_SofiaOverlay_RegisterCvars();
     cg_huddraw_force              = cgi.Cvar_Get("cg_huddraw_force", "0", CVAR_SAVEGAME);
     cg_drawsvlag                  = cgi.Cvar_Get("cg_drawsvlag", "1", CVAR_ARCHIVE);
     cg_crosshair                  = cgi.Cvar_Get("cg_crosshair", "textures/hud/crosshair", CVAR_ARCHIVE);
@@ -703,6 +705,7 @@ void CG_ServerRestarted(void)
     CG_InitializeObjectives();
     CG_SofiaBlood_Reset();
     CG_SofiaCrosshair_Reset();
+    CG_SofiaOverlay_Reset();
 }
 
 /*

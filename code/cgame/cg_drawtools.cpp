@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // Some tools used to drawing 2d stuff
 
 #include "cg_local.h"
+#include "../sofia/cgame/cg_sofia_overlay.h"
 
 /*
 ================
@@ -1543,6 +1544,7 @@ void CG_Draw2D(void)
 {
     CG_UpdateCountdown();
     CG_SofiaBlood_Draw2D();
+    CG_SofiaOverlay_Draw();
     CG_DrawZoomOverlay();
     CG_DrawLagometer();
     CG_HudDrawElements();

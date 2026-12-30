@@ -30,4 +30,8 @@
 #define USE_SOFIA_BALLISTICS 1
 #endif
 
+#ifndef USE_SOFIA_OVERLAY
+#define USE_SOFIA_OVERLAY 1
+#endif
+
 #endif /* SOFIA_CONFIG_H */

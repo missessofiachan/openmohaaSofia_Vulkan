@@ -16,6 +16,7 @@ file(GLOB_RECURSE CGAME_SOURCES
     ${SOURCE_DIR}/cgame/*.c ${SOURCE_DIR}/cgame/*.cpp
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_blood.cpp
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_crosshair.cpp
+    ${SOURCE_DIR}/sofia/cgame/cg_sofia_overlay.cpp
 )
 
 set(CGAME_BINARY_SOURCES)

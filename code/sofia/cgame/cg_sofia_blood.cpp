@@ -84,6 +84,8 @@ static cvar_t                      *s_cg_sofiaBloodTime;
 static cvar_t                      *s_cg_sofiaBloodLens;
 static cvar_t                      *s_cg_sofiaBloodLensTime;
 static cvar_t                      *s_cg_sofiaBloodFootprints;
+static cvar_t                      *s_cg_sofiaBloodPoolChance;
+static cvar_t                      *s_cg_sofiaBloodDecalChance;
 static qhandle_t                    s_sofiaBloodPools[SOFIA_BLOOD_POOL_COUNT][SOFIA_BLOOD_POOL_VARIANTS];
 static qhandle_t                    s_sofiaLensShaders[SOFIA_BLOOD_LENS_VARIANTS];
 static qhandle_t                    s_sofiaBootShaders[2];
@@ -291,6 +293,8 @@ extern "C" void CG_SofiaBlood_RegisterCvars(void)
     s_cg_sofiaBloodLens     = cgi.Cvar_Get("cg_sofiaBloodLens", "1", CVAR_ARCHIVE);
     s_cg_sofiaBloodLensTime = cgi.Cvar_Get("cg_sofiaBloodLensTime", "1.8", CVAR_ARCHIVE);
     s_cg_sofiaBloodFootprints = cgi.Cvar_Get("cg_sofiaBloodFootprints", "1", CVAR_ARCHIVE);
+    s_cg_sofiaBloodPoolChance  = cgi.Cvar_Get("cg_sofiaBloodPoolChance", "2.0", CVAR_ARCHIVE);
+    s_cg_sofiaBloodDecalChance = cgi.Cvar_Get("cg_sofiaBloodDecalChance", "2.0", CVAR_ARCHIVE);
 }
 
 extern "C" void CG_SofiaBlood_Reset(void)
@@ -455,7 +459,8 @@ extern "C" void CG_SofiaBlood_AddMist(void)
             {
                 sofia_blood_corpse_plan_t plan;
                 float                     scale = CG_SofiaBlood_ClampScale(s_cg_sofiaBloodScale ? s_cg_sofiaBloodScale->value : 1.0f);
-                SofiaBlood_PlanCorpsePool(cand->tier, scale, s_lastPoolVariant[SOFIA_BLOOD_POOL_SOAK], &s_sofiaRngState, &plan);
+                float                     poolChance = s_cg_sofiaBloodPoolChance ? s_cg_sofiaBloodPoolChance->value : 1.0f;
+                SofiaBlood_PlanCorpsePoolWithChance(cand->tier, scale, poolChance, s_lastPoolVariant[SOFIA_BLOOD_POOL_SOAK], &s_sofiaRngState, &plan);
                 cand->active = 0;
                 if (!plan.shouldSpawn) {
                     continue;
@@ -1076,12 +1081,16 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
 
     /* 4. Wall / cover splatters (1 primary + throttled satellites) */
     {
-        int totalWall = (plan.wallDecalCount > 0) ? (1 + gSat) : 0;
+        float decalChance = s_cg_sofiaBloodDecalChance ? s_cg_sofiaBloodDecalChance->value : 1.0f;
+        int   totalWall   = (plan.wallDecalCount > 0 && decalChance > 0.0f) ? (1 + gSat) : 0;
         for (i = 0; i < totalWall; i++) {
             trace_t tr;
             vec3_t  traceDir, end;
             float   rMult = 1.0f, aMult = 1.0f;
             int     allowRun = 0;
+            if (decalChance < 1.0f && CG_SofiaBlood_RandFloat01(&s_sofiaRngState) >= decalChance) {
+                continue;
+            }
 
             CG_SofiaBlood_BuildConeDir(exitDir, plan.wallConeAnglesDeg[i], plan.wallConeAzimuthDeg[i], traceDir);
             VectorMA(pos, plan.traceDistance, traceDir, end);
@@ -1115,7 +1124,11 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
         trace_t tr;
         vec3_t  start, end;
         float   rMult = 1.0f, aMult = 1.0f;
+        float   decalChance = s_cg_sofiaBloodDecalChance ? s_cg_sofiaBloodDecalChance->value : 1.0f;
         int     allowRun = 0;
+        if (decalChance <= 0.0f || (decalChance < 1.0f && CG_SofiaBlood_RandFloat01(&s_sofiaRngState) >= decalChance)) {
+            continue;
+        }
 
         VectorCopy(pos, start);
         start[0] += plan.floorScatterX[i];

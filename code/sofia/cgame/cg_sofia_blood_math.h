@@ -1032,29 +1032,36 @@ typedef struct {
     float oxidation;
 } sofia_blood_corpse_eval_t;
 
-static inline void SofiaBlood_PlanCorpsePool(
+static inline void SofiaBlood_PlanCorpsePoolWithChance(
     sofia_blood_tier_t         tier,
     float                      bloodScale,
+    float                      chanceMult,
     int                        lastSoakVariant,
     uint32_t                  *rngState,
     sofia_blood_corpse_plan_t *outPlan)
 {
-    float prob = 0.55f;
+    float prob = 0.68f;
     float tierMaxLo = 14.0f, tierMaxHi = 20.0f;
-    float clampedScale;
+    float clampedScale, mult;
 
     if (!outPlan || !rngState) {
         return;
     }
 
     switch (tier) {
-    case SOFIA_BLOOD_TIER_LIGHT:    prob = 0.45f; tierMaxLo = 13.0f; tierMaxHi = 18.0f; break;
-    case SOFIA_BLOOD_TIER_HEAVY:    prob = 0.70f; tierMaxLo = 16.0f; tierMaxHi = 22.0f; break;
-    case SOFIA_BLOOD_TIER_SHOTGUN:  prob = 0.75f; tierMaxLo = 16.0f; tierMaxHi = 23.0f; break;
-    case SOFIA_BLOOD_TIER_ORDNANCE: prob = 0.80f; tierMaxLo = 18.0f; tierMaxHi = 24.0f; break;
+    case SOFIA_BLOOD_TIER_LIGHT:    prob = 0.58f; tierMaxLo = 13.0f; tierMaxHi = 18.0f; break;
+    case SOFIA_BLOOD_TIER_HEAVY:    prob = 0.82f; tierMaxLo = 16.0f; tierMaxHi = 22.0f; break;
+    case SOFIA_BLOOD_TIER_SHOTGUN:  prob = 0.88f; tierMaxLo = 16.0f; tierMaxHi = 23.0f; break;
+    case SOFIA_BLOOD_TIER_ORDNANCE: prob = 0.92f; tierMaxLo = 18.0f; tierMaxHi = 24.0f; break;
     case SOFIA_BLOOD_TIER_DEFAULT:
-    default:                        prob = 0.55f; tierMaxLo = 14.0f; tierMaxHi = 20.0f; break;
+    default:                        prob = 0.68f; tierMaxLo = 14.0f; tierMaxHi = 20.0f; break;
     }
+
+    mult = chanceMult;
+    if (mult < 0.0f) mult = 0.0f;
+    if (mult > 2.0f) mult = 2.0f;
+    prob *= mult;
+    if (prob > 1.0f) prob = 1.0f;
 
     if (CG_SofiaBlood_RandFloat01(rngState) >= prob) {
         outPlan->shouldSpawn     = 0;
@@ -1083,6 +1090,16 @@ static inline void SofiaBlood_PlanCorpsePool(
     outPlan->targetAlpha     = CG_SofiaBlood_RandRange(rngState, 0.78f, 0.86f);
     outPlan->rollDeg         = CG_SofiaBlood_RandRange(rngState, 0.0f, 360.0f);
     outPlan->soakVariant     = CG_SofiaBlood_PickShaderVariant(SOFIA_BLOOD_POOL_VARIANTS, lastSoakVariant, rngState);
+}
+
+static inline void SofiaBlood_PlanCorpsePool(
+    sofia_blood_tier_t         tier,
+    float                      bloodScale,
+    int                        lastSoakVariant,
+    uint32_t                  *rngState,
+    sofia_blood_corpse_plan_t *outPlan)
+{
+    SofiaBlood_PlanCorpsePoolWithChance(tier, bloodScale, 1.0f, lastSoakVariant, rngState, outPlan);
 }
 
 static inline sofia_blood_corpse_eval_t SofiaBlood_EvalCorpsePool(
