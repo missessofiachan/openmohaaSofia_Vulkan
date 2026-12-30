@@ -918,7 +918,19 @@ void CG_AddMarks(void)
         pNext = pMark->nextMark;
 
         // see if it is time to completely remove it
-        if (pMark->alphaFade && cg.time > pMark->time + MARK_TOTAL_TIME) {
+        int markTotalTime = MARK_TOTAL_TIME;
+#if USE_SOFIA_BLOOD
+        {
+            static cvar_t *s_bloodTimeCvar = NULL;
+            if (!s_bloodTimeCvar) {
+                s_bloodTimeCvar = cgi.Cvar_Get("cg_sofiaBloodTime", "120", CVAR_ARCHIVE);
+            }
+            if (s_bloodTimeCvar && s_bloodTimeCvar->value > 0.0f) {
+                markTotalTime = (int)(s_bloodTimeCvar->value * 1000.0f);
+            }
+        }
+#endif
+        if (pMark->alphaFade && cg.time > pMark->time + markTotalTime) {
             CG_FreeMarkObj(pMark);
             continue;
         }
@@ -962,7 +974,7 @@ void CG_AddMarks(void)
         }
 
         if (pMark->alphaFade) {
-            t = pMark->time + MARK_TOTAL_TIME - cg.time;
+            t = pMark->time + markTotalTime - cg.time;
             if (t < MARK_FADE_TIME) {
                 fade = 255 * t / MARK_FADE_TIME;
                 for (pPoly = pMark->markPolys; pPoly; pPoly = pPoly->nextPoly) {

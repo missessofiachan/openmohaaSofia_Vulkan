@@ -265,7 +265,7 @@ extern "C" void CG_SofiaBlood_RegisterCvars(void)
 {
     s_cg_sofiaBlood      = cgi.Cvar_Get("cg_sofiaBlood", "1", CVAR_ARCHIVE);
     s_cg_sofiaBloodScale = cgi.Cvar_Get("cg_sofiaBloodScale", "1.0", CVAR_ARCHIVE);
-    s_cg_sofiaBloodTime  = cgi.Cvar_Get("cg_sofiaBloodTime", "15", CVAR_ARCHIVE);
+    s_cg_sofiaBloodTime  = cgi.Cvar_Get("cg_sofiaBloodTime", "120", CVAR_ARCHIVE);
     s_cg_sofiaBloodLens     = cgi.Cvar_Get("cg_sofiaBloodLens", "0", CVAR_ARCHIVE);
     s_cg_sofiaBloodLensTime = cgi.Cvar_Get("cg_sofiaBloodLensTime", "1.8", CVAR_ARCHIVE);
 }

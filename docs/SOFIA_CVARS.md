@@ -37,7 +37,7 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | :--- | :--- | :--- | :--- |
 | `cg_sofiaBlood` | `1` | `0` / `1` | Client-side blood splatter decals and red hit-mist puffs on flesh impacts. |
 | `cg_sofiaBloodScale` | `1.0` | `0.25`–`3.0` | Blood splatter decal and hit-mist size multiplier. |
-| `cg_sofiaBloodTime` | `15` | `0` / `> 0` | `0` = infinite (blood stays until mark pool eviction), `> 0` = fade out. |
+| `cg_sofiaBloodTime` | `120` | `0` / `> 0` | `0` = infinite (blood stays until mark pool eviction), `> 0` = exact lifetime in seconds. |
 | `cg_sofiaBloodLens` | `0` | `0` / `1` | Restrained CQB peripheral camera-lens blood flecks (TODO/WIP, default off). |
 | `cg_sofiaBloodLensTime` | `1.8` | `0.4`–`6.0` | Camera-lens blood fleck fade duration in seconds. |
 | `cg_sofiaCrosshairSpread` | `1` | `0` / `1` | Dynamic tactical crosshair showing real-time ballistic spread and bloom. |
