@@ -145,7 +145,7 @@ static void G_SofiaBallistics_EmitImpactCGM(const trace_t *tr, Entity *ent, int 
             gi.MSG_WriteDir(const_cast<vec_t *>(tr->plane.normal));
             gi.MSG_WriteBits(bulletlarge, bulletbits);
             gi.MSG_EndCGM();
-        } else if (tr->location >= 0 && ent->IsSubclassOfSentient()) {
+        } else if (ent->IsSubclassOfSentient()) {
             gi.SetBroadcastVisible(pos, NULL);
             gi.MSG_StartCGM(BG_MapCGMToProtocol(g_protocol, CGM_BULLET_8));
             gi.MSG_WriteCoord(pos[0]);
