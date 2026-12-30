@@ -287,6 +287,20 @@ int main(void)
         }
     }
 
+    /* Lens 8-variant anti-repeat & alpha clamp */
+    {
+        uint32_t rng = 0x2468ACE0u;
+        int      lastLens = -1, i;
+        assert(SOFIA_BLOOD_LENS_VARIANTS == 8);
+        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(0.25f) - 0.18f) < 1e-6f);
+        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(3.0f) - 0.42f) < 1e-6f);
+        for (i = 0; i < 40; i++) {
+            int v = CG_SofiaBlood_PickShaderVariant(SOFIA_BLOOD_LENS_VARIANTS, lastLens, &rng);
+            assert(v >= 0 && v < SOFIA_BLOOD_LENS_VARIANTS && v != lastLens);
+            lastLens = v;
+        }
+    }
+
     printf("test_sofia_blood_math: all tests passed!\n");
     return 0;
 }

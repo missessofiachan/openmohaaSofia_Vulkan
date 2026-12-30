@@ -66,6 +66,7 @@ extern "C" {
 #define SOFIA_BLOOD_SPRAY_EXIT_JET 1
 #define SOFIA_BLOOD_SPRAY_WIDE_BURST 2
 #define SOFIA_BLOOD_POOL_VARIANTS 4
+#define SOFIA_BLOOD_LENS_VARIANTS 8
 
 typedef enum {
     SOFIA_BLOOD_POOL_PRIMARY = 0,
@@ -913,6 +914,14 @@ static inline int CG_SofiaBlood_ShouldTriggerLensFleck(
         return 1;
     }
     return (distToCam < 56.0f) ? 1 : 0;
+}
+
+static inline float CG_SofiaBlood_ClampLensAlpha(float scale)
+{
+    float a = 0.28f * CG_SofiaBlood_ClampScale(scale);
+    if (a < 0.18f) return 0.18f;
+    if (a > 0.42f) return 0.42f;
+    return a;
 }
 
 static inline void CG_SofiaBlood_GeneratePeripheralFleckPos(

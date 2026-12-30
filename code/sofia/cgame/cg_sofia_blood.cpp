@@ -44,7 +44,10 @@ typedef struct {
 static cvar_t                      *s_cg_sofiaBlood;
 static cvar_t                      *s_cg_sofiaBloodScale;
 static cvar_t                      *s_cg_sofiaBloodTime;
+static cvar_t                      *s_cg_sofiaBloodLens;
+static cvar_t                      *s_cg_sofiaBloodLensTime;
 static qhandle_t                    s_sofiaBloodPools[SOFIA_BLOOD_POOL_COUNT][SOFIA_BLOOD_POOL_VARIANTS];
+static qhandle_t                    s_sofiaLensShaders[SOFIA_BLOOD_LENS_VARIANTS];
 static sofiaBloodMist_t             s_sofiaBloodMist[MAX_SOFIA_BLOOD_MIST];
 static int                          s_sofiaBloodMistHead;
 static sofiaLensFleck_t             s_sofiaLensFlecks[MAX_SOFIA_LENS_FLECKS];
@@ -53,6 +56,8 @@ static sofia_blood_drip_queue_t     s_sofiaDripQueue;
 static sofia_blood_burst_throttle_t s_sofiaBurstThrottle;
 static uint32_t                     s_sofiaRngState = 0x5A17C3B1u;
 static int                          s_lastPoolVariant[SOFIA_BLOOD_POOL_COUNT] = {-1, -1, -1, -1, -1};
+static int                          s_lastLensVariant   = -1;
+static int                          s_lastLensTimeMs    = -10000;
 static int                          s_lastLocalFireTime = -10000;
 static int                          s_lastVMAnimChanged = -1;
 static char                         s_lastLocalFireWeapon[64];
@@ -232,6 +237,8 @@ extern "C" void CG_SofiaBlood_RegisterCvars(void)
     s_cg_sofiaBlood      = cgi.Cvar_Get("cg_sofiaBlood", "1", CVAR_ARCHIVE);
     s_cg_sofiaBloodScale = cgi.Cvar_Get("cg_sofiaBloodScale", "1.0", CVAR_ARCHIVE);
     s_cg_sofiaBloodTime  = cgi.Cvar_Get("cg_sofiaBloodTime", "15", CVAR_ARCHIVE);
+    s_cg_sofiaBloodLens     = cgi.Cvar_Get("cg_sofiaBloodLens", "1", CVAR_ARCHIVE);
+    s_cg_sofiaBloodLensTime = cgi.Cvar_Get("cg_sofiaBloodLensTime", "1.8", CVAR_ARCHIVE);
 }
 
 extern "C" void CG_SofiaBlood_Reset(void)
@@ -243,6 +250,8 @@ extern "C" void CG_SofiaBlood_Reset(void)
     CG_SofiaBlood_DripQueueReset(&s_sofiaDripQueue);
     memset(&s_sofiaBurstThrottle, 0, sizeof(s_sofiaBurstThrottle));
     s_lastLocalFireTime      = -10000;
+    s_lastLensTimeMs         = -10000;
+    s_lastLensVariant        = -1;
     s_lastVMAnimChanged      = -1;
     s_lastLocalFireWeapon[0] = '\0';
 }
@@ -258,6 +267,13 @@ extern "C" void CG_SofiaBlood_RegisterMedia(void)
             s_sofiaBloodPools[pool][v] = cgi.R_RegisterShader(
                 va("sofia_blood_%s_%02d", s_poolNames[pool], v + 1)
             );
+        }
+    }
+    for (v = 0; v < SOFIA_BLOOD_LENS_VARIANTS; v++) {
+        const char *sname = va("sofia_blood_lens_%02d", v + 1);
+        s_sofiaLensShaders[v] = cgi.R_RegisterShaderNoMip(sname);
+        if (!s_sofiaLensShaders[v]) {
+            s_sofiaLensShaders[v] = cgi.R_RegisterShader(sname);
         }
     }
     CG_SofiaBlood_Reset();
@@ -382,7 +398,7 @@ extern "C" void CG_SofiaBlood_Draw2D(void)
     int   i;
     float w, h, cx, cy, halfMin;
 
-    if (!s_cg_sofiaBlood || !s_cg_sofiaBlood->integer || !cg.snap) {
+    if (!s_cg_sofiaBlood || !s_cg_sofiaBlood->integer || !s_cg_sofiaBloodLens || !s_cg_sofiaBloodLens->integer || !cg.snap) {
         return;
     }
     if (CG_SofiaBlood_IsZoomedOrOptic()) {
@@ -409,7 +425,10 @@ extern "C" void CG_SofiaBlood_Draw2D(void)
         if (elapsed >= f->duration) {
             continue;
         }
-        shader = s_sofiaBloodPools[SOFIA_BLOOD_POOL_CLUSTER][f->variant & 3];
+        shader = s_sofiaLensShaders[f->variant & 7];
+        if (!shader) {
+            shader = s_sofiaBloodPools[SOFIA_BLOOD_POOL_CLUSTER][f->variant & 3];
+        }
         if (!shader) {
             continue;
         }
@@ -635,7 +654,7 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
     }
 
     /* 7. Restrained point-blank peripheral camera lens flecks */
-    {
+    if (s_cg_sofiaBloodLens && s_cg_sofiaBloodLens->integer) {
         vec3_t toImp;
         float  dist;
         VectorSubtract(pos, cg.refdef.vieworg, toImp);
@@ -643,19 +662,36 @@ extern "C" void CG_SofiaBlood_SpawnImpact(const vec3_t pos, const vec3_t norm, i
         if (CG_SofiaBlood_ShouldTriggerLensFleck(
                 dist, DotProduct(toImp, cg.refdef.viewaxis[0]),
                 CG_SofiaBlood_IsZoomedOrOptic(), prof.tier)) {
-            int count = 2 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 3);
-            for (i = 0; i < count; i++) {
-                sofiaLensFleck_t *f = &s_sofiaLensFlecks[s_sofiaLensFleckHead % MAX_SOFIA_LENS_FLECKS];
-                s_sofiaLensFleckHead++;
-                f->startTime = cg.time;
-                f->duration  = 1400 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 800);
-                CG_SofiaBlood_GeneratePeripheralFleckPos(&s_sofiaRngState, &f->normX, &f->normY);
-                f->sizePx    = CG_SofiaBlood_RandRange(&s_sofiaRngState, 16.0f, 34.0f) * scale;
-                {
-                    float ma = 0.28f * scale;
-                    f->maxAlpha = (ma < 0.08f) ? 0.08f : ((ma > 0.42f) ? 0.42f : ma);
+            if ((cg.time - s_lastLensTimeMs) < 180) {
+                /* Refresh existing active flecks instead of stacking */
+                for (i = 0; i < MAX_SOFIA_LENS_FLECKS; i++) {
+                    if (s_sofiaLensFlecks[i].duration > 0 && cg.time - s_sofiaLensFlecks[i].startTime < s_sofiaLensFlecks[i].duration) {
+                        s_sofiaLensFlecks[i].startTime = cg.time;
+                    }
                 }
-                CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_CLUSTER, &f->variant);
+            } else {
+                int   count   = 2 + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 3);
+                float baseSec = (s_cg_sofiaBloodLensTime && s_cg_sofiaBloodLensTime->value > 0.0f)
+                                    ? s_cg_sofiaBloodLensTime->value
+                                    : 1.8f;
+                int   baseMs;
+                if (baseSec < 0.4f) baseSec = 0.4f;
+                if (baseSec > 6.0f) baseSec = 6.0f;
+                baseMs           = (int)(baseSec * 1000.0f);
+                s_lastLensTimeMs = cg.time;
+                for (i = 0; i < count; i++) {
+                    sofiaLensFleck_t *f = &s_sofiaLensFlecks[s_sofiaLensFleckHead % MAX_SOFIA_LENS_FLECKS];
+                    s_sofiaLensFleckHead++;
+                    f->startTime = cg.time;
+                    f->duration  = baseMs + (int)(CG_SofiaBlood_NextRandU32(&s_sofiaRngState) % 400);
+                    CG_SofiaBlood_GeneratePeripheralFleckPos(&s_sofiaRngState, &f->normX, &f->normY);
+                    f->sizePx    = CG_SofiaBlood_RandRange(&s_sofiaRngState, 96.0f, 160.0f) * scale;
+                    f->maxAlpha  = CG_SofiaBlood_ClampLensAlpha(scale);
+                    s_lastLensVariant = CG_SofiaBlood_PickShaderVariant(
+                        SOFIA_BLOOD_LENS_VARIANTS, s_lastLensVariant, &s_sofiaRngState
+                    );
+                    f->variant = s_lastLensVariant;
+                }
             }
         }
     }

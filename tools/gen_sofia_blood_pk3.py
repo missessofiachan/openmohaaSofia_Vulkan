@@ -136,6 +136,33 @@ def main() -> None:
                     "}\n\n"
                 )
 
+        for sheet_idx, raw_name in enumerate(["lens_a.jpg", "lens_b.jpg"]):
+            sheet = Image.open(os.path.join(RAW_DIR, raw_name))
+            sw, sh = sheet.size
+            hw, hh = sw // 2, sh // 2
+            quads = [
+                (0, 0, hw, hh),
+                (hw, 0, sw, hh),
+                (0, hh, hw, sh),
+                (hw, hh, sw, sh),
+            ]
+            for q_idx, box in enumerate(quads, start=1):
+                lens_num = sheet_idx * 4 + q_idx
+                qimg = extract_quadrant(sheet.crop(box), "white", 0.025)
+                tga_path = f"sprites/sofia_blood/lens_{lens_num:02d}.tga"
+                zf.writestr(tga_path, make_tga_rgba(TARGET_SIZE, TARGET_SIZE, qimg.tobytes()))
+                shader_lines.append(
+                    f"sofia_blood_lens_{lens_num:02d}\n"
+                    "{\n"
+                    "\t{\n"
+                    f"\t\tclampmap {tga_path}\n"
+                    "\t\tblendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA\n"
+                    "\t\trgbGen vertex\n"
+                    "\t\talphaGen vertex\n"
+                    "\t}\n"
+                    "}\n\n"
+                )
+
         zf.writestr("scripts/sofia_blood.shader", "".join(shader_lines))
 
     if os.path.isdir(os.path.dirname(GOG_PK3)):
