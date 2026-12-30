@@ -1008,6 +1008,148 @@ static inline void CG_SofiaBlood_BurstAcquire(
     }
 }
 
+/* --------------------------------------------------------------------------
+ * Restrained Corpse Blood Pools (Delayed, Slow, Stair/Ledge-Safe)
+ * -------------------------------------------------------------------------- */
+
+#define SOFIA_BLOOD_MAX_CORPSE_POOLS 24
+
+typedef struct {
+    int   shouldSpawn;
+    float startDelaySec;
+    float growDurationSec;
+    float startRadius;
+    float maxRadius;
+    float targetAlpha;
+    float rollDeg;
+    int   soakVariant;
+} sofia_blood_corpse_plan_t;
+
+typedef struct {
+    int   active;
+    float radius;
+    float alpha;
+    float oxidation;
+} sofia_blood_corpse_eval_t;
+
+static inline void SofiaBlood_PlanCorpsePool(
+    sofia_blood_tier_t         tier,
+    float                      bloodScale,
+    int                        lastSoakVariant,
+    uint32_t                  *rngState,
+    sofia_blood_corpse_plan_t *outPlan)
+{
+    float prob = 0.55f;
+    float tierMaxLo = 14.0f, tierMaxHi = 20.0f;
+    float clampedScale;
+
+    if (!outPlan || !rngState) {
+        return;
+    }
+
+    switch (tier) {
+    case SOFIA_BLOOD_TIER_LIGHT:    prob = 0.45f; tierMaxLo = 13.0f; tierMaxHi = 18.0f; break;
+    case SOFIA_BLOOD_TIER_HEAVY:    prob = 0.70f; tierMaxLo = 16.0f; tierMaxHi = 22.0f; break;
+    case SOFIA_BLOOD_TIER_SHOTGUN:  prob = 0.75f; tierMaxLo = 16.0f; tierMaxHi = 23.0f; break;
+    case SOFIA_BLOOD_TIER_ORDNANCE: prob = 0.80f; tierMaxLo = 18.0f; tierMaxHi = 24.0f; break;
+    case SOFIA_BLOOD_TIER_DEFAULT:
+    default:                        prob = 0.55f; tierMaxLo = 14.0f; tierMaxHi = 20.0f; break;
+    }
+
+    if (CG_SofiaBlood_RandFloat01(rngState) >= prob) {
+        outPlan->shouldSpawn     = 0;
+        outPlan->startDelaySec   = 0.0f;
+        outPlan->growDurationSec = 0.0f;
+        outPlan->startRadius     = 0.0f;
+        outPlan->maxRadius       = 0.0f;
+        outPlan->targetAlpha     = 0.0f;
+        outPlan->rollDeg         = 0.0f;
+        outPlan->soakVariant     = 0;
+        return;
+    }
+
+    clampedScale = CG_SofiaBlood_ClampScale(bloodScale);
+    outPlan->shouldSpawn     = 1;
+    outPlan->startDelaySec   = CG_SofiaBlood_RandRange(rngState, 1.2f, 2.5f);
+    outPlan->growDurationSec = CG_SofiaBlood_RandRange(rngState, 6.0f, 12.0f);
+    outPlan->startRadius     = CG_SofiaBlood_RandRange(rngState, 3.0f, 5.0f) * clampedScale;
+    outPlan->maxRadius       = CG_SofiaBlood_RandRange(rngState, tierMaxLo, tierMaxHi) * clampedScale;
+    if (outPlan->maxRadius > 32.0f) {
+        outPlan->maxRadius = 32.0f;
+    }
+    if (outPlan->startRadius > outPlan->maxRadius * 0.5f) {
+        outPlan->startRadius = outPlan->maxRadius * 0.5f;
+    }
+    outPlan->targetAlpha     = CG_SofiaBlood_RandRange(rngState, 0.78f, 0.86f);
+    outPlan->rollDeg         = CG_SofiaBlood_RandRange(rngState, 0.0f, 360.0f);
+    outPlan->soakVariant     = CG_SofiaBlood_PickShaderVariant(SOFIA_BLOOD_POOL_VARIANTS, lastSoakVariant, rngState);
+}
+
+static inline sofia_blood_corpse_eval_t SofiaBlood_EvalCorpsePool(
+    float elapsedSec,
+    float startDelaySec,
+    float growDurationSec,
+    float startRadius,
+    float maxRadius,
+    float targetAlpha)
+{
+    sofia_blood_corpse_eval_t ev;
+    float                     t, ease;
+
+    if (elapsedSec < startDelaySec || growDurationSec <= 0.0f) {
+        ev.active    = 0;
+        ev.radius    = 0.0f;
+        ev.alpha     = 0.0f;
+        ev.oxidation = 1.0f;
+        return ev;
+    }
+
+    t = (elapsedSec - startDelaySec) / growDurationSec;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+
+    ease = 1.0f - (1.0f - t) * (1.0f - t);
+    ev.active    = 1;
+    ev.radius    = startRadius + (maxRadius - startRadius) * ease;
+    ev.alpha     = 0.12f + (targetAlpha - 0.12f) * sqrtf(t);
+    if (ev.alpha > 0.88f) ev.alpha = 0.88f;
+    ev.oxidation = 1.0f - 0.18f * t;
+    return ev;
+}
+
+static inline int SofiaBlood_ValidatePoolFootprint(
+    int         centerHit,
+    int         centerSurfFlags,
+    const float centerNormal[3],
+    const float centerPos[3],
+    const int   cornerHit[4],
+    const float cornerNormalZ[4],
+    const float cornerPosZ[4])
+{
+    int i;
+    if (!centerHit || !centerNormal || !centerPos || !cornerHit || !cornerNormalZ || !cornerPosZ) {
+        return 0;
+    }
+    if (centerSurfFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW | SURF_NOMARKS)) {
+        return 0;
+    }
+    if (centerNormal[2] < 0.85f) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        float dz;
+        if (!cornerHit[i] || cornerNormalZ[i] < 0.85f) {
+            return 0;
+        }
+        dz = cornerPosZ[i] - centerPos[2];
+        if (dz < 0.0f) dz = -dz;
+        if (dz > 3.5f) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 #ifdef __cplusplus
 }
 #endif

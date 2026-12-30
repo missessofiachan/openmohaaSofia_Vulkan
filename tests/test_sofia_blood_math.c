@@ -301,6 +301,52 @@ int main(void)
         }
     }
 
+    /* Corpse blood pools: tier probabilities, ease-out growth, stair/ledge footprint */
+    {
+        uint32_t rng = 0x99887766u;
+        int      lightSpawns = 0, heavySpawns = 0, s, lastSoak = -1;
+        for (s = 0; s < 300; s++) {
+            sofia_blood_corpse_plan_t pl, ph;
+            SofiaBlood_PlanCorpsePool(SOFIA_BLOOD_TIER_LIGHT, 1.0f, lastSoak, &rng, &pl);
+            SofiaBlood_PlanCorpsePool(SOFIA_BLOOD_TIER_HEAVY, 1.0f, lastSoak, &rng, &ph);
+            if (pl.shouldSpawn) {
+                lightSpawns++;
+                assert(pl.maxRadius <= 32.0f && pl.startRadius < pl.maxRadius);
+                assert(pl.soakVariant != lastSoak);
+                lastSoak = pl.soakVariant;
+            }
+            if (ph.shouldSpawn) {
+                heavySpawns++;
+                assert(ph.maxRadius <= 32.0f && ph.startRadius < ph.maxRadius);
+            }
+        }
+        assert(lightSpawns < heavySpawns);
+
+        {
+            sofia_blood_corpse_eval_t e0 = SofiaBlood_EvalCorpsePool(0.5f, 1.5f, 8.0f, 4.0f, 20.0f, 0.82f);
+            sofia_blood_corpse_eval_t e1 = SofiaBlood_EvalCorpsePool(3.5f, 1.5f, 8.0f, 4.0f, 20.0f, 0.82f);
+            sofia_blood_corpse_eval_t e2 = SofiaBlood_EvalCorpsePool(12.0f, 1.5f, 8.0f, 4.0f, 20.0f, 0.82f);
+            assert(e0.active == 0);
+            assert(e1.active == 1 && e2.active == 1);
+            assert(e1.radius > 4.0f && e1.radius < e2.radius && fabsf(e2.radius - 20.0f) < 1e-4f);
+            assert(e1.oxidation > e2.oxidation && fabsf(e2.oxidation - 0.82f) < 1e-4f);
+        }
+
+        {
+            float cN[3] = {0.0f, 0.0f, 1.0f}, cP[3] = {0.0f, 0.0f, 10.0f};
+            int   cHit[4] = {1, 1, 1, 1};
+            float cNZ[4]  = {1.0f, 1.0f, 1.0f, 1.0f};
+            float cZ[4]   = {10.0f, 10.5f, 9.5f, 10.0f};
+            assert(SofiaBlood_ValidatePoolFootprint(1, 0, cN, cP, cHit, cNZ, cZ) == 1);
+            assert(SofiaBlood_ValidatePoolFootprint(1, SURF_SKY, cN, cP, cHit, cNZ, cZ) == 0);
+            cN[2] = 0.70f;
+            assert(SofiaBlood_ValidatePoolFootprint(1, 0, cN, cP, cHit, cNZ, cZ) == 0);
+            cN[2] = 1.0f;
+            cZ[2] = 4.0f; /* 6-unit stair drop */
+            assert(SofiaBlood_ValidatePoolFootprint(1, 0, cN, cP, cHit, cNZ, cZ) == 0);
+        }
+    }
+
     printf("test_sofia_blood_math: all tests passed!\n");
     return 0;
 }
