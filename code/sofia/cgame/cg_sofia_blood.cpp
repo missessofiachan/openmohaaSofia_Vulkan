@@ -566,7 +566,7 @@ extern "C" void CG_SofiaBlood_AddMist(void)
             CrossProduct(pool->normal, axisRight, axisUp);
             VectorScale(axisRight, ev.radius, rVec);
             VectorScale(axisUp, ev.radius, uVec);
-            VectorMA(pool->origin, 0.35f, pool->normal, center);
+            VectorMA(pool->origin, 1.25f, pool->normal, center);
 
             VectorSubtract(center, rVec, pVerts[0].xyz);
             VectorAdd(pVerts[0].xyz, uVec, pVerts[0].xyz);
@@ -668,15 +668,15 @@ extern "C" void CG_SofiaBlood_AddMist(void)
 
                     VectorSet(traceStart, bootPos[0], bootPos[1], bootPos[2] + 18.0f);
                     VectorSet(traceEnd,   bootPos[0], bootPos[1], bootPos[2] - 36.0f);
-                    CG_Trace(&trC, traceStart, vec3_origin, vec3_origin, traceEnd, ps->clientNum, MASK_SOLID, qfalse, qfalse, "SofiaFootC");
+                    CG_Trace(&trC, traceStart, vec3_origin, vec3_origin, traceEnd, ps->clientNum, MASK_SOLID, qfalse, qtrue, "SofiaFootC");
 
                     VectorSet(traceStart, bootPos[0] + fwdX * 5.5f, bootPos[1] + fwdY * 5.5f, bootPos[2] + 18.0f);
                     VectorSet(traceEnd,   bootPos[0] + fwdX * 5.5f, bootPos[1] + fwdY * 5.5f, bootPos[2] - 36.0f);
-                    CG_Trace(&trT, traceStart, vec3_origin, vec3_origin, traceEnd, ps->clientNum, MASK_SOLID, qfalse, qfalse, "SofiaFootT");
+                    CG_Trace(&trT, traceStart, vec3_origin, vec3_origin, traceEnd, ps->clientNum, MASK_SOLID, qfalse, qtrue, "SofiaFootT");
 
                     VectorSet(traceStart, bootPos[0] - fwdX * 5.5f, bootPos[1] - fwdY * 5.5f, bootPos[2] + 18.0f);
                     VectorSet(traceEnd,   bootPos[0] - fwdX * 5.5f, bootPos[1] - fwdY * 5.5f, bootPos[2] - 36.0f);
-                    CG_Trace(&trH, traceStart, vec3_origin, vec3_origin, traceEnd, ps->clientNum, MASK_SOLID, qfalse, qfalse, "SofiaFootH");
+                    CG_Trace(&trH, traceStart, vec3_origin, vec3_origin, traceEnd, ps->clientNum, MASK_SOLID, qfalse, qtrue, "SofiaFootH");
 
                     if (SofiaBlood_ValidateBootSurface(
                             trC.fraction < 1.0f, trC.surfaceFlags, trC.plane.normal, trC.endpos,
@@ -749,7 +749,7 @@ extern "C" void CG_SofiaBlood_AddMist(void)
                 CrossProduct(fp->normal, fRight, fwd);
                 VectorNormalize(fwd);
 
-                VectorMA(fp->origin, 0.30f, fp->normal, center);
+                VectorMA(fp->origin, 1.0f, fp->normal, center);
                 VectorScale(fwd, fp->halfSize, fVec);
                 VectorScale(fRight, fp->halfSize, rVec);
 
