@@ -913,7 +913,7 @@ static inline int CG_SofiaBlood_ShouldTriggerLensFleck(
         tier == SOFIA_BLOOD_TIER_ORDNANCE) {
         return 1;
     }
-    return (distToCam < 96.0f) ? 1 : 0;
+    return (distToCam < 56.0f) ? 1 : 0;
 }
 
 static inline float CG_SofiaBlood_ClampLensAlpha(float scale)

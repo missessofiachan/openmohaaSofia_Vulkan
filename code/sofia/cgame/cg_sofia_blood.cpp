@@ -355,6 +355,32 @@ extern "C" void CG_SofiaBlood_RegisterMedia(void)
     CG_SofiaBlood_Reset();
 }
 
+static void CG_SofiaBlood_GetCorpseAnchor(int entNum, vec3_t outPos)
+{
+    centity_t   *cent = &cg_entities[entNum];
+    refEntity_t *pREnt;
+    dtiki_t     *tiki;
+    int          iTag = -1;
+
+    VectorCopy(cent->lerpOrigin, outPos);
+    pREnt = cgi.R_GetRenderEntity(entNum);
+    tiki  = (cent->currentState.modelindex > 0)
+                ? cgi.R_Model_GetHandle(cgs.model_draw[cent->currentState.modelindex])
+                : NULL;
+    if (pREnt && tiki) {
+        iTag = cgi.Tag_NumForName(tiki, "Bip01 Pelvis");
+        if (iTag < 0) iTag = cgi.Tag_NumForName(tiki, "Bip01 Spine");
+        if (iTag < 0) iTag = cgi.Tag_NumForName(tiki, "Bip01 Spine1");
+        if (iTag >= 0) {
+            orientation_t oTag = cgi.TIKI_Orientation(pREnt, iTag);
+            int           i;
+            for (i = 0; i < 3; i++) {
+                VectorMA(outPos, oTag.origin[i], pREnt->axis[i], outPos);
+            }
+        }
+    }
+}
+
 extern "C" void CG_SofiaBlood_AddMist(void)
 {
     int        i;
@@ -400,7 +426,7 @@ extern "C" void CG_SofiaBlood_AddMist(void)
                     if (!s_corpseCandidates[p].active) {
                         s_corpseCandidates[p].active        = 1;
                         s_corpseCandidates[p].entNum        = entNum;
-                        VectorCopy(cg_entities[entNum].lerpOrigin, s_corpseCandidates[p].lastOrigin);
+                        CG_SofiaBlood_GetCorpseAnchor(entNum, s_corpseCandidates[p].lastOrigin);
                         s_corpseCandidates[p].settleStartMs = cg.time;
                         s_corpseCandidates[p].tier          = s_lastWoundTier;
                         break;
@@ -415,7 +441,7 @@ extern "C" void CG_SofiaBlood_AddMist(void)
             if (!cand->active) {
                 continue;
             }
-            VectorCopy(cg_entities[cand->entNum].lerpOrigin, curOrg);
+            CG_SofiaBlood_GetCorpseAnchor(cand->entNum, curOrg);
             VectorSubtract(curOrg, cand->lastOrigin, delta);
             if (VectorLength(delta) > 2.0f) {
                 VectorCopy(curOrg, cand->lastOrigin);
