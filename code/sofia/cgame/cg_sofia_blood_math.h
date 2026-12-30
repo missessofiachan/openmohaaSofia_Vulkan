@@ -913,14 +913,14 @@ static inline int CG_SofiaBlood_ShouldTriggerLensFleck(
         tier == SOFIA_BLOOD_TIER_ORDNANCE) {
         return 1;
     }
-    return (distToCam < 56.0f) ? 1 : 0;
+    return (distToCam < 96.0f) ? 1 : 0;
 }
 
 static inline float CG_SofiaBlood_ClampLensAlpha(float scale)
 {
-    float a = 0.55f * CG_SofiaBlood_ClampScale(scale);
-    if (a < 0.32f) return 0.32f;
-    if (a > 0.72f) return 0.72f;
+    float a = 0.68f * CG_SofiaBlood_ClampScale(scale);
+    if (a < 0.45f) return 0.45f;
+    if (a > 0.85f) return 0.85f;
     return a;
 }
 
@@ -1146,6 +1146,146 @@ static inline int SofiaBlood_ValidatePoolFootprint(
         if (dz > 3.5f) {
             return 0;
         }
+    }
+    return 1;
+}
+
+/* --------------------------------------------------------------------------
+ * Restrained Blood Footprints (Fresh Corpse Pools Only)
+ * -------------------------------------------------------------------------- */
+
+#define SOFIA_BLOOD_MAX_FOOTPRINTS 32
+
+static inline int SofiaBlood_CheckPoolStep(
+    const float playerPos[3],
+    int         onGround,
+    int         inWater,
+    const float poolPos[3],
+    float       poolRadius,
+    float       poolAgeSec,
+    float       maxWetAgeSec)
+{
+    float dx, dy, dz, maxR;
+    if (!playerPos || !poolPos || !onGround || inWater) {
+        return 0;
+    }
+    if (poolRadius < 4.0f || poolAgeSec < 0.0f || poolAgeSec > maxWetAgeSec) {
+        return 0;
+    }
+    dz = playerPos[2] - poolPos[2];
+    if (dz < 0.0f) dz = -dz;
+    if (dz > 28.0f) {
+        return 0;
+    }
+    dx   = playerPos[0] - poolPos[0];
+    dy   = playerPos[1] - poolPos[1];
+    maxR = poolRadius + 10.0f;
+    return (dx * dx + dy * dy) <= (maxR * maxR);
+}
+
+static inline float SofiaBlood_EvalFootprintStep(
+    int   remainingSteps,
+    int   isSoftSurface,
+    float bloodScale,
+    int  *outNextSteps)
+{
+    static const float kStepAlpha[7] = {0.0f, 0.14f, 0.22f, 0.34f, 0.48f, 0.62f, 0.78f};
+    int                idx           = remainingSteps;
+    int                nextSteps;
+    float              alpha;
+
+    if (idx <= 0) {
+        if (outNextSteps) *outNextSteps = 0;
+        return 0.0f;
+    }
+    if (idx > 6) idx = 6;
+
+    alpha = kStepAlpha[idx] * CG_SofiaBlood_ClampScale(bloodScale);
+    if (alpha > 0.85f) {
+        alpha = 0.85f;
+    }
+
+    nextSteps = remainingSteps - (isSoftSurface && remainingSteps > 2 ? 2 : 1);
+    if (nextSteps < 0) nextSteps = 0;
+    if (outNextSteps) {
+        *outNextSteps = nextSteps;
+    }
+    return alpha;
+}
+
+static inline void SofiaBlood_ComputeBootPose(
+    const float playerOrigin[3],
+    const float velXY[2],
+    float       fallbackYawDeg,
+    int         isRightFoot,
+    float       bloodScale,
+    uint32_t   *rngState,
+    float       outPos[3],
+    float      *outYawDeg,
+    float      *outHalfSize)
+{
+    float speedSq, yawDeg, yawRad, splay, sideSign, rightX, rightY, halfSize;
+
+    if (!playerOrigin || !velXY || !rngState || !outPos || !outYawDeg || !outHalfSize) {
+        return;
+    }
+
+    speedSq = velXY[0] * velXY[0] + velXY[1] * velXY[1];
+    if (speedSq >= 25.0f) {
+        yawDeg = atan2f(velXY[1], velXY[0]) * (180.0f / 3.14159265f);
+    } else {
+        yawDeg = fallbackYawDeg;
+    }
+
+    yawRad   = yawDeg * (3.14159265f / 180.0f);
+    sideSign = isRightFoot ? -1.0f : 1.0f;
+    /* Perpendicular right/left vector in XY */
+    rightX   = -sinf(yawRad);
+    rightY   =  cosf(yawRad);
+
+    outPos[0] = playerOrigin[0] + rightX * (5.2f * sideSign);
+    outPos[1] = playerOrigin[1] + rightY * (5.2f * sideSign);
+    outPos[2] = playerOrigin[2];
+
+    splay      = (isRightFoot ? -4.0f : 4.0f) + CG_SofiaBlood_RandRange(rngState, -3.0f, 3.0f);
+    *outYawDeg = yawDeg + splay;
+
+    halfSize = CG_SofiaBlood_RandRange(rngState, 6.2f, 7.2f) *
+               (0.85f + 0.15f * CG_SofiaBlood_ClampScale(bloodScale));
+    if (halfSize > 9.5f) {
+        halfSize = 9.5f;
+    }
+    *outHalfSize = halfSize;
+}
+
+static inline int SofiaBlood_ValidateBootSurface(
+    int         centerHit,
+    int         centerSurfFlags,
+    const float centerNormal[3],
+    const float centerPos[3],
+    int         toeHit,
+    float       toeNormalZ,
+    float       toePosZ,
+    int         heelHit,
+    float       heelNormalZ,
+    float       heelPosZ)
+{
+    float dzToe, dzHeel;
+    if (!centerHit || !centerNormal || !centerPos || !toeHit || !heelHit) {
+        return 0;
+    }
+    if (centerSurfFlags & (SURF_SKY | SURF_NOIMPACT | SURF_NODRAW | SURF_NOMARKS)) {
+        return 0;
+    }
+    if (centerNormal[2] < 0.85f || toeNormalZ < 0.85f || heelNormalZ < 0.85f) {
+        return 0;
+    }
+    dzToe = toePosZ - centerPos[2];
+    if (dzToe < 0.0f) dzToe = -dzToe;
+    dzHeel = heelPosZ - centerPos[2];
+    if (dzHeel < 0.0f) dzHeel = -dzHeel;
+    if (dzToe > 2.5f || dzHeel > 2.5f) {
+        return 0;
     }
     return 1;
 }

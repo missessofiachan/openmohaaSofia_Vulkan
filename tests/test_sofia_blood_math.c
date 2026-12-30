@@ -292,8 +292,8 @@ int main(void)
         uint32_t rng = 0x2468ACE0u;
         int      lastLens = -1, i;
         assert(SOFIA_BLOOD_LENS_VARIANTS == 8);
-        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(0.25f) - 0.32f) < 1e-6f);
-        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(3.0f) - 0.72f) < 1e-6f);
+        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(0.25f) - 0.45f) < 1e-6f);
+        assert(fabsf(CG_SofiaBlood_ClampLensAlpha(3.0f) - 0.85f) < 1e-6f);
         for (i = 0; i < 40; i++) {
             int v = CG_SofiaBlood_PickShaderVariant(SOFIA_BLOOD_LENS_VARIANTS, lastLens, &rng);
             assert(v >= 0 && v < SOFIA_BLOOD_LENS_VARIANTS && v != lastLens);
@@ -344,6 +344,41 @@ int main(void)
             cN[2] = 1.0f;
             cZ[2] = 4.0f; /* 6-unit stair drop */
             assert(SofiaBlood_ValidatePoolFootprint(1, 0, cN, cP, cHit, cNZ, cZ) == 0);
+        }
+
+        /* Restrained blood footprints from fresh corpse pools */
+        {
+            float pPos[3] = {5.0f, 0.0f, 10.0f};
+            float poolPos[3] = {0.0f, 0.0f, 10.0f};
+            float velXY[2] = {100.0f, 0.0f};
+            float outPosL[3], outPosR[3], yawL = 0.0f, yawR = 0.0f, hs = 0.0f;
+            uint32_t fRng = 0x12345u;
+            int nextS = 0;
+            float a6, a5, a1, aSoft;
+            float cN[3] = {0.0f, 0.0f, 1.0f}, cP[3] = {0.0f, 0.0f, 10.0f};
+
+            assert(SofiaBlood_CheckPoolStep(pPos, 1, 0, poolPos, 16.0f, 10.0f, 45.0f) == 1);
+            assert(SofiaBlood_CheckPoolStep(pPos, 1, 0, poolPos, 16.0f, 50.0f, 45.0f) == 0);
+            assert(SofiaBlood_CheckPoolStep(pPos, 0, 0, poolPos, 16.0f, 10.0f, 45.0f) == 0);
+            assert(SofiaBlood_CheckPoolStep(pPos, 1, 1, poolPos, 16.0f, 10.0f, 45.0f) == 0);
+
+            a6 = SofiaBlood_EvalFootprintStep(6, 0, 1.0f, &nextS);
+            assert(nextS == 5 && a6 <= 0.85f && a6 > 0.70f);
+            a5 = SofiaBlood_EvalFootprintStep(5, 0, 1.0f, &nextS);
+            assert(nextS == 4 && a5 < a6);
+            a1 = SofiaBlood_EvalFootprintStep(1, 0, 1.0f, &nextS);
+            assert(nextS == 0 && a1 < a5 && a1 > 0.0f);
+            aSoft = SofiaBlood_EvalFootprintStep(6, 1, 1.0f, &nextS);
+            assert(nextS == 4 && aSoft == a6);
+
+            SofiaBlood_ComputeBootPose(pPos, velXY, 90.0f, 0, 1.0f, &fRng, outPosL, &yawL, &hs);
+            SofiaBlood_ComputeBootPose(pPos, velXY, 90.0f, 1, 1.0f, &fRng, outPosR, &yawR, &hs);
+            assert(outPosL[1] > pPos[1] && outPosR[1] < pPos[1]);
+            assert(hs >= 5.0f && hs <= 9.5f);
+
+            assert(SofiaBlood_ValidateBootSurface(1, 0, cN, cP, 1, 1.0f, 10.5f, 1, 1.0f, 9.5f) == 1);
+            assert(SofiaBlood_ValidateBootSurface(1, SURF_SKY, cN, cP, 1, 1.0f, 10.0f, 1, 1.0f, 10.0f) == 0);
+            assert(SofiaBlood_ValidateBootSurface(1, 0, cN, cP, 1, 1.0f, 14.0f, 1, 1.0f, 10.0f) == 0);
         }
     }
 
