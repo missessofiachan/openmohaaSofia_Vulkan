@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // weaputils.cpp: General Weapon Utility Functions
 
 #include "g_phys.h"
+#include "../sofia/game/g_sofia_ballistics.h"
 #include "g_spawn.h"
 #include "weaputils.h"
 #include "specialfx.h"
@@ -2185,6 +2186,15 @@ float BulletAttack(
 
     lastSurfaceFlags = 0;
     iNumHit          = 0;
+
+#if USE_SOFIA_BALLISTICS
+    if (G_SofiaBallistics_FireBullet(
+            start, vBarrel, dir, right, up, range, damage, bulletlarge, knockback,
+            dflags, meansofdeath, spread, count, owner, iTracerFrequency, piTracerCount,
+            bulletthroughwood, bulletthroughmetal, weap, tracerspeed)) {
+        return 0.0f;
+    }
+#endif
 
     if (g_protocol >= protocol_e::PROTOCOL_MOHTA_MIN) {
         bulletbits = 2;

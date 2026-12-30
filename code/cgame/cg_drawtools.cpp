@@ -1380,6 +1380,7 @@ void CG_DrawCrosshair()
     //  Use R_RegisterShaderNoMip, as it's UI stuff
 
     if (cgs.gametype != GT_FFA) {
+        int targetRelation = 0; /* 0 = none, 1 = friendly, 2 = enemy */
         AngleVectorsLeft(cg.refdefViewAngles, forward, NULL, NULL);
 
         VectorMA(cg.refdef.vieworg, 8192, forward, end);
@@ -1405,6 +1406,7 @@ void CG_DrawCrosshair()
             if (((myFlags & EF_ALLIES) && (friendEnt->currentState.eFlags & EF_ALLIES))
                 || ((myFlags & EF_AXIS) && (friendEnt->currentState.eFlags & EF_AXIS))) {
                 // friend
+                targetRelation = 1;
                 if (cg.snap->ps.stats[STAT_CROSSHAIR]) {
                     shader = cgi.R_RegisterShaderNoMip(cg_crosshair_friend->string);
                     if (!shader) {
@@ -1413,8 +1415,14 @@ void CG_DrawCrosshair()
                         shader = cgi.R_RegisterShaderNoMip(cg_crosshair->string);
                     }
                 }
-            } else {
+            } else if (((myFlags & EF_ALLIES) && (friendEnt->currentState.eFlags & EF_AXIS))
+                       || ((myFlags & EF_AXIS) && (friendEnt->currentState.eFlags & EF_ALLIES))) {
                 // enemy
+                targetRelation = 2;
+                if (cg.snap->ps.stats[STAT_CROSSHAIR]) {
+                    shader = cgi.R_RegisterShaderNoMip(cg_crosshair->string);
+                }
+            } else {
                 if (cg.snap->ps.stats[STAT_CROSSHAIR]) {
                     shader = cgi.R_RegisterShaderNoMip(cg_crosshair->string);
                 }
@@ -1424,10 +1432,17 @@ void CG_DrawCrosshair()
                 shader = cgi.R_RegisterShaderNoMip(cg_crosshair->string);
             }
         }
+
+        if (CG_SofiaCrosshair_Draw(targetRelation)) {
+            return;
+        }
     } else {
         // FFA
         if (cg.snap->ps.stats[STAT_CROSSHAIR]) {
             shader = cgi.R_RegisterShaderNoMip(cg_crosshair->string);
+        }
+        if (CG_SofiaCrosshair_Draw(0)) {
+            return;
         }
     }
 
@@ -1527,6 +1542,7 @@ CG_Draw2D
 void CG_Draw2D(void)
 {
     CG_UpdateCountdown();
+    CG_SofiaBlood_Draw2D();
     CG_DrawZoomOverlay();
     CG_DrawLagometer();
     CG_HudDrawElements();

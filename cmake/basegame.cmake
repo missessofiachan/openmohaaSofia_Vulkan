@@ -15,6 +15,7 @@ file(GLOB_RECURSE BG_SOURCES
 file(GLOB_RECURSE CGAME_SOURCES
     ${SOURCE_DIR}/cgame/*.c ${SOURCE_DIR}/cgame/*.cpp
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_blood.cpp
+    ${SOURCE_DIR}/sofia/cgame/cg_sofia_crosshair.cpp
 )
 
 set(CGAME_BINARY_SOURCES)
@@ -22,6 +23,7 @@ set(CGAME_QVM_SOURCES)
 
 file(GLOB_RECURSE GAME_SOURCES
     ${SOURCE_DIR}/fgame/*.c ${SOURCE_DIR}/fgame/*.cpp
+    ${SOURCE_DIR}/sofia/game/g_sofia_ballistics.cpp
     ${SOURCE_DIR}/script/*.c ${SOURCE_DIR}/script/*.cpp
 	${SOURCE_DIR}/parser/parsetree.cpp
 )

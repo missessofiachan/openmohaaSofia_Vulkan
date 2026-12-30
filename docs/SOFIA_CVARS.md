@@ -37,6 +37,19 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | :--- | :--- | :--- | :--- |
 | `cg_sofiaBlood` | `1` | `0` / `1` | Client-side blood splatter decals and red hit-mist puffs on flesh impacts. |
 | `cg_sofiaBloodScale` | `1.0` | `0.25`–`3.0` | Blood splatter decal and hit-mist size multiplier. |
+| `cg_sofiaCrosshairSpread` | `1` | `0` / `1` | Dynamic tactical crosshair showing real-time ballistic spread and bloom. |
+| `cg_sofiaCrosshairColor` | `1` | `0` / `1` | Color dynamic crosshair green on friendly and red on enemy (`0` = neutral). |
+
+## Ballistics (`g_sofiaBallistics`)
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `g_sofiaBallistics` | `1` | `0` / `1` | Non-hitscan realistic ballistics for players, AI, and turrets (`0` = vanilla hitscan). |
+| `g_sofiaBallisticsPlayer` | `1` | `0` / `1` | Enable non-hitscan ballistics for player and player-operated turrets. |
+| `g_sofiaBallisticsAI` | `1` | `0` / `1` | Enable non-hitscan ballistics for AI/NPCs and AI-operated turrets. |
+| `g_sofiaBallisticsBloom` | `1` | `0` / `1` | Dynamic movement, stance, ADS, and sustained-fire bloom. |
+| `g_sofiaBallisticsPenetration` | `1` | `0` / `1` | Surface-aware material penetration and shallow-angle ricochet. |
+| `g_sofiaBallisticsTracers` | `1` | `0` / `1` | Physical bullet flight tracer streaks. |
 
 ## Audio (OpenAL Soft EFX)
 

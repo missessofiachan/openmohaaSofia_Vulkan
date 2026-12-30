@@ -69,6 +69,16 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "cg_sofiaBlood",        "1", CVAR_ARCHIVE, "0/1: Blood splatter decals on walls and floors from flesh impacts" },
     { "cg_sofiaBloodScale",   "1.0", CVAR_ARCHIVE, "0.25-3.0: Blood splatter decal size multiplier" },
 #endif
+#if USE_SOFIA_BALLISTICS
+    { "cg_sofiaCrosshairSpread", "1", CVAR_ARCHIVE, "0/1: Dynamic tactical crosshair showing real-time ballistic spread and bloom" },
+    { "cg_sofiaCrosshairColor",  "1", CVAR_ARCHIVE, "0/1: Color dynamic crosshair green on friendly and red on enemy (0=neutral)" },
+    { "g_sofiaBallistics",    "1", CVAR_ARCHIVE, "0/1: Non-hitscan realistic ballistics for players, AI, and turrets" },
+    { "g_sofiaBallisticsPlayer", "1", CVAR_ARCHIVE, "0/1: Enable non-hitscan ballistics for player and player-operated turrets" },
+    { "g_sofiaBallisticsAI",  "1", CVAR_ARCHIVE, "0/1: Enable non-hitscan ballistics for AI/NPCs and AI-operated turrets" },
+    { "g_sofiaBallisticsBloom", "1", CVAR_ARCHIVE, "0/1: Dynamic movement, stance, ADS, and sustained-fire bloom" },
+    { "g_sofiaBallisticsPenetration", "1", CVAR_ARCHIVE, "0/1: Surface-aware material penetration and shallow-angle ricochet" },
+    { "g_sofiaBallisticsTracers", "1", CVAR_ARCHIVE, "0/1: Physical bullet flight tracer streaks" },
+#endif
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {

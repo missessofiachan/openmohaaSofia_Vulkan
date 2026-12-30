@@ -26,4 +26,8 @@
 #define USE_SOFIA_QOL 1
 #endif
 
+#ifndef USE_SOFIA_BALLISTICS
+#define USE_SOFIA_BALLISTICS 1
+#endif
+
 #endif /* SOFIA_CONFIG_H */

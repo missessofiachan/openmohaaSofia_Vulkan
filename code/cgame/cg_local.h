@@ -476,6 +476,7 @@ extern "C" {
     extern cvar_t *cg_acidtrip;
     extern cvar_t *cg_hud;
 #include "../sofia/cgame/cg_sofia_blood.h"
+#include "../sofia/cgame/cg_sofia_crosshair.h"
     extern cvar_t *cg_huddraw_force;
     extern cvar_t *cg_drawsvlag;
     extern cvar_t *cg_crosshair;

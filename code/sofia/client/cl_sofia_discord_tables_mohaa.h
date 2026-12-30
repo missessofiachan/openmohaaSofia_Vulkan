@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "../qcommon/sofia_weapon_registry.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -424,6 +425,7 @@ static const sofiaMohaaWeaponEntry_t s_sofiaMohaaWeaponTable[] = {
     /* Automatic Rifles, Shotgun, MGs & Anti-Tank */
     { "bar",                 "M1918A2 BAR",               "U.S. Automatic Rifle, Cal. .30, M1918A2",           NULL,               "wpn_rifle",   0, 0, 0 },
     { "mp44",                "StG 44",                    "Sturmgewehr 44 (MP 44)",                            NULL,               "wpn_rifle",   0, 0, 0 },
+    { "fg42",                "FG 42",                     "Fallschirmj\xC3\xA4gergewehr 42",                   NULL,               "wpn_rifle",   0, 0, 0 },
     { "shotgun",             "Winchester M12",            "Winchester Model 1912 Trench Gun",                  NULL,               "wpn_rifle",   0, 0, 0 },
     { "uk_w_vickers",        "Vickers-Berthier Mk III",   "Vickers-Berthier Light Machine Gun Mk III",         NULL,               "wpn_rifle",   0, 0, 0 },
     { "it_w_breda",          "Breda Modello 30",          "Fucile Mitragliatore Breda Modello 30",             NULL,               "wpn_rifle",   0, 0, 0 },
@@ -453,11 +455,13 @@ static const sofiaMohaaWeaponEntry_t s_sofiaMohaaWeaponTable[] = {
     { "breda38",             "Breda Mod. 38",             "Mitragliatrice Breda Modello 38",                   "\xF0\x9F\x94\xAB", "wpn_turret",  1, 0, 0 },
     { "it_w_breda38",        "Breda Mod. 38",             "Mitragliatrice Breda Modello 38",                   "\xF0\x9F\x94\xAB", "wpn_turret",  1, 0, 0 },
     { "dtm",                 "DTM",                       "7.62mm Degtyaryov Tank Machine Gun (DTM)",          "\xF0\x9F\x94\xAB", "wpn_turret",  1, 0, 0 },
+    { "t34_dtm",             "DTM",                       "7.62mm Degtyaryov Tank Machine Gun (DTM)",          "\xF0\x9F\x94\xAB", "wpn_turret",  1, 0, 0 },
     { "tank_dtm",            "DTM",                       "7.62mm Degtyaryov Tank Machine Gun (DTM)",          "\xF0\x9F\x94\xAB", "wpn_turret",  1, 0, 0 },
     { "spzb41",              "2.8 cm sPzB 41",            "2.8 cm schwere Panzerb\xC3\xBC""chse 41",             "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "halftrack_at",        "2.8 cm sPzB 41",            "2.8 cm schwere Panzerb\xC3\xBC""chse 41",             "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "flak88",              "8.8 cm FlaK 36",            "8.8 cm Flugabwehrkanone 36",                        "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
     { "flakvierling",        "Flakvierling 38",           "2 cm Flakvierling 38",                              "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
+    { "p_aagun_cannon",      "Flakvierling 38",           "2 cm Flakvierling 38",                              "\xF0\x9F\x92\xA5", "wpn_heavy",   1, 0, 0 },
 
     /* In-game CS_WEAPONS display-name aliases */
     { "colt 45",                "Colt M1911A1",            "U.S. Pistol, Automatic, Cal. .45, M1911A1",         "\xF0\x9F\x94\xAB", "wpn_pistol",  0, 0, 0 },
