@@ -143,9 +143,11 @@ These settings are shared across expansions. The SP and MP master switches are i
 | `s_sofiaOcclusion` | `1` | `0` / `1` | 5-ray OpenAL EFX low-pass occlusion. |
 | `s_sofiaOcclusionStrength` | `0.25` | `0.0`–`1.5` | Occlusion low-pass damping strength. |
 | `s_sofiaOcclusionDoors` | `1` | `0` / `1` | Trace dynamic doors in occlusion. |
+| `s_sofiaOcclusionDebug` | `0` | `0` / `1` | Print occlusion diagnostics to the console. |
 | `s_sofiaHRTF` | `1` | `0` / `1` | OpenAL Soft HRTF binaural spatialization. |
 | `s_sofiaReverb` | `1` | `0` / `1` | 14-ray geometry-driven EAXREVERB. |
 | `s_sofiaReverbStrength` | `1.0` | `0.0`–`1.5` | Reverb wet gain multiplier. |
+| `s_sofiaReverbDebug` | `0` | `0` / `1` | Print reverb diagnostics to the console. |
 | `s_sofiaAirAbsorption` | `1` | `0` / `1` | Distance HF air absorption. |
 | `s_sofiaDiffraction` | `1` | `0` / `1` | Virtual doorway/corner diffraction. |
 | `s_sofiaMicroVar` | `1` | `0` / `1` | Anti-repetition pitch/gain micro-variation. |

@@ -94,6 +94,11 @@ int main(void)
 #if USE_SOFIA_AUDIO
     assert(strstr(contents, "seta s_sofiaVoiceClarity \"0\"") != NULL);
     assert(strstr(contents, "seta s_sofiaTinnitus \"0\"") != NULL);
+    assert(strstr(contents, "seta s_sofiaOcclusionDebug \"0\"") != NULL);
+    assert(strstr(contents, "seta s_sofiaReverbDebug \"0\"") != NULL);
+#else
+    assert(strstr(contents, "seta s_sofiaOcclusionDebug ") == NULL);
+    assert(strstr(contents, "seta s_sofiaReverbDebug ") == NULL);
 #endif
 #if USE_SOFIA_AI
     assert(strstr(contents, "// --- Sofia AI ---\nseta g_sofiaAiMP \"0\"") != NULL);
