@@ -191,3 +191,26 @@ been verified.
 | Per-map reverb overrides | Optional validated data files implemented; parser tested, gameplay unverified. |
 | Projectile Doppler | Not implemented. |
 | Async audio preload | Not implemented. |
+
+Done in OpenMoHAA
+Occlusion and reverb
+
+Door cache detects fractional movement and rotation; active traces remain synchronous.
+Occlusion transitions are smoothed over 100 ms.
+Underwater muffling works for non-exempt 3D sounds with EFX, even when geometry occlusion is off.
+Fixed reverb parameter order and capped outdoor decay.
+Added optional, validated per-map reverb override files.
+Added indoor muffling for recognized 3D rain/wind loops and material-based reverb coloration for recognized footsteps. Both have coverage limitations.
+Sound and devices
+
+Blast ducking now uses strongest-hit hold and smooth release, including ambient-loop gain ducking.
+Added optional s_sofiaTinnitus 1; it defaults off.
+Connected micro-variation for new 3D sounds; recognized dialogue varies by at most ±3%.
+Added s_sofiaVoiceClarity 1, default off: a dialogue gain boost after combat, not presence EQ.
+Added live HRTF switching where supported, debounced disconnect/default-device handling, resampler fallback guards, limiter-status logging, and a safer s_sofia_reopen.
+Loop phase now uses game time.
+Worker and diagnostics
+
+Worker shutdown drains and joins; queue drops are counted and shown by sofia_prof.
+Diffraction reuses existing occlusion probes without additional diffraction rays.
+Existing 2D and listener-entity bypasses were retained. The worker is not connected to live tracing because collision access is not yet thread-safe.
