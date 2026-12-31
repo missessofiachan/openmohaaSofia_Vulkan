@@ -11,6 +11,7 @@
 #include "snd_sofia_worker.h"
 #include "snd_sofia_occlusion_math.h"
 #include "snd_sofia_reverb_math.h"
+#include "../qcommon/com_sofia_profiler.h"
 
 #if defined( USE_OPENAL ) && !defined( _WIN32 )
 
@@ -22,6 +23,8 @@
 #endif
 
 #include <pthread.h>
+#include <limits.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -38,13 +41,18 @@ static pthread_mutex_t g_workerMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_workerCond;
 static pthread_cond_t g_pausedCond;
 static int g_condsInit = 0;
-static int g_threadStarted = 0;
+static atomic_int g_threadStarted = 0;
 static int g_running = 0;
 static int g_paused = 0;
 static int g_inFlight = 0;
 static int g_hasPendingJob = 0;
 static int g_hasCompletedResult = 0;
 static uint32_t g_mapGen = 1u;
+static atomic_uint_fast64_t g_droppedJobs = 0;
+
+static uint64_t SofiaWorker_DroppedJobs( void ) {
+	return (uint64_t)atomic_load_explicit( &g_droppedJobs, memory_order_relaxed );
+}
 
 static sofiaAcousticJobPacket_t g_pendingJob;
 static sofiaAcousticResultPacket_t g_completedResult;
@@ -113,12 +121,13 @@ static int SofiaWorker_TraceRay( const vec3_t start, const vec3_t end, const sof
 	float bestFrac = 1.0f;
 	int i;
 
-	g_checkVal++;
-	if ( g_checkVal <= 0 ) {
+	if ( g_checkVal >= INT_MAX || g_checkVal < 0 ) {
 		if ( g_brushCheck && g_brushCheckCount > 0 ) {
 			memset( g_brushCheck, 0, (size_t)g_brushCheckCount * sizeof( int ) );
 		}
 		g_checkVal = 1;
+	} else {
+		g_checkVal++;
 	}
 
 	CM_RayTraceReadOnly( &tr, start, end, CONTENTS_SOLID, g_brushCheck, g_brushCheckCount, NULL, 0, NULL, 0, g_checkVal );
@@ -232,7 +241,7 @@ static void *SofiaWorker_ThreadMain( void *arg ) {
 		while ( g_running && ( g_paused || !g_hasPendingJob ) ) {
 			pthread_cond_wait( &g_workerCond, &g_workerMutex );
 		}
-		if ( !g_running ) {
+		if ( !g_running && !g_hasPendingJob ) {
 			pthread_mutex_unlock( &g_workerMutex );
 			break;
 		}
@@ -303,6 +312,7 @@ void S_SofiaAcousticsWorker_Init( void ) {
 	pthread_condattr_t attr;
 
 	CM_RegisterMapLifecycleHooks( S_SofiaAcousticsWorker_Pause, S_SofiaAcousticsWorker_Resume );
+	Com_SofiaProfiler_SetAudioDropCounter( SofiaWorker_DroppedJobs );
 
 	if ( g_threadStarted ) {
 		return;
@@ -343,11 +353,13 @@ void S_SofiaAcousticsWorker_Init( void ) {
 		pthread_mutex_lock( &g_workerMutex );
 		g_running = 0;
 		pthread_mutex_unlock( &g_workerMutex );
+		Com_Printf( "Sofia Audio: Failed to start acoustics worker.\n" );
 	}
 }
 
 void S_SofiaAcousticsWorker_Shutdown( void ) {
 	CM_RegisterMapLifecycleHooks( NULL, NULL );
+	Com_SofiaProfiler_SetAudioDropCounter( NULL );
 
 	if ( g_threadStarted ) {
 		pthread_mutex_lock( &g_workerMutex );
@@ -372,24 +384,40 @@ void S_SofiaAcousticsWorker_Shutdown( void ) {
 }
 
 uint32_t S_SofiaAcousticsWorker_GetMapGen( void ) {
-	return g_mapGen;
+	uint32_t mapGen;
+	pthread_mutex_lock( &g_workerMutex );
+	mapGen = g_mapGen;
+	pthread_mutex_unlock( &g_workerMutex );
+	return mapGen;
 }
 
 qboolean S_SofiaAcousticsWorker_TrySubmit( const sofiaAcousticJobPacket_t *job ) {
-	if ( !g_threadStarted || !job ) {
+	qboolean submitted = qfalse;
+	if ( !job ) {
+		return qfalse;
+	}
+	if ( !g_threadStarted ) {
+		atomic_fetch_add_explicit( &g_droppedJobs, 1, memory_order_relaxed );
 		return qfalse;
 	}
 	if ( pthread_mutex_trylock( &g_workerMutex ) != 0 ) {
+		atomic_fetch_add_explicit( &g_droppedJobs, 1, memory_order_relaxed );
 		return qfalse;
 	}
 	if ( !g_paused && g_running ) {
+		if ( g_hasPendingJob ) {
+			atomic_fetch_add_explicit( &g_droppedJobs, 1, memory_order_relaxed );
+		}
 		g_pendingJob = *job;
 		g_pendingJob.mapGen = g_mapGen;
 		g_hasPendingJob = 1;
 		pthread_cond_signal( &g_workerCond );
+		submitted = qtrue;
+	} else {
+		atomic_fetch_add_explicit( &g_droppedJobs, 1, memory_order_relaxed );
 	}
 	pthread_mutex_unlock( &g_workerMutex );
-	return qtrue;
+	return submitted;
 }
 
 qboolean S_SofiaAcousticsWorker_TryConsume( sofiaAcousticResultPacket_t *outResult ) {

@@ -32,6 +32,10 @@
 
 #ifndef USE_SOFIA_OVERLAY
 #define USE_SOFIA_OVERLAY 1
+
+#endif
+#ifndef USE_SOFIA_AI
+#define USE_SOFIA_AI 1
 #endif
 
 #endif /* SOFIA_CONFIG_H */

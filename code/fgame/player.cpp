@@ -1998,6 +1998,8 @@ movecontrolfunc_t Player::MoveStartFuncs[] = {
 
 Player::Player()
 {
+    m_sofiaHealth.initialized = 0;
+    m_sofiaHealth.feedbackUntil = 0.0f;
     //
     // set the entity type
     //
@@ -2448,6 +2450,7 @@ void Player::InitHealth(void)
     }
 
     health = max_health;
+    SofiaHealth_Reset(&m_sofiaHealth, level.time, g_sofiaHealthDelay->value);
 
     // 2.0:
     //  Make sure to clear the heal rate and the dead flag when respawning
@@ -3371,6 +3374,10 @@ void Player::Pain(Event *ev)
 
     if (!damage && !knockdown) {
         return;
+    }
+
+    if (damage > 0.0f) {
+        SofiaHealth_Damaged(&m_sofiaHealth, level.time, g_sofiaHealthDelay->value);
     }
 
     client->ps.stats[STAT_LAST_PAIN] = damage;
@@ -4966,25 +4973,49 @@ void Player::Think(void)
     //
     if (m_fHealRate && !IsDead()) {
         float newrate;
+        const float healthCap = SofiaHealth_PickupCap(
+            max_health, G_SofiaHealthEnabled() ? g_sofiaOverheal->integer : 0);
 
-        if (g_healrate->value && g_gametype->integer != GT_SINGLE_PLAYER) {
-            newrate = max_health * (g_healrate->value / 100.f) * level.frametime;
-            if (newrate >= m_fHealRate) {
+        if (health >= healthCap) {
+            m_fHealRate = 0;
+        } else {
+            if (g_healrate->value && g_gametype->integer != GT_SINGLE_PLAYER) {
+                newrate = max_health * (g_healrate->value / 100.f) * level.frametime;
+                if (newrate >= m_fHealRate) {
+                    newrate     = m_fHealRate;
+                    m_fHealRate = 0;
+                } else {
+                    m_fHealRate -= newrate;
+                }
+            } else {
                 newrate     = m_fHealRate;
                 m_fHealRate = 0;
-            } else {
-                m_fHealRate -= newrate;
             }
-        } else {
-            newrate     = m_fHealRate;
-            m_fHealRate = 0;
-        }
 
-        // heal
-        health += newrate;
-        if (health > max_health) {
-            // make sure it doesn't go above the maximum player health
-            health = max_health;
+            health += newrate;
+            if (health > healthCap) {
+                health = healthCap;
+            }
+        }
+    }
+
+    if (G_SofiaHealthEnabled() && !IsDead() && !IsSpectator()) {
+        const sofiaHealthOptions_t options = {
+            (edict->r.svFlags & SVF_BOT) ? 0 : g_sofiaHealthRegen->integer,
+            g_sofiaOverheal->integer, g_sofiaOverhealDecay->integer, g_sofiaHealthOnlyStill->integer,
+            g_sofiaHealthDelay->value, g_sofiaHealthCap->value, g_sofiaHealthSegment->value,
+            g_sofiaHealthRate->value, g_sofiaOverhealDecayRate->value, g_sofiaOverhealDecayInterval->value,
+            g_sofiaHealthCrouchMult->value, g_sofiaHealthStillMult->value
+        };
+        const bool still = velocity.x * velocity.x + velocity.y * velocity.y < 25.0f;
+        const bool crouching = (client->ps.pm_flags & (PMF_DUCKED | PMF_VIEW_DUCK_RUN | PMF_VIEW_PRONE)) != 0;
+        if (SofiaHealth_Tick(&m_sofiaHealth, level.time, &health, max_health, &options, still, crouching)) {
+            if (g_sofiaHealthVisual->integer) {
+                m_sofiaHealth.feedbackUntil = level.time + 0.35f;
+            }
+            if (g_sofiaHealthSound->integer) {
+                gi.SendServerCommand(client->ps.clientNum, "stufftext \"play sound/items/Health_MedKit_01.wav\"");
+            }
         }
     }
 
@@ -6286,6 +6317,13 @@ void Player::CalcBlend(void)
     // Return if we are completely faded in
     if ((level.m_fade_time <= 0) && (level.m_fade_type == fadein)) {
         client->ps.blend[3] = 0 + damage_alpha;
+        if (G_SofiaHealthEnabled() && g_sofiaHealthVisual->integer &&
+            level.time < m_sofiaHealth.feedbackUntil && damage_alpha <= 0.0f) {
+            client->ps.blend[0] = 0.1f;
+            client->ps.blend[1] = 0.7f;
+            client->ps.blend[2] = 0.2f;
+            client->ps.blend[3] = 0.08f * (m_sofiaHealth.feedbackUntil - level.time) / 0.35f;
+        }
         return;
     }
 

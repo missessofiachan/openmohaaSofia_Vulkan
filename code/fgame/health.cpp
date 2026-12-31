@@ -80,18 +80,20 @@ void Health::PickupHealth(Event *ev)
     }
 
     player = (Player *)other;
+    const float healthCap = SofiaHealth_PickupCap(
+        player->max_health, G_SofiaHealthEnabled() ? g_sofiaOverheal->integer : 0);
 
     if (g_healrate->value && other->IsSubclassOfPlayer()) {
         // Added in OPM
         //  OG doesn't check if the future health will be full
         //  which is problematic as other can pickup the item
         //  will healing
-        if (player->m_fHealRate + player->health >= player->max_health) {
-            // will be healing to 100%
+        if (player->m_fHealRate + player->health >= healthCap) {
+            // already healing to the pickup cap
             return;
         }
     } else {
-        if (player->health >= player->max_health) {
+        if (player->health >= healthCap) {
             return;
         }
     }
@@ -101,21 +103,21 @@ void Health::PickupHealth(Event *ev)
     }
 
     if (g_healrate->value && other->IsSubclassOfPlayer()) {
-        if (player->m_fHealRate + player->health >= player->max_health) {
-            // will be healing to 100%
+        if (player->m_fHealRate + player->health >= healthCap) {
+            // already healing to the pickup cap
             return;
         }
 
         player->m_fHealRate += amount / 100.0 * player->max_health;
-        if (player->m_fHealRate + player->health > player->max_health) {
+        if (player->m_fHealRate + player->health > healthCap) {
             // make sure to not overflow
-            player->m_fHealRate = player->max_health - player->health + 0.1f;
+            player->m_fHealRate = healthCap - player->health + 0.1f;
         }
     } else {
         player->health += amount / 100.0 * player->max_health;
 
-        if (player->health > player->max_health) {
-            player->health = player->max_health;
+        if (player->health > healthCap) {
+            player->health = healthCap;
         }
     }
 

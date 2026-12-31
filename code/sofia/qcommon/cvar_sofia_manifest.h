@@ -4,6 +4,7 @@
 #include "../sofia_config.h"
 #include "../../qcommon/q_shared.h"
 #include "../../qcommon/qcommon.h"
+#include "../game/g_sofia_health.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -46,6 +47,8 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "s_sofiaMicroVar",      "1", CVAR_ARCHIVE, "0/1: Anti-repetition pitch/gain micro-variation" },
     { "s_sofiaSourceRadius",  "1", CVAR_ARCHIVE, "0/1: Volumetric AL_SOFT_source_radius" },
     { "s_sofiaBlastDuck",     "1", CVAR_ARCHIVE, "0/1: Blast concussion ducking" },
+    { "s_sofiaVoiceClarity",  "0", CVAR_ARCHIVE, "0/1: Modest dialogue volume boost after combat sounds" },
+    { "s_sofiaTinnitus",      "0", CVAR_ARCHIVE, "0/1: Brief high-frequency muffling after close explosions" },
 #endif
 #if USE_SOFIA_DISCORD
     { "cl_sofiaDiscordRPC",   "1", CVAR_ARCHIVE, "0/1: Off-thread Discord Rich Presence" },
@@ -94,6 +97,37 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaBallisticsPenetration", "1", CVAR_ARCHIVE, "0/1: Surface-aware material penetration and shallow-angle ricochet" },
     { "g_sofiaBallisticsTracers", "1", CVAR_ARCHIVE, "0/1: Physical bullet flight tracer streaks" },
 #endif
+    { "g_sofiaHealthSP", "1", CVAR_ARCHIVE, "0/1: Enable Sofia health features in single-player" },
+    { "g_sofiaHealthMP", "1", CVAR_ARCHIVE, "0/1: Enable Sofia health features in multiplayer" },
+    { "g_sofiaHealthRegen", "0", CVAR_ARCHIVE, "0=off, 1=full health regeneration, 2=20-percent segments (players only)" },
+    { "g_sofiaOverheal", "0", CVAR_ARCHIVE, "0/1: Health pickups allow up to 200% health, decaying toward normal" },
+    { "g_sofiaHealthDelay", "2.5", CVAR_ARCHIVE, "0-30: Seconds after damage before regeneration" },
+    { "g_sofiaHealthCap", "100", CVAR_ARCHIVE, "1-100: Full-mode regeneration cap as percent of maximum health" },
+    { "g_sofiaHealthSegment", "20", CVAR_ARCHIVE, "1-100: Segment size as percent of maximum health" },
+    { "g_sofiaHealthRate", "0", CVAR_ARCHIVE, "0=RealRTCW tiered rate; 1-100=percent of maximum health per second" },
+    { "g_sofiaHealthOnlyStill", "0", CVAR_ARCHIVE, "0/1: Regenerate only while standing still" },
+    { "g_sofiaHealthStillMult", "1", CVAR_ARCHIVE, "0-5: Regeneration multiplier while standing still" },
+    { "g_sofiaHealthCrouchMult", "1", CVAR_ARCHIVE, "0-5: Regeneration multiplier while crouched or prone" },
+    { "g_sofiaHealthSound", "0", CVAR_ARCHIVE, "0/1: Play a local sound on regeneration" },
+    { "g_sofiaHealthVisual", "0", CVAR_ARCHIVE, "0/1: Show a brief green screen tint on regeneration" },
+    { "g_sofiaOverhealDecay", "-1", CVAR_ARCHIVE, "-1=follow overheal pickups, 0=off, 1=decay independently" },
+    { "g_sofiaOverhealDecayRate", "1", CVAR_ARCHIVE, "0-100: Percent of maximum health lost per decay tick" },
+    { "g_sofiaOverhealDecayInterval", "1", CVAR_ARCHIVE, "0.1-60: Seconds between overheal decay ticks" },
+#if USE_SOFIA_AI
+    { "g_sofiaAiMP", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI for multiplayer bots" },
+    { "g_sofiaAiSP", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI for single-player actors" },
+    { "g_sofiaAiAim", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI aiming" },
+    { "g_sofiaAiPerception", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI perception and memory" },
+    { "g_sofiaAiTactics", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI combat tactics" },
+    { "g_sofiaAiStuck", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI stuck recovery" },
+    { "g_sofiaAiSquad", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI squad coordination" },
+    { "g_sofiaAiReactionMs", "220", CVAR_ARCHIVE, "Base sight reaction delay in milliseconds" },
+    { "g_sofiaAiMemoryMs", "4500", CVAR_ARCHIVE, "Target memory duration in milliseconds" },
+    { "g_sofiaAiSuppression", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI suppression" },
+    { "g_sofiaAiGrenadeFlush", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI grenade coordination" },
+    { "g_sofiaAiBallisticLead", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI ballistic lead" },
+    { "g_sofiaAiDebug", "0", CVAR_ARCHIVE, "0/1: Enable Sofia AI debug output" },
+#endif
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {
@@ -101,6 +135,51 @@ static inline void Cvar_RegisterSofiaDefaults( void ) {
     for ( i = 0; i < sizeof( s_sofiaCvarManifest ) / sizeof( s_sofiaCvarManifest[0] ); i++ ) {
         Cvar_Get( s_sofiaCvarManifest[i].name, s_sofiaCvarManifest[i].defaultValue, s_sofiaCvarManifest[i].flags );
     }
+}
+
+static inline void Cvar_SofiaHealthPreset_f( void ) {
+    const sofiaHealthPreset_t *preset = SofiaHealth_FindPreset( Cmd_Argv( 1 ) );
+    if ( Cmd_Argc() != 2 || !preset ) {
+        Com_Printf( "Usage: sofia_health_preset <rtcw|powertrip|casual|balanced|tough|hardcore|wolfenstein|quake|cod>\n" );
+        return;
+    }
+    Cvar_Set( "g_sofiaHealthCap", preset->cap );
+    Cvar_Set( "g_sofiaHealthSegment", preset->segment );
+    Cvar_Set( "g_sofiaHealthRate", preset->rate );
+    Cvar_Set( "g_sofiaHealthDelay", preset->delay );
+    Cvar_Set( "g_sofiaHealthOnlyStill", "0" );
+    Cvar_Set( "g_sofiaHealthStillMult", "1" );
+    Cvar_Set( "g_sofiaHealthCrouchMult", "1" );
+    Cvar_Set( "g_sofiaOverhealDecay", preset->decay );
+    Cvar_Set( "g_sofiaOverhealDecayRate", "1" );
+    Cvar_Set( "g_sofiaOverhealDecayInterval", "1" );
+    Cvar_Set( "g_sofiaHealthRegen", preset->mode );
+    Com_Printf( "Sofia health preset: %s\n", preset->name );
+}
+
+static inline const char *Cvar_SofiaSection( const char *name ) {
+    static const struct {
+        const char *first;
+        const char *title;
+    } sections[] = {
+        { "cl_renderer", "Engine" },
+        { "sofia_profiler", "Profiler" },
+        { "fs_pk3Cache", "File Cache" },
+        { "s_sofiaResampler", "Audio" },
+        { "cl_sofiaDiscordRPC", "Discord" },
+        { "r_ext_texture_filter_anisotropic", "Graphics" },
+        { "cg_sofiaBlood", "Blood and Overlays" },
+        { "cg_sofiaCrosshairSpread", "Ballistics" },
+        { "g_sofiaHealthSP", "Health" },
+        { "g_sofiaAiMP", "Sofia AI" },
+    };
+    size_t i;
+    for ( i = 0; i < sizeof( sections ) / sizeof( sections[0] ); i++ ) {
+        if ( !strcmp( name, sections[i].first ) ) {
+            return sections[i].title;
+        }
+    }
+    return NULL;
 }
 
 static inline void Cvar_WriteSofiaVariables( void ) {
@@ -125,7 +204,11 @@ static inline void Cvar_WriteSofiaVariables( void ) {
 
     fprintf( f, "// Sofia Edition — Shared Cross-Expansion CVars (main / mainta / maintt)\n" );
     for ( i = 0; i < sizeof( s_sofiaCvarManifest ) / sizeof( s_sofiaCvarManifest[0] ); i++ ) {
+        const char *section = Cvar_SofiaSection( s_sofiaCvarManifest[i].name );
         const char *val = Cvar_VariableString( s_sofiaCvarManifest[i].name );
+        if ( section ) {
+            fprintf( f, "\n// --- %s ---\n", section );
+        }
         fprintf( f, "seta %s \"%s\" // %s\n",
             s_sofiaCvarManifest[i].name,
             val ? val : s_sofiaCvarManifest[i].defaultValue,

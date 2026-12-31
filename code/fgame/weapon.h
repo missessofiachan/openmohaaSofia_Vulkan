@@ -455,6 +455,7 @@ public:
     //
     Listener  *GetScriptOwner(void) override;
     float      GetBulletRange(firemode_t mode);
+    float      GetProjectileSpeed(firemode_t mode) const;
     float      GetSpreadFactor(firemode_t mode);
     float      GetChargeFraction(void) const;
     float      GetCurrentFireSpreadMult(firemode_t mode) const;

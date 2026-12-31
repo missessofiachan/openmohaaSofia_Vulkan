@@ -2,6 +2,9 @@
 #define SND_SOFIA_REVERB_MATH_H
 
 #include <math.h>
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 
 /* Guard surface flags so this header can be unit-tested standalone */
 #ifndef SURF_SKY
@@ -27,6 +30,18 @@
 #endif
 #ifndef SURF_CARPET
 #define SURF_CARPET 0x8000000
+#endif
+#ifndef SURF_DIRT
+#define SURF_DIRT 0x20000
+#endif
+#ifndef SURF_MUD
+#define SURF_MUD 0x100000
+#endif
+#ifndef SURF_SAND
+#define SURF_SAND 0x1000000
+#endif
+#ifndef SURF_FOLIAGE
+#define SURF_FOLIAGE 0x2000000
 #endif
 
 #define SOFIA_REV_NUM_RAYS 14
@@ -67,6 +82,68 @@ typedef struct {
 	float modulationDepth;
 	float echoDepth;
 } sofiaRevParams_t;
+
+typedef struct {
+	int hasWetScale;
+	int hasDecaySeconds;
+	float wetScale;
+	float decaySeconds;
+} sofiaRevOverride_t;
+
+static inline int SofiaRev_ValidMapName( const char *name ) {
+	const unsigned char *p = (const unsigned char *)name;
+	int previousSlash = 1;
+	if ( !p || !*p ) return 0;
+	while ( *p ) {
+		if ( *p == '/' ) {
+			if ( previousSlash ) return 0;
+			previousSlash = 1;
+		} else {
+			if ( !( ( *p >= 'a' && *p <= 'z' ) || ( *p >= 'A' && *p <= 'Z' ) ||
+					( *p >= '0' && *p <= '9' ) || *p == '_' || *p == '-' ) ) return 0;
+			previousSlash = 0;
+		}
+		++p;
+	}
+	return !previousSlash;
+}
+
+static inline int SofiaRev_ParseOverride( const char *text, sofiaRevOverride_t *out ) {
+	sofiaRevOverride_t result = {0, 0, 0.0f, 0.0f};
+	const char *p = text;
+	if ( !p || !out ) return 0;
+	for ( ;; ) {
+		const char *key;
+		size_t keyLen;
+		char *end;
+		float value;
+		while ( *p && isspace( (unsigned char)*p ) ) ++p;
+		if ( p[0] == '/' && p[1] == '/' ) {
+			while ( *p && *p != '\n' ) ++p;
+			continue;
+		}
+		if ( !*p ) break;
+		key = p;
+		while ( *p && !isspace( (unsigned char)*p ) ) ++p;
+		keyLen = (size_t)( p - key );
+		while ( *p && isspace( (unsigned char)*p ) ) ++p;
+		value = strtof( p, &end );
+		if ( end == p || !isfinite( value ) ||
+			 ( *end && !isspace( (unsigned char)*end ) && !( end[0] == '/' && end[1] == '/' ) ) ) return 0;
+		if ( keyLen == 8 && !strncmp( key, "wetScale", keyLen ) && value >= 0.0f && value <= 1.5f ) {
+			result.hasWetScale = 1;
+			result.wetScale = value;
+		} else if ( keyLen == 12 && !strncmp( key, "decaySeconds", keyLen ) && value >= 0.1f && value <= 20.0f ) {
+			result.hasDecaySeconds = 1;
+			result.decaySeconds = value;
+		} else {
+			return 0;
+		}
+		p = end;
+	}
+	*out = result;
+	return 1;
+}
 
 static inline float SofiaRev_Clamp( float v, float lo, float hi ) {
 	if ( !( v >= lo ) ) {
@@ -206,7 +283,7 @@ static inline sofiaRevParams_t SofiaRev_CalcParams( sofiaRevEnv_t env, int isUnd
 
 		if ( sky > 0.45f ) {
 			float t = SofiaRev_Clamp01( ( sky - 0.45f ) / 0.45f );
-			skyKeep = 1.0f - t * 0.92f;
+			skyKeep = 0.85f - t * 0.77f;
 		} else if ( sky > 0.15f ) {
 			float t = ( sky - 0.15f ) / 0.30f;
 			skyKeep = 1.0f - t * 0.15f;
@@ -222,6 +299,11 @@ static inline sofiaRevParams_t SofiaRev_CalcParams( sofiaRevEnv_t env, int isUnd
 		p.gainHF = SofiaRev_Clamp( 0.32f + 0.26f * refl, 0.15f, SOFIA_REV_MAX_GAINHF );
 		p.gainLF = SofiaRev_Clamp( 0.50f + 0.22f * size, 0.50f, 0.75f );
 		p.decayTime = SofiaRev_Clamp( ( 0.35f + 1.25f * size + 0.35f * refl ) * ( 0.45f + 0.55f * skyKeep ), 0.18f, SOFIA_REV_MAX_DECAY );
+		if ( sky > 0.60f ) {
+			float t = SofiaRev_Clamp01( ( sky - 0.60f ) / 0.30f );
+			float maxDecay = SOFIA_REV_MAX_DECAY + ( 0.55f - SOFIA_REV_MAX_DECAY ) * t;
+			p.decayTime = SofiaRev_Clamp( p.decayTime, 0.18f, maxDecay );
+		}
 		p.decayHFRatio = SofiaRev_Clamp( 0.35f + 0.35f * refl, 0.20f, SOFIA_REV_MAX_DECAY_HFRATIO );
 		p.reflectionsGain = SofiaRev_Clamp( 0.40f + 0.35f * refl, 0.10f, 1.0f );
 		p.reflectionsDelay = SofiaRev_Clamp( 0.005f + 0.015f * size, 0.005f, 0.025f );
@@ -262,6 +344,13 @@ static inline void SofiaRev_CalcSendFilterParams( float roleWeight, float occlus
 	if ( outSendGainHF ) {
 		*outSendGainHF = SofiaRev_Clamp01( sendGainHF );
 	}
+}
+
+static inline float SofiaRev_FootstepMaterialGainHF( int surfaceFlags ) {
+	if ( surfaceFlags & ( SURF_SNOW | SURF_CARPET ) ) return 0.45f;
+	if ( surfaceFlags & ( SURF_DIRT | SURF_MUD | SURF_SAND | SURF_GRASS | SURF_FOLIAGE ) ) return 0.60f;
+	if ( surfaceFlags & ( SURF_WOOD | SURF_GRAVEL ) ) return 0.80f;
+	return 1.0f;
 }
 
 /* Returns 0 = skip, 1 = amortized subset, 2 = immediate full 14-ray probe */

@@ -22,6 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // playerbot_movement.cpp: Manages bot movements
 
 #include "playerbot.h"
+#if USE_SOFIA_AI
+#include "gamecvars.h"
+#endif
 #include "debuglines.h"
 
 static int maxFallHeight = 400;
@@ -53,6 +56,9 @@ BotMovement::~BotMovement()
 void BotMovement::SetControlledEntity(Player *newEntity)
 {
     controlledEntity = newEntity;
+#if USE_SOFIA_AI
+    m_sofiaStuck.Reset();
+#endif
 }
 
 void BotMovement::MoveThink(usercmd_t& botcmd)
@@ -61,17 +67,51 @@ void BotMovement::MoveThink(usercmd_t& botcmd)
     Vector vWishDir;
     Vector vDelta;
 
+#if USE_SOFIA_AI
+    if (g_sofiaAiMP && g_sofiaAiMP->integer &&
+        g_sofiaAiStuck && g_sofiaAiStuck->integer) {
+        const bool wantsToMove =
+            controlledEntity && (m_pPath && m_pPath->GetNodeCount() > 0);
+        const Vector origin = controlledEntity
+            ? controlledEntity->origin
+            : vec_zero;
+        const float pos[3] = { origin.x, origin.y, origin.z };
+        m_sofiaStuck.Update(wantsToMove, pos, level.inttime, 0.2f);
+    } else {
+        m_sofiaStuck.Reset();
+    }
+#endif
+
     botcmd.forwardmove = 0;
     botcmd.rightmove   = 0;
 
     CheckAttractiveNodes();
 
     if (!IsMoving() || !m_pPath) {
+#if USE_SOFIA_AI
+        if (g_sofiaAiMP && g_sofiaAiMP->integer &&
+            g_sofiaAiSquad && g_sofiaAiSquad->integer && controlledEntity) {
+            botManager.GetSofiaBlackboard(controlledEntity->GetTeam())
+                .ReleaseZone(controlledEntity->entnum);
+        }
+#endif
         return;
     }
 
     if (m_pPath->GetNodeCount()) {
         m_vTargetPos = m_pPath->GetDestination();
+#if USE_SOFIA_AI
+        if (g_sofiaAiMP && g_sofiaAiMP->integer &&
+            g_sofiaAiSquad && g_sofiaAiSquad->integer) {
+            const float claimPos[3] = {m_vTargetPos.x, m_vTargetPos.y, m_vTargetPos.z};
+            if (!botManager.GetSofiaBlackboard(controlledEntity->GetTeam())
+                     .TryClaimZone(controlledEntity->entnum, claimPos,
+                                   level.inttime, 3, 96.0f)) {
+                ClearMove();
+                return;
+            }
+        }
+#endif
     }
 
     if (m_pPath->IsQuerying()) {
@@ -247,6 +287,40 @@ void BotMovement::MoveThink(usercmd_t& botcmd)
     if (!m_bJump) {
         CheckJumpOverEdge(botcmd);
     }
+
+#if USE_SOFIA_AI
+    if (g_sofiaAiMP && g_sofiaAiMP->integer &&
+        g_sofiaAiStuck && g_sofiaAiStuck->integer) {
+        switch (m_sofiaStuck.Action()) {
+            case SofiaStuckAction::StrafeLeft:
+                botcmd.rightmove = -96;
+                break;
+            case SofiaStuckAction::StrafeRight:
+                botcmd.rightmove = 96;
+                break;
+            case SofiaStuckAction::JumpOrCrouch:
+                botcmd.upmove = 127;
+                break;
+            case SofiaStuckAction::ReverseAndRepath:
+                botcmd.forwardmove = -64;
+                if (m_pPath->GetNodeCount()) {
+                    PathSearchParameter parameters;
+                    parameters.entity = controlledEntity;
+                    parameters.fallHeight = maxFallHeight;
+                    m_pPath->FindPath(controlledEntity->origin, m_vTargetPos, parameters);
+                }
+                break;
+            case SofiaStuckAction::BlacklistGoal: {
+                const float goal[3] = {m_vTargetPos.x, m_vTargetPos.y, m_vTargetPos.z};
+                m_sofiaStuck.BlacklistGoal(goal, level.inttime);
+                ClearMove();
+                break;
+            }
+            case SofiaStuckAction::None:
+                break;
+        }
+    }
+#endif
 }
 
 Vector BotMovement::CalculateDir(const Vector& delta) const
@@ -596,6 +670,17 @@ Move to the specified position
 */
 void BotMovement::MoveTo(Vector vPos, float *vLeashHome, float fLeashRadius)
 {
+#if USE_SOFIA_AI
+    if (g_sofiaAiMP && g_sofiaAiMP->integer &&
+        g_sofiaAiStuck && g_sofiaAiStuck->integer && controlledEntity) {
+        const float goal[3] = {vPos.x, vPos.y, vPos.z};
+        if (m_sofiaStuck.IsGoalBlacklisted(goal, level.inttime)) {
+            ClearMove();
+            return;
+        }
+    }
+#endif
+
     m_vTargetPos = vPos;
 
     PathSearchParameter parameters;

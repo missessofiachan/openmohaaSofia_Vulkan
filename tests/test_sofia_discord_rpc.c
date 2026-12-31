@@ -87,15 +87,15 @@ static void test_weapon_lookup_and_fallback( void ) {
         /* Pistols & Revolvers */
         { "colt45",              "Colt M1911A1",              "U.S. Pistol, Automatic, Cal. .45, M1911A1" },
         { "silencedpistol",      "High Standard HDM",         "High Standard Model HD Military (OSS)" },
-        { "p38",                 "Walther P38",               "Pistole 38 (Walther P38)" },
+        { "p38",                 "Walther Pistole 38 (P38)",  "Pistole 38 (Walther P38)" },
         { "webley_revolver",     "Webley Mk VI",              "Pistol, Revolver, Webley, No. 1 Mk VI" },
         { "nagant_revolver",     "Nagant M1895",              "7.62mm Revolver Model 1895 (Nagant)" },
         { "it_w_beretta",        "Beretta M1934",             "Pistola Beretta Modello 1934" },
         /* Submachine Guns & Suppressed Carbine */
-        { "thompsonsmg",         "M1A1 Thompson",             "U.S. Submachine Gun, Cal. .45, M1A1" },
-        { "mp40",                "MP 40",                     "Maschinenpistole 40" },
-        { "sten",                "Sten Mk V",                 "Machine Carbine, 9mm, Sten Mk V" },
-        { "ppsh_smg",            "PPSh-41",                   "Pistolet-Pulemyot Shpagina 1941" },
+        { "thompsonsmg",         "Thompson M1A1 Submachine Gun", "U.S. Submachine Gun, Cal. .45, M1A1" },
+        { "mp40",                "Maschinenpistole 40 (MP 40)", "Maschinenpistole 40" },
+        { "sten",                "Sten Mark II",              "Machine Carbine, 9mm, Sten Mk II" },
+        { "ppsh_smg",            "Pistolet-Pulemyot Shpagina (PPSh-41)", "Pistolet-Pulemyot Shpagina 1941" },
         { "it_w_moschetto",      "Beretta MAB 38A",           "Moschetto Automatico Beretta Modello 38A" },
         { "delisle",             "De Lisle Carbine",          "De Lisle Commando Carbine (.45 ACP)" },
         /* Rifles & Sniper Rifles */
@@ -107,18 +107,19 @@ static void test_weapon_lookup_and_fallback( void ) {
         { "enfield",             "Lee-Enfield No. 4 Mk I",    "Rifle, No. 4, Mk I (Lee-Enfield)" },
         { "uk_w_l42a1",          "Lee-Enfield No. 4 (T)",     "Rifle, No. 4, Mk I (T) (Lee-Enfield)" },
         { "mosin_nagant_rifle",  "Mosin-Nagant M91/30",       "7.62mm Mosin-Nagant Model 1891/30" },
-        { "svt_rifle",           "SVT-40 (PU)",               "Samozaryadnaya Vintovka Tokareva 1940 (PU)" },
+        { "svt_rifle",           "Tokarev SVT-40 (PU)",       "Samozaryadnaya Vintovka Tokareva 1940 (PU)" },
         { "it_w_carcano",        "Carcano M1891",             "Fucile Modello 1891 (Carcano)" },
         /* Automatic Rifles, Shotgun, MGs & Anti-Tank */
-        { "bar",                 "M1918A2 BAR",               "U.S. Automatic Rifle, Cal. .30, M1918A2" },
-        { "mp44",                "StG 44",                    "Sturmgewehr 44 (MP 44)" },
-        { "shotgun",             "Winchester M12",            "Winchester Model 1912 Trench Gun" },
+        { "bar",                 "Browning Automatic Rifle (M1918A2)", "U.S. Automatic Rifle, Cal. .30, M1918A2" },
+        { "mp44",                "Sturmgewehr 44 (StG 44)",   "Sturmgewehr 44 (MP 44)" },
+        { "fg42",                "Fallschirmjaegergewehr 42 (FG 42)", "Fallschirmj\xC3\xA4gergewehr 42" },
+        { "shotgun",             "Winchester Model 1912 Trench Gun", "Winchester Model 1912 Trench Gun" },
         { "uk_w_vickers",        "Vickers-Berthier Mk III",   "Vickers-Berthier Light Machine Gun Mk III" },
         { "it_w_breda",          "Breda Modello 30",          "Fucile Mitragliatore Breda Modello 30" },
-        { "mg42carryable",       "MG 42",                     "Maschinengewehr 42" },
+        { "mg42carryable",       "Maschinengewehr 42 (MG 42)", "Maschinengewehr 42" },
         { "bazooka",             "M1A1 Bazooka",              "Rocket Launcher, 2.36-inch, M1A1" },
         { "panzerschreck",       "RPzB 54 Panzerschreck",     "Raketenpanzerb\xC3\xBC""chse 54 \"Panzerschreck\"" },
-        { "uk_w_piat",           "PIAT",                      "Projector, Infantry, Anti Tank" },
+        { "uk_w_piat",           "Projector, Infantry, Anti Tank (PIAT)", "Projector, Infantry, Anti Tank" },
         /* Grenades & Smoke */
         { "m2frag_grenade",      "Mk 2 Frag Grenade",         "Grenade, Hand, Fragmentation, Mk 2" },
         { "steilhandgranate",    "Stielhandgranate 24",       "Stielhandgranate Modell 24" },
@@ -130,7 +131,7 @@ static void test_weapon_lookup_and_fallback( void ) {
         { "rdg-1_smoke_grenade", "RDG-1 Smoke Grenade",       "Ruchnaya Dymovaya Granata RDG-1" },
         { "it_w_bombabreda",     "Breda Mod. 35",             "Bomba a Mano Breda Modello 35" },
         /* Emplaced Weapons, Artillery & Field Gear */
-        { "mg42",                "MG 42",                     "Maschinengewehr 42 (Mounted)" },
+        { "mg42",                "Maschinengewehr 42 (MG 42)", "Maschinengewehr 42 (Mounted)" },
         { "30cal",               "M1919A4 Browning",          "Browning Machine Gun, Cal. .30, M1919A4" },
         { "it_w_breda38",        "Breda Mod. 38",             "Mitragliatrice Breda Modello 38" },
         { "dtm",                 "DTM",                       "7.62mm Degtyaryov Tank Machine Gun (DTM)" },
@@ -165,6 +166,25 @@ static void test_weapon_lookup_and_fallback( void ) {
     assert( w == NULL );
     assert( strcmp( shortName, "Custom Super Rifle" ) == 0 );
     assert( strcmp( fullName, "Custom Super Rifle" ) == 0 );
+
+    {
+        static const struct { const char *alias; const char *canonical; } aliases[] = {
+            { "MP 40", "mp40" }, { "MP 44", "mp44" }, { "StG44", "mp44" },
+            { "StG 44", "mp44" }, { "FG 42", "fg42" }, { "G 43", "g43" },
+            { "Sten Mark II", "sten" }, { "PPSH SMG", "ppsh_smg" },
+            { "Mosin Nagant Rifle", "mosin_nagant_rifle" },
+            { "Portable MG42", "mg42carryable" }, { "Packed MG42 Turret", "mg42carryable" },
+            { "SDKFZMG42", "mg42" }, { "Jeep .30 Cal", "30cal" }, { ".30 Cal", "30cal" },
+            { "PzB41 Anti-Tank", "spzb41" }, { "Flak 88", "flak88" },
+            { "AA Gun (Flakvierling 38)", "flakvierling" }
+        };
+        char canonical[64];
+        for ( i = 0; i < sizeof( aliases ) / sizeof( aliases[0] ); i++ ) {
+            assert( SofiaDiscord_LookupWeapon( aliases[i].alias, 1, shortName, sizeof( shortName ), NULL, 0 ) );
+            assert( SofiaDiscord_LookupWeapon( aliases[i].canonical, 1, canonical, sizeof( canonical ), NULL, 0 ) );
+            assert( strcmp( shortName, canonical ) == 0 );
+        }
+    }
 }
 
 static void test_presence_formatting_sp_and_mp( void ) {
@@ -201,6 +221,10 @@ static void test_presence_formatting_sp_and_mp( void ) {
     assert( strstr( p.details, "Omaha Beach: The Landing" ) != NULL );
     assert( strstr( p.state, "Hard" ) != NULL && strstr( p.state, "74%" ) != NULL && strstr( p.state, "M1 Garand" ) != NULL );
 
+    SofiaDiscord_CopyStr( s.weapon_raw, sizeof( s.weapon_raw ), "MP40" );
+    SofiaDiscord_FormatPresence( &s, &p );
+    assert( strstr( p.state, "Maschinenpistole 40 (MP 40)" ) != NULL );
+
     /* SP Undercover */
     s = make_base_snap();
     SofiaDiscord_CopyStr( s.mapname, sizeof( s.mapname ), "m2l2b" );
@@ -223,7 +247,7 @@ static void test_presence_formatting_sp_and_mp( void ) {
     SofiaDiscord_CopyStr( s.mapname, sizeof( s.mapname ), "m3l1a" );
     SofiaDiscord_CopyStr( s.weapon_raw, sizeof( s.weapon_raw ), "mg42" );
     SofiaDiscord_FormatPresence( &s, &p );
-    assert( strstr( p.state, "Manning MG 42" ) != NULL );
+    assert( strstr( p.state, "Manning Maschinengewehr 42 (MG 42)" ) != NULL );
 
     /* SP Mine Detector */
     s = make_base_snap();
@@ -284,6 +308,10 @@ static void test_presence_formatting_sp_and_mp( void ) {
     assert( strstr( p.large_text, "Sofia" ) == NULL );
     assert( p.party_size == 14 && p.party_max == 32 );
 
+    SofiaDiscord_CopyStr( s.weapon_raw, sizeof( s.weapon_raw ), "StG 44" );
+    SofiaDiscord_FormatPresence( &s, &p );
+    assert( strstr( p.state, "Sturmgewehr 44 (StG 44)" ) != NULL );
+
     /* MP Spectator */
     s.is_spectating = 1;
     SofiaDiscord_FormatPresence( &s, &p );
@@ -324,13 +352,13 @@ int main( void ) {
     assert( SofiaDiscord_LookupWeapon( "Colt 45", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
     assert( strcmp( s, "Colt M1911A1" ) == 0 );
     assert( SofiaDiscord_LookupWeapon( "Thompson", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
-    assert( strcmp( s, "M1A1 Thompson" ) == 0 );
+    assert( strcmp( s, "Thompson M1A1 Submachine Gun" ) == 0 );
     assert( SofiaDiscord_LookupWeapon( "Mauser KAR 98K", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
     assert( strcmp( s, "Karabiner 98k" ) == 0 );
     assert( SofiaDiscord_LookupWeapon( "KAR98 - Sniper", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
     assert( strcmp( s, "Karabiner 98k (Zf.39)" ) == 0 );
     assert( SofiaDiscord_LookupWeapon( "MP44", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
-    assert( strcmp( s, "StG 44" ) == 0 );
+    assert( strcmp( s, "Sturmgewehr 44 (StG 44)" ) == 0 );
     assert( SofiaDiscord_LookupWeapon( "Enfield L42A1", 1, s, sizeof( s ), f, sizeof( f ) ) != NULL );
     assert( strcmp( s, "Lee-Enfield No. 4 (T)" ) == 0 );
     test_presence_formatting_sp_and_mp();

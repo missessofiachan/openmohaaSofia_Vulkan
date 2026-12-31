@@ -31,11 +31,13 @@ static cvar_t *s_sofiaMicroVar = NULL;
 static cvar_t *s_sofiaSourceRadius = NULL;
 static cvar_t *s_sofiaLimiter = NULL;
 static cvar_t *s_sofiaBlastDuck = NULL;
+static cvar_t *s_sofiaTinnitus = NULL;
 
 static qboolean g_hasSourceRadius = qfalse;
 static qboolean g_hasOutputLimiter = qfalse;
 static uint32_t g_triggerCounter = 1u;
 static sofiaConcussionState_t g_concussion;
+static sofiaConcussionState_t g_tinnitus;
 static vec3_t g_diffractOffset[SOFIA_ACOUSTICS_MAX_SLOTS];
 static float g_lastSourceRadius[SOFIA_ACOUSTICS_MAX_SLOTS];
 static qboolean g_hasLastSourceRadius[SOFIA_ACOUSTICS_MAX_SLOTS];
@@ -55,6 +57,7 @@ static void SofiaAcoustics_RegisterCvars( void ) {
 		s_sofiaSourceRadius = Cvar_Get( "s_sofiaSourceRadius", "1", CVAR_ARCHIVE );
 		s_sofiaLimiter = Cvar_Get( "s_sofiaLimiter", "1", CVAR_ARCHIVE );
 		s_sofiaBlastDuck = Cvar_Get( "s_sofiaBlastDuck", "1", CVAR_ARCHIVE );
+		s_sofiaTinnitus = Cvar_Get( "s_sofiaTinnitus", "0", CVAR_ARCHIVE );
 	}
 }
 
@@ -66,17 +69,22 @@ int S_SofiaAcoustics_AppendContextAttribs( void *alcDevice, int *attribs, int co
 	if ( dev && qalcIsExtensionPresent &&
 		 qalcIsExtensionPresent( dev, "ALC_SOFT_output_limiter" ) ) {
 		g_hasOutputLimiter = qtrue;
-		if ( s_sofiaLimiter && s_sofiaLimiter->integer && attribs && ( count + 2 < maxCount ) ) {
+		if ( s_sofiaLimiter && attribs && ( count + 2 < maxCount ) ) {
 			attribs[count++] = ALC_OUTPUT_LIMITER_SOFT;
-			attribs[count++] = ALC_TRUE;
+			attribs[count++] = s_sofiaLimiter->integer ? ALC_TRUE : ALC_FALSE;
+			attribs[count] = 0;
 		}
 	}
 	return count;
 }
 
 void S_SofiaAcoustics_Init( void *alcDevice ) {
-	(void)alcDevice;
+	ALCint limiterEnabled = ALC_FALSE;
 	SofiaAcoustics_RegisterCvars();
+	if ( alcDevice && g_hasOutputLimiter ) {
+		qalcGetIntegerv( (ALCdevice *)alcDevice, ALC_OUTPUT_LIMITER_SOFT, 1, &limiterEnabled );
+		Com_Printf( "Sofia Audio: OpenAL output limiter %s\n", limiterEnabled ? "enabled" : "disabled" );
+	}
 
 	g_hasSourceRadius = ( qalIsExtensionPresent &&
 						  qalIsExtensionPresent( "AL_SOFT_source_radius" ) )
@@ -90,12 +98,13 @@ void S_SofiaAcoustics_Init( void *alcDevice ) {
 				s_sofiaDiffraction->integer,
 				s_sofiaMicroVar->value,
 				g_hasSourceRadius ? "AL_SOFT_source_radius" : "off",
-				g_hasOutputLimiter ? "ALC_SOFT_output_limiter" : "off",
+				g_hasOutputLimiter ? ( limiterEnabled ? "on" : "off" ) : "unavailable",
 				s_sofiaBlastDuck->value );
 }
 
 void S_SofiaAcoustics_ResetSession( void ) {
 	SofiaAudio_ConcussionReset( &g_concussion );
+	SofiaAudio_ConcussionReset( &g_tinnitus );
 	Com_Memset( g_diffractOffset, 0, sizeof( g_diffractOffset ) );
 	Com_Memset( g_lastSourceRadius, 0, sizeof( g_lastSourceRadius ) );
 	Com_Memset( g_hasLastSourceRadius, 0, sizeof( g_hasLastSourceRadius ) );
@@ -111,9 +120,15 @@ void S_SofiaAcoustics_Shutdown( void ) {
 void S_SofiaAcoustics_Frame( float dt ) {
 	if ( clc.state != CA_ACTIVE ) {
 		SofiaAudio_ConcussionReset( &g_concussion );
+		SofiaAudio_ConcussionReset( &g_tinnitus );
 		return;
 	}
 	SofiaAudio_ConcussionStep( &g_concussion, dt );
+	if ( !cl.snap.valid || cl.snap.ps.stats[STAT_HEALTH] <= 0 ) {
+		SofiaAudio_ConcussionReset( &g_tinnitus );
+	} else {
+		SofiaAudio_ConcussionStep( &g_tinnitus, dt );
+	}
 }
 
 sofiaSoundRole_t S_SofiaAcoustics_ClassifySound( const char *soundName, qboolean is2D, qboolean isLooping ) {
@@ -121,7 +136,7 @@ sofiaSoundRole_t S_SofiaAcoustics_ClassifySound( const char *soundName, qboolean
 		return SOFIA_SND_ROLE_LOCKED;
 	}
 
-	/* Spatialized dialogue / AI callouts: pitch-locked, triggers ambient mix-bus ducking */
+	/* Spatialized dialogue / AI callouts */
 	if ( SofiaAcoustics_StrContainsI( soundName, "sound/vo/" ) ||
 		 SofiaAcoustics_StrContainsI( soundName, "sound/voice" ) ||
 		 SofiaAcoustics_StrContainsI( soundName, "sound/chat" ) ||
@@ -225,18 +240,22 @@ void S_SofiaAcoustics_OnSourceStart(
 	}
 
 	/* 3. Nearby explosion concussion ducking & priority mix-bus ducking */
-	if ( !is2D && s_sofiaBlastDuck && s_sofiaBlastDuck->value > 0.0f &&
-		 srcOrigin && listenerOrigin ) {
+	if ( !is2D && srcOrigin && listenerOrigin ) {
 		vec3_t diff;
 		float dist;
 		VectorSubtract( srcOrigin, listenerOrigin, diff );
 		dist = VectorLength( diff );
-		if ( role == SOFIA_SND_ROLE_EXPLOSION ) {
-			SofiaAudio_ConcussionTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS, s_sofiaBlastDuck->value );
-			SofiaAudio_MixDuckTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS * 1.5f, 0.85f );
-		} else if ( role == SOFIA_SND_ROLE_VOICE && !isLooping ) {
-			/* Nearby officer/AI voice callouts dip ambient loops by ~3-5 dB */
-			SofiaAudio_MixDuckTrigger( &g_concussion, dist, 640.0f, 0.65f );
+		if ( s_sofiaBlastDuck && s_sofiaBlastDuck->value > 0.0f ) {
+			if ( role == SOFIA_SND_ROLE_EXPLOSION && !isLooping ) {
+				SofiaAudio_ConcussionTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS, s_sofiaBlastDuck->value );
+				SofiaAudio_MixDuckTrigger( &g_concussion, dist, SOFIA_BLAST_RADIUS * 1.5f, 0.85f );
+			} else if ( role == SOFIA_SND_ROLE_VOICE && !isLooping ) {
+				SofiaAudio_MixDuckTrigger( &g_concussion, dist, 640.0f, 0.65f );
+			}
+		}
+		if ( role == SOFIA_SND_ROLE_EXPLOSION && !isLooping && s_sofiaTinnitus &&
+			 s_sofiaTinnitus->integer && cl.snap.valid && cl.snap.ps.stats[STAT_HEALTH] > 0 ) {
+			SofiaAudio_ConcussionTrigger( &g_tinnitus, dist, 192.0f, 1.0f );
 		}
 	}
 }
@@ -303,6 +322,9 @@ void S_SofiaAcoustics_ModulateDirect(
 
 	if ( !is2D && s_sofiaBlastDuck && s_sofiaBlastDuck->value > 0.0f ) {
 		SofiaAudio_ConcussionModulators( &g_concussion, role, &blastGain, &blastHF );
+	}
+	if ( !is2D ) {
+		blastHF *= SofiaAudio_TinnitusGainHF( s_sofiaTinnitus && s_sofiaTinnitus->integer, g_tinnitus.intensity );
 	}
 
 	if ( outFinalGainHF ) {

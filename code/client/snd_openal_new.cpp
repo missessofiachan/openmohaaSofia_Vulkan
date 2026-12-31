@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../sofia/client/snd_sofia_occlusion.h"
 #include "../sofia/client/snd_sofia_reverb.h"
 #include "../sofia/client/snd_sofia_acoustics.h"
+#include <atomic>
 
 typedef struct {
     const char *funcname;
@@ -65,6 +66,10 @@ cvar_t *s_sofiaResampler;
 cvar_t *s_sofiaLoopPhaseLock;
 cvar_t *s_sofiaHotplug;
 cvar_t *s_sofiaLimiter;
+static cvar_t *s_sofiaVoiceClarity;
+static cvar_t *s_sofiaHRTFLive;
+static uint32_t s_sofiaLastCombatMs;
+static qboolean s_sofiaHasCombat;
 #endif
 
 #ifndef AL_NUM_RESAMPLERS_SOFT
@@ -78,11 +83,73 @@ cvar_t *s_sofiaLimiter;
 #define ALC_CONNECTED 0x313
 #endif
 
+#ifndef ALC_SOFT_system_events
+#define ALC_PLAYBACK_DEVICE_SOFT 0x19D4
+#define ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT 0x19D6
+#define ALC_EVENT_SUPPORTED_SOFT 0x19D9
+typedef void (ALC_APIENTRY *ALCEVENTPROCTYPESOFT)(ALCenum, ALCenum, ALCdevice *, ALCsizei, const ALCchar *, void *);
+typedef ALCenum (ALC_APIENTRY *LPALCEVENTISSUPPORTEDSOFT)(ALCenum, ALCenum);
+typedef ALCboolean (ALC_APIENTRY *LPALCEVENTCONTROLSOFT)(ALCsizei, const ALCenum *, ALCboolean);
+typedef void (ALC_APIENTRY *LPALCEVENTCALLBACKSOFT)(ALCEVENTPROCTYPESOFT, void *);
+#endif
+
 static qboolean              alResamplerExt = qfalse;
 static int                   alResamplerMap[5] = { -1, -1, -1, -1, -1 };
 static LPALCREOPENDEVICESOFT qalcReopenDeviceSOFT = NULL;
-static ALCint                alSavedCtxAttrs[12];
-static int                   alLastHotplugCheck = 0;
+static ALCint                alSavedCtxAttrs[16];
+static sofiaHotplugState_t   alHotplugState = {};
+static sofiaDeviceChangeState_t alDeviceChangeState = {};
+static std::atomic<uint32_t> alDeviceChangeSerial{0};
+static LPALCEVENTCONTROLSOFT alEventControl = NULL;
+static LPALCEVENTCALLBACKSOFT alEventCallback = NULL;
+static bool alFollowDefault = false;
+static bool alHasDisconnect = false;
+
+static void ALC_APIENTRY S_OPENAL_SystemEvent(
+    ALCenum eventType, ALCenum deviceType, ALCdevice *, ALCsizei, const ALCchar *, void *) noexcept
+{
+    if (eventType == ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT && deviceType == ALC_PLAYBACK_DEVICE_SOFT) {
+        alDeviceChangeSerial.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+static void S_OPENAL_StopSystemEvents()
+{
+    if (alEventControl && alEventCallback) {
+        const ALCenum event = ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT;
+        if (!alEventControl(1, &event, ALC_FALSE)) {
+            Com_Printf("Sofia Audio: Failed to disable device-change notifications.\n");
+        }
+        alEventCallback(NULL, NULL);
+    }
+    alEventControl = NULL;
+    alEventCallback = NULL;
+}
+
+static void S_OPENAL_StartSystemEvents()
+{
+    if (!qalcReopenDeviceSOFT || !qalcIsExtensionPresent(NULL, "ALC_SOFT_system_events")) {
+        return;
+    }
+    auto supported = (LPALCEVENTISSUPPORTEDSOFT)qalcGetProcAddress(NULL, "alcEventIsSupportedSOFT");
+    auto control = (LPALCEVENTCONTROLSOFT)qalcGetProcAddress(NULL, "alcEventControlSOFT");
+    auto callback = (LPALCEVENTCALLBACKSOFT)qalcGetProcAddress(NULL, "alcEventCallbackSOFT");
+    if (!supported || !control || !callback ||
+        supported(ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT, ALC_PLAYBACK_DEVICE_SOFT) != ALC_EVENT_SUPPORTED_SOFT) {
+        Com_Printf("Sofia Audio: Default-device change notifications unavailable.\n");
+        return;
+    }
+    const ALCenum event = ALC_EVENT_TYPE_DEFAULT_DEVICE_CHANGED_SOFT;
+    callback(S_OPENAL_SystemEvent, NULL);
+    if (!control(1, &event, ALC_TRUE)) {
+        callback(NULL, NULL);
+        Com_Printf("Sofia Audio: Failed to enable device-change notifications.\n");
+        return;
+    }
+    alEventControl = control;
+    alEventCallback = callback;
+    Com_Printf("Sofia Audio: Default-device change notifications enabled.\n");
+}
 
 static float reverb_table[] = {
     0.5f,   0.25f,        0.417f, 0.653f,      0.208f,      0.5f,   0.403f, 0.5f,   0.5f,
@@ -207,11 +274,12 @@ static void S_OPENAL_ApplyResamplerAll(qboolean logChange)
 
 static void S_OPENAL_ReopenDevice_f(void)
 {
-    if (!qalcReopenDeviceSOFT || !al_device) {
+    if (!al_initialized || !qalcReopenDeviceSOFT || !al_device) {
         Com_Printf("Sofia Audio: ALC_SOFT_reopen_device not supported.\n");
         return;
     }
     if (qalcReopenDeviceSOFT(al_device, NULL, alSavedCtxAttrs)) {
+        alFollowDefault = true;
         Com_Printf("Sofia Audio: Reopened OpenAL Soft output device.\n");
     } else {
         Com_Printf("Sofia Audio: Failed to reopen OpenAL Soft output device.\n");
@@ -315,6 +383,7 @@ static void S_OPENAL_NukeContext()
 {
     int i;
 
+    S_OPENAL_StopSystemEvents();
     Com_Printf("OpenAL: Destroying channels...\n");
 
     for (i = 0; i < MAX_SOUNDSYSTEM_CHANNELS; ++i) {
@@ -358,7 +427,8 @@ S_OPENAL_InitContext
 static bool S_OPENAL_InitContext()
 {
     const char *dev;
-    int         attrlist[12];
+    int         attrlist[16] = {};
+    int         attrCount = 4;
 
     Com_DPrintf("OpenAL: Context initialization\n");
 
@@ -430,10 +500,12 @@ static bool S_OPENAL_InitContext()
 
     Com_Printf("OpenAL: Opening device \"%s\"...\n", dev ? dev : "{default}");
 
+    alFollowDefault = !dev;
     al_device = qalcOpenDevice(dev);
     if (!al_device && dev) {
         Com_Printf("Failed to open OpenAL device '%s', trying default.\n", dev);
         al_device = qalcOpenDevice(NULL);
+        alFollowDefault = true;
     }
 
     if (!al_device) {
@@ -464,33 +536,15 @@ static bool S_OPENAL_InitContext()
     s_speaker_type->modified = false;
 
 #ifdef ALC_SOFT_output_mode
-    attrlist[4] = ALC_OUTPUT_MODE_SOFT;
-    // Disable HRTF by default
-    // For example, actual speakers that are recognized as headphones by the OS
-    // will not get forced HRTF
-    attrlist[6] = ALC_HRTF_SOFT;
-    attrlist[7] = ALC_FALSE;
-
-    switch (s_speaker_type->integer) {
-    // Two speakers
-    default:
-    case 0:
-        attrlist[5] = ALC_STEREO_SOFT;
-        break;
-    // Headphones
-    case 1:
-        attrlist[5] = ALC_STEREO_HRTF_SOFT;
-        // Allow HRTF mixing (without forcing in case it's unsupported)
-        attrlist[7] = ALC_DONT_CARE_SOFT;
-        break;
-    // Surround
-    case 2:
-        attrlist[5] = ALC_SURROUND_5_1_SOFT;
-        break;
-    // Quad speakers
-    case 3:
-        attrlist[5] = ALC_QUAD_SOFT;
-        break;
+    if (qalcIsExtensionPresent(al_device, "ALC_SOFT_output_mode")) {
+        attrlist[attrCount++] = ALC_OUTPUT_MODE_SOFT;
+        switch (s_speaker_type->integer) {
+        default:
+        case 0: attrlist[attrCount++] = ALC_STEREO_SOFT; break;
+        case 1: attrlist[attrCount++] = ALC_STEREO_SOFT; break;
+        case 2: attrlist[attrCount++] = ALC_SURROUND_5_1_SOFT; break;
+        case 3: attrlist[attrCount++] = ALC_QUAD_SOFT; break;
+        }
     }
 #else
 #    pragma message("OpenAL: ALC_OUTPUT_MODE_SOFT unavailable")
@@ -498,24 +552,14 @@ static bool S_OPENAL_InitContext()
     Com_Printf(
         "OpenAL: ALC_OUTPUT_MODE_SOFT is unavailable. The speaker type will be ignored, fallback to normal stereo.\n"
     );
-    attrlist[4] = 0;
-    attrlist[5] = 0;
 #endif
 
-#ifdef ALC_SOFT_output_limiter
-    attrlist[8] = ALC_OUTPUT_LIMITER_SOFT;
-    attrlist[9] = (s_sofiaLimiter && s_sofiaLimiter->integer) ? ALC_TRUE : ALC_FALSE;
-#endif
-    attrlist[10] = 0;
-    attrlist[11] = 0;
-    {
-        int attrCount = 10;
-        if (S_SofiaOcc_BuildContextAttrs(al_device, attrlist + 6, 4)) {
-            attrCount = 8;
+    if (S_SofiaOcc_BuildContextAttrs(al_device, attrlist + attrCount, 16 - attrCount)) {
+        while (attrCount < 15 && attrlist[attrCount] != 0) {
+            attrCount += 2;
         }
-        attrCount = S_SofiaAcoustics_AppendContextAttribs(al_device, attrlist, attrCount, 12);
-        (void)attrCount;
     }
+    S_SofiaAcoustics_AppendContextAttribs(al_device, attrlist, attrCount, 16);
     memcpy(alSavedCtxAttrs, attrlist, sizeof(alSavedCtxAttrs));
 
     Com_Printf("OpenAL: Creating AL context...\n");
@@ -621,6 +665,9 @@ static bool S_OPENAL_InitChannel(int idx, openal_channel *chan)
     openal.channel[idx] = chan;
     VectorClear(chan->vOrigin);
     chan->fVolume         = 1.0;
+    chan->fSofiaBaseGain  = 1.0f;
+    chan->fSofiaDuckGain  = 1.0f;
+    chan->fSofiaReverbHF = 1.0f;
     chan->fNewPitchMult   = 0.0;
     chan->fMinDist        = 0.0;
     chan->fMaxDist        = 0.0;
@@ -647,8 +694,10 @@ static bool S_OPENAL_InitChannel(int idx, openal_channel *chan)
     alDieIfError();
 
 #ifdef AL_SOFT_source_resampler
-    qalSourcei(chan->source, AL_SOURCE_RESAMPLER_SOFT, al_resampler_index);
-    alDieIfError();
+    if (alResamplerExt) {
+        qalSourcei(chan->source, AL_SOURCE_RESAMPLER_SOFT, al_resampler_index);
+        alDieIfError();
+    }
 #endif
 
     return true;
@@ -693,6 +742,9 @@ qboolean S_OPENAL_Init()
     s_sofiaLoopPhaseLock = Cvar_Get("s_sofiaLoopPhaseLock", "1", CVAR_ARCHIVE);
     s_sofiaHotplug       = Cvar_Get("s_sofiaHotplug", "1", CVAR_ARCHIVE);
     s_sofiaLimiter       = Cvar_Get("s_sofiaLimiter", "1", CVAR_ARCHIVE);
+    s_sofiaVoiceClarity  = Cvar_Get("s_sofiaVoiceClarity", "0", CVAR_ARCHIVE);
+    s_sofiaHRTFLive      = Cvar_Get("s_sofiaHRTF", "1", CVAR_ARCHIVE);
+    s_sofiaHasCombat     = qfalse;
 #endif
     S_SofiaOcc_RegisterCvars();
     S_SofiaRev_RegisterCvars();
@@ -736,19 +788,21 @@ qboolean S_OPENAL_Init()
     alDieIfError();
 
 #ifdef AL_SOFT_source_resampler
-    if (qalGetStringiSOFT) {
+    alResamplerExt = qfalse;
+    if (qalIsExtensionPresent("AL_SOFT_source_resampler") && qalGetStringiSOFT) {
         size_t numResamplers;
         size_t i;
 
         al_default_resampler_index = qalGetInteger(AL_DEFAULT_RESAMPLER_SOFT);
         alDieIfError();
         al_resampler_index = al_default_resampler_index;
+        alResamplerExt = qtrue;
         numResamplers      = qalGetInteger(AL_NUM_RESAMPLERS_SOFT);
         alDieIfError();
 
         for (i = 0; i < numResamplers; i++) {
             const ALchar *resamplerName = qalGetStringiSOFT(AL_RESAMPLER_NAME_SOFT, i);
-            if (Q_stristr(resamplerName, "spline")) {
+            if (resamplerName && Q_stristr(resamplerName, "spline")) {
                 Com_Printf("OpenAL: Using %s as the resampler.\n", resamplerName);
                 al_resampler_index = i;
                 break;
@@ -811,6 +865,9 @@ qboolean S_OPENAL_Init()
 
     // Sofia Audio: AL_SOFT_source_resampler & ALC_SOFT_reopen_device
     alResamplerExt = qfalse;
+    for (i = 0; i < 5; i++) {
+        alResamplerMap[i] = -1;
+    }
     if (qalIsExtensionPresent("AL_SOFT_source_resampler")) {
         qalGetStringiSOFT = (LPALGETSTRINGISOFT)qalGetProcAddress("alGetStringiSOFT");
         if (qalGetStringiSOFT) {
@@ -837,14 +894,26 @@ qboolean S_OPENAL_Init()
             S_OPENAL_ApplyResamplerAll(qtrue);
         }
     }
+    if (!alResamplerExt) {
+        Com_Printf("Sofia Audio: Source resampler extension unavailable; using the OpenAL default.\n");
+    }
+    qalcReopenDeviceSOFT = NULL;
+    alHotplugState = {};
+    alDeviceChangeState = {};
+    alDeviceChangeState.observedSerial = alDeviceChangeSerial.load(std::memory_order_relaxed);
+    alHasDisconnect = al_device && qalcIsExtensionPresent(al_device, "ALC_EXT_disconnect");
     if (al_device && qalcIsExtensionPresent(al_device, "ALC_SOFT_reopen_device")) {
         qalcReopenDeviceSOFT = (LPALCREOPENDEVICESOFT)qalcGetProcAddress(al_device, "alcReopenDeviceSOFT");
         if (qalcReopenDeviceSOFT) {
             Cmd_AddCommand("s_sofia_reopen", S_OPENAL_ReopenDevice_f);
         }
     }
+    S_OPENAL_StartSystemEvents();
 
     S_SofiaOcc_LogHRTFStatus(al_device);
+#if USE_SOFIA_AUDIO
+    s_sofiaHRTFLive->modified = qfalse;
+#endif
     S_SofiaOcc_Init(al_device, MAX_SOUNDSYSTEM_CHANNELS_3D);
     S_SofiaRev_Init(al_device, MAX_SOUNDSYSTEM_CHANNELS_3D);
     S_SofiaAcoustics_Init(al_device);
@@ -899,6 +968,9 @@ void S_OPENAL_Shutdown()
     Cmd_RemoveCommand("tmstop");
     // Added in 2.0
     Cmd_RemoveCommand("tmvolume");
+    Cmd_RemoveCommand("s_sofia_reopen");
+    qalcReopenDeviceSOFT = NULL;
+    alResamplerExt = qfalse;
 
     S_OPENAL_NukeContext();
 
@@ -1454,6 +1526,24 @@ void callbackServer(int entnum, int channel_number, const char *name)
     SV_SoundCallback(entnum, channel_number, name);
 }
 
+#if USE_SOFIA_AUDIO
+static sofiaSoundRole_t S_OPENAL_AcousticRole(const sfx_t *sfx, int channel, qboolean looping = qfalse)
+{
+    if (channel == CHAN_DIALOG || channel == CHAN_DIALOG_SECONDARY) {
+        return SOFIA_SND_ROLE_VOICE;
+    }
+    return S_SofiaAcoustics_ClassifySound(sfx ? sfx->name : "", qfalse, looping);
+}
+
+static float S_OPENAL_VoiceClarityGain(const sfx_t *sfx, int channel)
+{
+    const qboolean voice = S_OPENAL_AcousticRole(sfx, channel) == SOFIA_SND_ROLE_VOICE;
+    return SofiaAudio_VoiceClarityGain(
+        s_sofiaVoiceClarity && s_sofiaVoiceClarity->integer,
+        voice, s_sofiaHasCombat, (uint32_t)Sys_Milliseconds() - s_sofiaLastCombatMs);
+}
+#endif
+
 /*
 ==============
 S_OPENAL_Start2DSound
@@ -1506,6 +1596,9 @@ static void S_OPENAL_Start2DSound(
         fVolume = 1;
     }
 
+#if USE_SOFIA_AUDIO
+    fVolume *= S_OPENAL_VoiceClarityGain(pSfx, iEntChannel);
+#endif
     fRealVolume       = S_GetBaseVolume() * fVolume;
     pChannel->fVolume = fVolume;
 
@@ -1640,6 +1733,15 @@ void S_OPENAL_StartSound(
         return;
     }
 
+#if USE_SOFIA_AUDIO
+    if (s_sofiaVoiceClarity && s_sofiaVoiceClarity->integer && clc.state == CA_ACTIVE) {
+        sofiaSoundRole_t role = S_SofiaAcoustics_ClassifySound(pSfx->name, qfalse, qfalse);
+        if (role == SOFIA_SND_ROLE_GUNFIRE || role == SOFIA_SND_ROLE_EXPLOSION) {
+            s_sofiaLastCombatMs = (uint32_t)Sys_Milliseconds();
+            s_sofiaHasCombat = qtrue;
+        }
+    }
+#endif
     if ((pSfx->iFlags & (SFX_FLAG_NO_OFFSET) || pSfx->iFlags & (SFX_FLAG_STREAMED | SFX_FLAG_MP3))
         || iEntChannel == CHAN_MENU || iEntChannel == CHAN_LOCAL) {
         S_OPENAL_Start2DSound(vOrigin, iEntNum, iEntChannel, pSfx, fVolume, fMinDist, fPitch, fMaxDist);
@@ -1706,6 +1808,14 @@ void S_OPENAL_StartSound(
     //  Setup the channel for 3D
     pChannel->set_3d();
 
+#if USE_SOFIA_AUDIO
+    {
+        float clarityGain = S_OPENAL_VoiceClarityGain(pSfx, iEntChannel);
+        if (clarityGain != 1.0f) {
+            pChannel->set_gain(S_GetBaseVolume() * clarityGain);
+        }
+    }
+#endif
     if (s_show_sounds->integer > 0) {
         Com_DPrintf(
             "OpenAL: %d (#%i) - %s (vol %f, mindist %f, maxdist %f)\n",
@@ -1777,12 +1887,6 @@ void S_OPENAL_StartSound(
     }
 
     if (!bOnlyUpdate && S_OPENAL_ShouldStart(pChannel->vOrigin, pChannel->fMinDist, pChannel->fMaxDist)) {
-        // Fixed in OPM
-        //  Make sure to set the pitch before playing the sound
-        pChannel->iBaseRate = pSfx->info.rate;
-        pChannel->set_sample_playback_rate(pChannel->iBaseRate * pChannel->fNewPitchMult);
-        pChannel->fNewPitchMult = 0;
-
         S_SofiaOcc_DetachSource(iChannel, pChannel->source);
         {
         const vec3_t &listenerPos = s_bHasListenerOrigin ? s_vListenerOrigin : cl.snap.ps.origin;
@@ -1796,8 +1900,22 @@ void S_OPENAL_StartSound(
             S_SofiaOcc_OnSourceStart(
                 iChannel, pChannel->source, listenerPos, pChannel->vOrigin,
                 occEntNum, s_iListenerNumber, occExempt, inWater, Sys_Milliseconds());
+#if USE_SOFIA_AUDIO
+            float gain = pChannel->fSofiaBaseGain;
+            if (!occExempt && pSfx && Q_stristr(pSfx->name, "step")) {
+                pChannel->fSofiaReverbHF = S_SofiaRev_FootstepGainHF(pChannel->vOrigin);
+            }
+            S_SofiaAcoustics_OnSourceStart(
+                iChannel, pChannel->source, S_OPENAL_AcousticRole(pSfx, iEntChannel),
+                occExempt, (pChannel->iFlags & CHANNEL_FLAG_LOOPING) ? qtrue : qfalse,
+                pChannel->vOrigin, listenerPos, 1.0f, &pChannel->fNewPitchMult, &gain);
+            pChannel->set_gain(gain);
+#endif
         }
 
+        pChannel->iBaseRate = pSfx->info.rate;
+        pChannel->set_sample_playback_rate(pChannel->iBaseRate * pChannel->fNewPitchMult);
+        pChannel->fNewPitchMult = 0;
         pChannel->play();
         pChannel->iEndTime   = cl.serverTime + (int)pChannel->pSfx->time_length + 250;
         pChannel->iStartTime = cl.serverTime;
@@ -1987,6 +2105,9 @@ S_OPENAL_StopAllSounds
 */
 void S_OPENAL_StopAllSounds(qboolean bStopMusic)
 {
+#if USE_SOFIA_AUDIO
+    s_sofiaHasCombat = qfalse;
+#endif
     int i;
     S_SofiaAcoustics_ResetSession();
 
@@ -2134,6 +2255,11 @@ static int S_OPENAL_Start3DLoopSound(
     pChan3D->fVolume = fVolumeToPlay;
     pChan3D->set_gain(fVolumeToPlay);
     S_SofiaOcc_DetachSource(iChannel, pChan3D->source);
+#if USE_SOFIA_AUDIO
+    S_SofiaAcoustics_OnSourceStart(
+        iChannel, pChan3D->source, S_OPENAL_AcousticRole(pLoopSound->pSfx, 0, qtrue),
+        qfalse, qtrue, vLoopOrigin, vListenerOrigin, 1.0f, NULL, NULL);
+#endif
     pChan3D->play();
 
     S_OPENAL_reverb(iChannel, s_iReverbType, s_fReverbLevel);
@@ -2431,7 +2557,7 @@ void S_OPENAL_AddLoopSounds(const vec3_t vTempAxis)
                 if (bufSize > 0 && bufBits > 0 && bufChan > 0 && bufFreq > 0) {
                     float duration = (float)bufSize / (float)(bufFreq * bufChan * (bufBits / 8));
                     if (duration > 0.05f) {
-                        float secofs = fmodf((float)Sys_Milliseconds() / 1000.0f, duration);
+                        float secofs = SofiaAudio_LoopPhaseSeconds(cl.serverTime, duration);
                         qalSourcef(src, AL_SEC_OFFSET, secofs);
                     }
                 }
@@ -2704,20 +2830,76 @@ void S_OPENAL_Update()
     int             i;
     openal_channel *pChannel;
 
+#if USE_SOFIA_AUDIO
+#ifdef ALC_SOFT_HRTF
+    if (s_sofiaHRTFLive && s_sofiaHRTFLive->modified) {
+        s_sofiaHRTFLive->modified = qfalse;
+        if (al_device && qalcIsExtensionPresent(al_device, "ALC_SOFT_HRTF")) {
+            LPALCRESETDEVICESOFT reset = (LPALCRESETDEVICESOFT)qalcGetProcAddress(al_device, "alcResetDeviceSOFT");
+            ALCint attrs[sizeof(alSavedCtxAttrs) / sizeof(alSavedCtxAttrs[0])];
+            size_t index = 0;
+            memcpy(attrs, alSavedCtxAttrs, sizeof(attrs));
+            while (index + 1 < sizeof(attrs) / sizeof(attrs[0]) && attrs[index] != 0
+                   && attrs[index] != ALC_HRTF_SOFT) {
+                index += 2;
+            }
+            if (reset && index + 2 < sizeof(attrs) / sizeof(attrs[0])) {
+                bool appended = attrs[index] == 0;
+                attrs[index] = ALC_HRTF_SOFT;
+                attrs[index + 1] = s_sofiaHRTFLive->integer ? ALC_TRUE : ALC_FALSE;
+                if (appended) {
+                    attrs[index + 2] = 0;
+                }
+                if (reset(al_device, attrs)) {
+                    memcpy(alSavedCtxAttrs, attrs, sizeof(attrs));
+                    S_SofiaOcc_LogHRTFStatus(al_device);
+                } else {
+                    Com_Printf("Sofia Audio: Failed to update HRTF; try snd_restart.\n");
+                }
+            } else {
+                Com_Printf("Sofia Audio: Cannot update HRTF live; try snd_restart.\n");
+            }
+        } else {
+            Com_Printf("Sofia Audio: HRTF is unavailable on this device.\n");
+        }
+    }
+#endif
+#endif
     if (s_sofiaResampler && s_sofiaResampler->modified) {
         S_OPENAL_ApplyResamplerAll(qtrue);
         s_sofiaResampler->modified = qfalse;
     }
 
-    if (s_sofiaHotplug && s_sofiaHotplug->integer && qalcReopenDeviceSOFT && al_device) {
+    {
         int now = Sys_Milliseconds();
-        if (now - alLastHotplugCheck >= 500) {
+        int enabled = s_sofiaHotplug && s_sofiaHotplug->integer && qalcReopenDeviceSOFT && al_device;
+        bool attemptedReopen = false;
+        int previousEventAttempt = alDeviceChangeState.attempted;
+        uint32_t serial = alDeviceChangeSerial.load(std::memory_order_relaxed);
+        if (SofiaAudio_DeviceChangeShouldReopen(
+                &alDeviceChangeState, enabled && alFollowDefault && alEventCallback, serial, (uint32_t)now)) {
+            attemptedReopen = true;
+            if (qalcReopenDeviceSOFT(al_device, NULL, alSavedCtxAttrs)) {
+                alDeviceChangeState.pending = 0;
+                alDeviceChangeState.attempted = 0;
+                alHotplugState = {};
+                Com_Printf("Sofia Audio: Default output changed; reopened output device.\n");
+            } else if (!previousEventAttempt) {
+                Com_Printf("Sofia Audio: Failed to follow the default output change; retrying.\n");
+            }
+        }
+        if (SofiaAudio_HotplugShouldPoll(&alHotplugState, enabled && alHasDisconnect, (uint32_t)now) &&
+            !attemptedReopen) {
             ALCint connected = ALC_TRUE;
-            alLastHotplugCheck = now;
+            int previousAttempt = alHotplugState.attempted;
             qalcGetIntegerv(al_device, ALC_CONNECTED, 1, &connected);
-            if (connected == ALC_FALSE) {
+            if (SofiaAudio_HotplugShouldReopen(&alHotplugState, connected != ALC_FALSE, (uint32_t)now)) {
                 if (qalcReopenDeviceSOFT(al_device, NULL, alSavedCtxAttrs)) {
+                    alFollowDefault = true;
                     Com_Printf("Sofia Audio: Output device disconnected, reopened default device.\n");
+                    alHotplugState = {};
+                } else if (!previousAttempt) {
+                    Com_Printf("Sofia Audio: Failed to reopen disconnected output device; retrying.\n");
                 }
             }
         }
@@ -2780,17 +2962,28 @@ void S_OPENAL_Update()
 
                 float occHF = S_SofiaOcc_GetCurrentGainHF(i);
                 float finalHF = occHF;
+                float duckGain = 1.0f;
                 vec3_t dVec;
                 VectorSubtract(listenerPos, ch->vOrigin, dVec);
                 float dist = VectorLength(dVec);
-                sofiaSoundRole_t role = S_SofiaAcoustics_ClassifySound(ch->pSfx ? ch->pSfx->name : "", qfalse, qfalse);
-                S_SofiaAcoustics_ModulateDirect(role, qfalse, dist, occHF, &finalHF, NULL);
+                ALint looping = AL_FALSE;
+                qalGetSourcei(ch->source, AL_LOOPING, &looping);
+                sofiaSoundRole_t role = S_OPENAL_AcousticRole(ch->pSfx, ch->iEntChannel, looping ? qtrue : qfalse);
+                S_SofiaAcoustics_ModulateDirect(role, qfalse, dist, occHF, &finalHF, &duckGain);
+                ch->set_sofia_duck(duckGain);
+                if (ch->pSfx && (Q_stristr(ch->pSfx->name, "/rain") || Q_stristr(ch->pSfx->name, "/wind"))) {
+                    float skyRatio;
+                    if (looping && S_SofiaRev_GetSkyRatio(&skyRatio)) {
+                        finalHF *= SofiaAudio_WeatherGainHF(skyRatio);
+                    }
+                }
                 S_SofiaOcc_SetDirectGainHF(i, ch->source, finalHF);
 
                 float occFactor = S_SofiaOcc_GetCurrentOcclusion(i);
-                S_SofiaRev_UpdateSource(i, ch->source, occFactor, dist);
+                S_SofiaRev_UpdateSource(i, ch->source, 1.0f, occFactor, ch->fSofiaReverbHF);
             } else {
-                S_SofiaRev_UpdateSource(i, ch->source, 0.0f, 0.0f);
+                ch->set_sofia_duck(1.0f);
+                S_SofiaRev_UpdateSource(i, ch->source, 0.0f, 0.0f, 1.0f);
             }
         }
         S_SofiaOcc_EndFrame(nowMs);
@@ -3207,7 +3400,18 @@ openal_channel::set_gain
 */
 void openal_channel::set_gain(float gain)
 {
-    qalSourcef(source, AL_GAIN, gain);
+    fSofiaBaseGain = gain;
+    qalSourcef(source, AL_GAIN, fSofiaBaseGain * fSofiaDuckGain);
+    alDieIfError();
+}
+
+void openal_channel::set_sofia_duck(float gain)
+{
+    if (fSofiaDuckGain == gain) {
+        return;
+    }
+    fSofiaDuckGain = gain;
+    qalSourcef(source, AL_GAIN, fSofiaBaseGain * fSofiaDuckGain);
     alDieIfError();
 }
 
@@ -3233,8 +3437,7 @@ void openal_channel::set_no_3d()
     alDieIfError();
     qalSourcei(source, AL_ROLLOFF_FACTOR, 0);
     alDieIfError();
-    qalSourcef(source, AL_GAIN, S_GetBaseVolume());
-    alDieIfError();
+    set_gain(S_GetBaseVolume());
 }
 
 /*
@@ -3250,8 +3453,7 @@ void openal_channel::set_3d()
     alDieIfError();
     qalSourcef(source, AL_ROLLOFF_FACTOR, 1.0f);
     alDieIfError();
-    qalSourcef(source, AL_GAIN, S_GetBaseVolume());
-    alDieIfError();
+    set_gain(S_GetBaseVolume());
     qalSourcei(source, AL_DISTANCE_MODEL, AL_LINEAR_DISTANCE_CLAMPED);
     alDieIfError();
     //
@@ -3327,6 +3529,8 @@ void openal_channel::stop()
 {
     qalSourceStop(source);
     alDieIfError();
+    set_sofia_duck(1.0f);
+    fSofiaReverbHF = 1.0f;
 }
 
 /*

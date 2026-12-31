@@ -2,12 +2,28 @@
 #define SND_SOFIA_OCCLUSION_MATH_H
 
 #include "../common/sofia_acoustic_shared_math.h"
+#include <stdint.h>
+#include <string.h>
 
-#define SOFIA_OCC_TAU_OCCLUDE 0.14f
-#define SOFIA_OCC_TAU_UNOCCLUDE 0.06f
+#define SOFIA_OCC_TRANSITION_SECONDS 0.10f
 #define SOFIA_OCC_MIN_GAINHF 0.10f
 #define SOFIA_OCC_MIN_GAIN 0.55f
 #define SOFIA_OCC_FALLBACK_MIN_GAIN 0.45f
+
+static inline uint32_t SofiaOcc_HashBmodel( uint32_t hash, int entityNum, int modelIndex,
+											const float origin[3], const float angles[3] ) {
+	uint32_t bits;
+	int i;
+	hash = ( hash ^ (uint32_t)entityNum ) * 16777619u;
+	hash = ( hash ^ (uint32_t)modelIndex ) * 16777619u;
+	for ( i = 0; i < 3; i++ ) {
+		memcpy( &bits, &origin[i], sizeof( bits ) );
+		hash = ( hash ^ bits ) * 16777619u;
+		memcpy( &bits, &angles[i], sizeof( bits ) );
+		hash = ( hash ^ bits ) * 16777619u;
+	}
+	return hash;
+}
 
 static inline float SofiaOcc_Clamp( float v, float lo, float hi ) {
 	if ( !( v >= lo ) ) {
@@ -30,8 +46,7 @@ static inline float SofiaOcc_ClampStrength( float s ) {
 static inline float SofiaOcc_StepSmooth( float current, float target, float dt ) {
 	float cur = SofiaOcc_Clamp01( current );
 	float tgt = SofiaOcc_Clamp01( target );
-	float tau;
-	float alpha;
+	float step;
 
 	if ( !( dt > 0.0f ) ) {
 		return cur;
@@ -40,9 +55,11 @@ static inline float SofiaOcc_StepSmooth( float current, float target, float dt )
 		dt = 0.5f;
 	}
 
-	tau = ( tgt > cur ) ? SOFIA_OCC_TAU_OCCLUDE : SOFIA_OCC_TAU_UNOCCLUDE;
-	alpha = 1.0f - expf( -dt / tau );
-	return SofiaOcc_Clamp01( cur + ( tgt - cur ) * alpha );
+	step = dt / SOFIA_OCC_TRANSITION_SECONDS;
+	if ( tgt > cur ) {
+		return cur + fminf( step, tgt - cur );
+	}
+	return cur - fminf( step, cur - tgt );
 }
 
 static inline void SofiaOcc_CalcLowpassParams( float occlusion, float strength, int inWater, float *outGain, float *outGainHF ) {

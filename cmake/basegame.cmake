@@ -34,6 +34,18 @@ file(GLOB_RECURSE GAME_SOURCES
 	${SOURCE_DIR}/parser/parsetree.cpp
 )
 
+if(USE_SOFIA_AI)
+    list(APPEND GAME_SOURCES
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_aim.cpp
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_sensory.cpp
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_tactics.cpp
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_stuck.cpp
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_blackboard.cpp
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_mp_bridge.cpp
+        ${SOURCE_DIR}/sofia/ai/sofia_ai_sp_bridge.cpp
+    )
+endif()
+
 # Compile lexer and grammar files
 
 if (FLEX_FOUND)

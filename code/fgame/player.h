@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "vehicle.h"
 #include "dm_manager.h"
 #include "scriptdelegate.h"
+#include "../sofia/game/g_sofia_health.h"
 
 extern Event EV_Player_EndLevel;
 extern Event EV_Player_GiveCheat;
@@ -133,6 +134,7 @@ class Player : public Sentient
     friend class VehicleTurretGun;
 
 private:
+    sofiaHealthState_t m_sofiaHealth;
     static Condition<Player> m_conditions[];
     static movecontrolfunc_t MoveStartFuncs[];
 
@@ -1240,6 +1242,8 @@ inline void Player::Archive(Archiver& arc)
     }
 
     if (arc.Loading()) {
+        m_sofiaHealth.initialized = 0;
+        m_sofiaHealth.feedbackUntil = 0.0f;
         UpdateWeapons();
         SetViewAngles(v_angle);
     }

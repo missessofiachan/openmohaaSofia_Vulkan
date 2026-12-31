@@ -26,6 +26,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "player.h"
 #include "navigate.h"
 #include "navigation_path.h"
+#include "../sofia/sofia_config.h"
+#if USE_SOFIA_AI
+#include "../sofia/ai/sofia_ai_mp_bridge.h"
+#include "../sofia/ai/sofia_ai_blackboard.h"
+#include "../sofia/ai/sofia_ai_sensory.h"
+#include "../sofia/ai/sofia_ai_stuck.h"
+#endif
 
 #define MAX_BOT_FUNCTIONS 5
 
@@ -89,6 +96,9 @@ private:
     Container<nodeAttract_t *> m_attractList;
     IPather                   *m_pPath;
     int                        m_iLastMoveTime;
+#if USE_SOFIA_AI
+    SofiaAiStuck               m_sofiaStuck;
+#endif
 
     Vector m_vCurrentOrigin;
     Vector m_vTargetPos;
@@ -126,11 +136,17 @@ public:
     BotRotation();
 
     void SetControlledEntity(Player *newEntity);
+    void ResetSofiaAim();
 
     void          TurnThink(usercmd_t& botcmd, usereyes_t& eyeinfo);
     const Vector& GetTargetAngles() const;
     void          SetTargetAngles(Vector vAngles);
     void          AimAt(Vector vPos);
+    void          SetSofiaCombatTarget(Vector vPos);
+    void          SetSofiaSoundTarget(Vector vPos);
+    void          SetSofiaProjectileProfile(float speed, float gravity);
+    void          ClearSofiaCombatTarget();
+    bool          IsSofiaAimReadyToFire() const;
 
 private:
     SafePtr<Player> controlledEntity;
@@ -139,6 +155,17 @@ private:
     Vector m_vCurrentAng;
     Vector m_vAngDelta;
     Vector m_vAngSpeed;
+#if USE_SOFIA_AI
+    SofiaAiAim m_sofiaAim;
+    bool m_sofiaHasCombatTarget;
+    float m_sofiaCombatTargetPos[3];
+    AimPriority m_sofiaTargetPriority;
+    float m_sofiaProjectileSpeed;
+    float m_sofiaProjectileGravity;
+    int m_sofiaDebugTime;
+    bool m_sofiaReadyToFire;
+    bool m_sofiaWasEnabled;
+#endif
 };
 
 class BotState
@@ -184,6 +211,15 @@ private:
     Vector            m_vLastDeathPos;
     SafePtr<Sentient> m_pEnemy;
     int               m_iEnemyEyesTag;
+#if USE_SOFIA_AI
+    SofiaAiSensory    m_sofiaSensory;
+    SafePtr<Weapon>   m_sofiaGrenadeWeapon;
+    SafePtr<Weapon>   m_sofiaReturnWeapon;
+    Vector            m_sofiaGrenadeTarget;
+    int               m_sofiaGrenadeEndMs;
+    int               m_sofiaGrenadeFiredMs;
+    bool              m_sofiaGrenadeIssued;
+#endif
 
     // Input
     usercmd_t  m_botCmd;
@@ -201,6 +237,7 @@ private:
 private:
     DelegateHandle delegateHandle_gotKill;
     DelegateHandle delegateHandle_killed;
+    DelegateHandle delegateHandle_damage;
     DelegateHandle delegateHandle_stufftext;
     DelegateHandle delegateHandle_spawned;
 
@@ -212,6 +249,12 @@ private:
     void CheckUse(void);
     bool CheckWindows(void);
     void CheckValidWeapon(void);
+    void    Damaged(const Event& ev);
+#if USE_SOFIA_AI
+    bool    TryStartSofiaGrenadeFlush(void);
+    void    ContinueSofiaGrenadeFlush(void);
+    void    FinishSofiaGrenadeFlush(void);
+#endif
 
     void State_DefaultBegin(void);
     void State_DefaultEnd(void);
@@ -322,9 +365,15 @@ public:
     void Cleanup();
     void Frame();
     void BroadcastEvent(Entity *originator, Vector origin, int iType, float radius);
+#if USE_SOFIA_AI
+    SofiaAiBlackboard& GetSofiaBlackboard(int team);
+#endif
 
 private:
     BotControllerManager botControllerManager;
+#if USE_SOFIA_AI
+    SofiaAiBlackboard m_sofiaBlackboards[2];
+#endif
 };
 
 extern BotManager botManager;

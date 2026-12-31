@@ -41,6 +41,7 @@ option(USE_SOFIA_BLOOD "Enable Sofia client-side blood splatter decals and mist"
 option(USE_SOFIA_PK3CACHE "Enable Sofia PK3 central-directory disk cache" ON)
 option(USE_SOFIA_QOL "Enable Sofia engine/UI QoL enhancements" ON)
 option(USE_SOFIA_BALLISTICS "Enable Sofia non-hitscan realistic ballistics" ON)
+option(USE_SOFIA_AI "Enable Sofia AI enhancements" ON)
 
 add_compile_definitions(
     USE_SOFIA_AUDIO=$<BOOL:${USE_SOFIA_AUDIO}>
@@ -50,6 +51,7 @@ add_compile_definitions(
     USE_SOFIA_PK3CACHE=$<BOOL:${USE_SOFIA_PK3CACHE}>
     USE_SOFIA_QOL=$<BOOL:${USE_SOFIA_QOL}>
     USE_SOFIA_BALLISTICS=$<BOOL:${USE_SOFIA_BALLISTICS}>
+    USE_SOFIA_AI=$<BOOL:${USE_SOFIA_AI}>
 )
 option(USE_INTERNAL_ZLIB "Use internal copy of zlib" ${USE_INTERNAL_LIBS})
 option(USE_INTERNAL_JPEG "Use internal copy of libjpeg" ${USE_INTERNAL_LIBS})

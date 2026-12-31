@@ -22,6 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // playerbot_rotation.cpp: Manages bot rotation
 
 #include "playerbot.h"
+#if USE_SOFIA_AI
+#include "gamecvars.h"
+#endif
 
 BotRotation::BotRotation()
 {
@@ -29,11 +32,33 @@ BotRotation::BotRotation()
     m_vAngSpeed   = vec_zero;
     m_vTargetAng  = vec_zero;
     m_vCurrentAng = vec_zero;
+#if USE_SOFIA_AI
+    m_sofiaHasCombatTarget = false;
+    m_sofiaReadyToFire = false;
+    m_sofiaAim.Reset();
+    m_sofiaCombatTargetPos[0] = 0.0f;
+    m_sofiaCombatTargetPos[1] = 0.0f;
+    m_sofiaCombatTargetPos[2] = 0.0f;
+    m_sofiaTargetPriority = AimPriority::Combat;
+    m_sofiaProjectileSpeed = 0.0f;
+    m_sofiaProjectileGravity = 0.0f;
+    m_sofiaDebugTime = 0;
+    m_sofiaWasEnabled = false;
+#endif
 }
 
 void BotRotation::SetControlledEntity(Player *newEntity)
 {
     controlledEntity = newEntity;
+}
+
+void BotRotation::ResetSofiaAim()
+{
+#if USE_SOFIA_AI
+    m_sofiaAim.Reset();
+    m_sofiaHasCombatTarget = false;
+    m_sofiaReadyToFire = false;
+#endif
 }
 
 float AngleDifference(float ang1, float ang2)
@@ -55,6 +80,86 @@ float AngleDifference(float ang1, float ang2)
 
 void BotRotation::TurnThink(usercmd_t& botcmd, usereyes_t& eyeinfo)
 {
+#if USE_SOFIA_AI
+    const bool sofiaAimEnabled = g_sofiaAiMP && g_sofiaAiMP->integer &&
+        g_sofiaAiAim && g_sofiaAiAim->integer;
+    if (sofiaAimEnabled) {
+        if (!m_sofiaWasEnabled && controlledEntity) {
+            const Vector current = controlledEntity->GetViewAngles();
+            m_vCurrentAng[PITCH] = current[PITCH];
+            m_vCurrentAng[YAW] = current[YAW];
+            m_sofiaAim.Reset();
+        }
+        m_sofiaWasEnabled = true;
+        SofiaAimTickInput in;
+        SofiaAimTickOutput out;
+
+        const Vector eyePos = controlledEntity->EyePosition();
+        in.nowMs = level.inttime;
+        in.frameTimeSec = level.frametime;
+        in.entitySeed = controlledEntity->entnum;
+        in.eyePos[0] = eyePos.x;
+        in.eyePos[1] = eyePos.y;
+        in.eyePos[2] = eyePos.z;
+        in.currentAngles[0] = m_vCurrentAng[PITCH];
+        in.currentAngles[1] = m_vCurrentAng[YAW];
+        in.currentAngles[2] = 0.0f;
+        in.hasCombatTarget = m_sofiaHasCombatTarget;
+        in.targetPriority = m_sofiaTargetPriority;
+        if (in.hasCombatTarget) {
+            in.combatTargetPos[0] = m_sofiaCombatTargetPos[0];
+            in.combatTargetPos[1] = m_sofiaCombatTargetPos[1];
+            in.combatTargetPos[2] = m_sofiaCombatTargetPos[2];
+            if (g_sofiaAiBallisticLead && g_sofiaAiBallisticLead->integer) {
+                in.projectileSpeed = m_sofiaProjectileSpeed;
+                in.projectileGravity = m_sofiaProjectileGravity;
+            }
+        }
+
+        in.hasPathTarget = !m_sofiaHasCombatTarget;
+        if (in.hasPathTarget) {
+            Vector forward;
+            m_vTargetAng.AngleVectors(&forward);
+            const Vector worldTarget = controlledEntity->EyePosition()
+                + forward * 256.0f;
+            in.pathTargetPos[0] = worldTarget.x;
+            in.pathTargetPos[1] = worldTarget.y;
+            in.pathTargetPos[2] = worldTarget.z;
+        }
+
+        SofiaAi_SubmitAndResolveBotAim(m_sofiaAim, in, out);
+        m_sofiaReadyToFire = out.readyToFire;
+        if (out.applied) {
+            m_vCurrentAng[PITCH] = out.outAngles[0];
+            m_vCurrentAng[YAW] = out.outAngles[1];
+            eyeinfo.angles[0] = m_vCurrentAng[PITCH];
+            eyeinfo.angles[1] = m_vCurrentAng[YAW];
+            botcmd.angles[0] = ANGLE2SHORT(m_vCurrentAng[PITCH])
+                - controlledEntity->client->ps.delta_angles[PITCH];
+            botcmd.angles[1] = ANGLE2SHORT(m_vCurrentAng[YAW])
+                - controlledEntity->client->ps.delta_angles[YAW];
+            botcmd.angles[2] = ANGLE2SHORT(m_vCurrentAng[ROLL])
+                - controlledEntity->client->ps.delta_angles[ROLL];
+            if (g_sofiaAiDebug && g_sofiaAiDebug->integer &&
+                level.inttime >= m_sofiaDebugTime + 1000) {
+                m_sofiaDebugTime = level.inttime;
+                gi.DPrintf("Sofia AI aim: %s error=%.1f ready=%d\n",
+                           m_sofiaAim.PriorityName(out.activePriority),
+                           out.angularErrorDeg,
+                           out.readyToFire ? 1 : 0);
+            }
+            return;
+        }
+    } else {
+        if (m_sofiaWasEnabled) {
+            m_sofiaAim.Reset();
+            m_sofiaHasCombatTarget = false;
+            m_sofiaReadyToFire = false;
+        }
+        m_sofiaWasEnabled = false;
+    }
+#endif
+
     float diff;
     float deltaDiff;
     float factor;
@@ -134,6 +239,63 @@ void BotRotation::SetTargetAngles(Vector vAngles)
     m_vTargetAng = vAngles;
 }
 
+void BotRotation::ClearSofiaCombatTarget()
+{
+#if USE_SOFIA_AI
+    m_sofiaHasCombatTarget = false;
+    m_sofiaTargetPriority = AimPriority::Combat;
+    m_sofiaReadyToFire = false;
+#endif
+}
+
+void BotRotation::SetSofiaCombatTarget(Vector vPos)
+{
+#if USE_SOFIA_AI
+    m_sofiaHasCombatTarget = true;
+    m_sofiaTargetPriority = AimPriority::Combat;
+    m_sofiaReadyToFire = false;
+    m_sofiaCombatTargetPos[0] = vPos.x;
+    m_sofiaCombatTargetPos[1] = vPos.y;
+    m_sofiaCombatTargetPos[2] = vPos.z;
+#else
+    (void)vPos;
+#endif
+}
+
+void BotRotation::SetSofiaSoundTarget(Vector vPos)
+{
+#if USE_SOFIA_AI
+    m_sofiaHasCombatTarget = true;
+    m_sofiaTargetPriority = AimPriority::SoundCheck;
+    m_sofiaReadyToFire = false;
+    m_sofiaCombatTargetPos[0] = vPos.x;
+    m_sofiaCombatTargetPos[1] = vPos.y;
+    m_sofiaCombatTargetPos[2] = vPos.z;
+#else
+    (void)vPos;
+#endif
+}
+
+void BotRotation::SetSofiaProjectileProfile(float speed, float gravity)
+{
+#if USE_SOFIA_AI
+    m_sofiaProjectileSpeed = speed;
+    m_sofiaProjectileGravity = gravity;
+#else
+    (void)speed;
+    (void)gravity;
+#endif
+}
+
+bool BotRotation::IsSofiaAimReadyToFire() const
+{
+#if USE_SOFIA_AI
+    return m_sofiaReadyToFire;
+#else
+    return true;
+#endif
+}
+
 /*
 ====================
 AimAt
@@ -149,5 +311,12 @@ void BotRotation::AimAt(Vector vPos)
     VectorNormalize(vDelta);
     vectoangles(vDelta, vTarget);
 
+#if USE_SOFIA_AI
+    m_sofiaHasCombatTarget = true;
+    m_sofiaReadyToFire = false;
+    m_sofiaCombatTargetPos[0] = vPos.x;
+    m_sofiaCombatTargetPos[1] = vPos.y;
+    m_sofiaCombatTargetPos[2] = vPos.z;
+#endif
     SetTargetAngles(vTarget);
 }

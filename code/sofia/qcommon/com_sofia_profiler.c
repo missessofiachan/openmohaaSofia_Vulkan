@@ -27,6 +27,11 @@ static uint32_t s_prevRssKb = 0;
 static qboolean s_havePrevRusage = qfalse;
 static fileHandle_t s_logFile = 0;
 static char s_lastMapName[SOFIA_PROF_NAME_LEN];
+static uint64_t (*s_audioDropCounter)(void) = NULL;
+
+void Com_SofiaProfiler_SetAudioDropCounter( uint64_t (*counter)(void) ) {
+	s_audioDropCounter = counter;
+}
 
 qboolean Com_SofiaProfiler_IsEnabled( void ) {
 	return ( sofia_profiler && sofia_profiler->integer ) ? qtrue : qfalse;
@@ -93,6 +98,9 @@ static void Com_SofiaProfiler_CmdStats_f( void ) {
 	sofiaProfSystemStats_t sysStats;
 	int i;
 
+	if ( s_audioDropCounter ) {
+		Com_Printf( "sofia_prof: dropped audio worker jobs=%llu\n", (unsigned long long)s_audioDropCounter() );
+	}
 	if ( s_profState.historyCount <= 0 ) {
 		Com_Printf( "sofia_prof: no frames recorded yet (sofia_profiler=%d)\n",
 			sofia_profiler ? sofia_profiler->integer : 0 );

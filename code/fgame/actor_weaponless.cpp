@@ -83,7 +83,12 @@ void Actor::State_Weaponless_Normal(void)
         return;
     }
 
-    if (DecideToThrowGrenade(m_Enemy->origin + m_Enemy->velocity, &m_vGrenadeVel, &m_eGrenadeMode, false)) {
+    const Vector grenadeTarget = m_Enemy->origin + m_Enemy->velocity;
+    if (DecideToThrowGrenade(grenadeTarget, &m_vGrenadeVel, &m_eGrenadeMode, false)
+#if USE_SOFIA_AI
+        && TryReserveSofiaGrenade(grenadeTarget)
+#endif
+    ) {
         SetDesiredYawDir(m_vGrenadeVel);
         DesiredAnimation(
             ANIM_MODE_NORMAL,

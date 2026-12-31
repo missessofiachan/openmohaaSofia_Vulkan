@@ -1913,12 +1913,14 @@ void Com_Init( char *commandLine ) {
 	com_maxfps = Cvar_Get( "com_maxfps", "85", CVAR_ARCHIVE );
 	com_microFramePacing = Cvar_Get( "com_microFramePacing", "1", CVAR_ARCHIVE );
 	Cvar_RegisterSofiaDefaults();
+	Cmd_AddCommand( "sofia_health_preset", Cvar_SofiaHealthPreset_f );
 	if ( !FS_FileExists_HomeConfig( "sofia_cvars.cfg" ) ) {
 		Cvar_WriteSofiaVariables();
 	}
 	Cbuf_AddText( "exec sofia_cvars.cfg\n" );
 	Cbuf_Execute( 0 );
 	Com_StartupVariable( NULL );
+	Cvar_WriteSofiaVariables();
 	Com_SofiaProfiler_Init();
 	deathmatch = Cvar_Get( "deathmatch", "0", 0 );
 	paused = Cvar_Get( "paused", "0", 64 );

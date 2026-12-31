@@ -444,7 +444,30 @@ run_unit_tests() {
     if compgen -G "${REPO_ROOT}/tests/test_sofia_*.c" >/dev/null 2>&1; then
         for t in "${REPO_ROOT}"/tests/test_sofia_*.c; do
             local out="${BUILD_DIR}/$(basename "${t%.c}")"
-            run_logged "Test $(basename "$t")" bash -c "gcc -O2 -Wall -I'${REPO_ROOT}/code' '$t' -lm -o '$out' && '$out'"
+            if [[ "$(basename "$t")" == "test_sofia_openal_context.c" ]]; then
+                run_logged "Test $(basename "$t")" bash -c "gcc -O2 -Wall -DUSE_OPENAL -ffunction-sections -fdata-sections -I'${REPO_ROOT}/code' -I'${REPO_ROOT}/code/client' '$t' '${REPO_ROOT}/code/sofia/client/snd_sofia_occlusion.c' '${REPO_ROOT}/code/sofia/client/snd_sofia_acoustics.c' -Wl,--gc-sections -lopenal -lm -o '$out' && ALSOFT_DRIVERS=null '$out'"
+            else
+                run_logged "Test $(basename "$t")" bash -c "gcc -O2 -Wall -pthread -I'${REPO_ROOT}/code' '$t' -lm -o '$out' && '$out'"
+            fi
+        done
+    fi
+    if compgen -G "${REPO_ROOT}/tests/test_sofia_ai_*.cpp" >/dev/null 2>&1; then
+        local cxx_bin="g++"
+        (( USE_CLANG )) && cxx_bin="clang++"
+        local san_flags=""
+        (( USE_SANITIZERS )) && san_flags="-fsanitize=address,undefined -fno-omit-frame-pointer"
+        for t in "${REPO_ROOT}"/tests/test_sofia_ai_*.cpp; do
+            local base impl out
+            base="$(basename "${t%.cpp}")"
+            impl="${REPO_ROOT}/code/sofia/ai/${base#test_}.cpp"
+            out="${BUILD_DIR}/${base}"
+            if [[ -f "$impl" ]]; then
+                run_logged "Test ${base}.cpp" bash -c \
+                    "$cxx_bin -std=c++11 -O2 -Wall -Wextra -Werror $san_flags -I\"$REPO_ROOT/code\" -I\"$REPO_ROOT/code/sofia/ai\" \"$impl\" \"$t\" -lm -o \"$out\" && \"$out\""
+            else
+                run_logged "Test ${base}.cpp" bash -c \
+                    "$cxx_bin -std=c++11 -O2 -Wall -Wextra -Werror $san_flags -I\"$REPO_ROOT/code\" -I\"$REPO_ROOT/code/sofia/ai\" \"$t\" -lm -o \"$out\" && \"$out\""
+            fi
         done
     fi
 }
@@ -677,7 +700,7 @@ if (( UPDATE_DEPS )); then
 fi
 
 if (( RUN_FORMAT_CHECK )); then
-    run_logged "Checking clang-format" bash -c "find '${REPO_ROOT}/code/sofia' -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + && clang-format --dry-run -Werror '${REPO_ROOT}'/tests/test_sofia_*.c"
+    run_logged "Checking clang-format" bash -c "find '${REPO_ROOT}/code/sofia' -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + && clang-format --dry-run -Werror '${REPO_ROOT}'/tests/test_sofia_*.c '${REPO_ROOT}'/tests/test_sofia_*.cpp"
 fi
 
 if (( RUN_TIDY )); then

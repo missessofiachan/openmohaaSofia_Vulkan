@@ -24,8 +24,47 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 
 #include "gamecvars.h"
+#include "../sofia/game/g_sofia_health.h"
+
+#if USE_SOFIA_AI
+cvar_t *g_sofiaAiMP;
+cvar_t *g_sofiaAiSP;
+cvar_t *g_sofiaAiAim;
+cvar_t *g_sofiaAiPerception;
+cvar_t *g_sofiaAiTactics;
+cvar_t *g_sofiaAiStuck;
+cvar_t *g_sofiaAiSquad;
+cvar_t *g_sofiaAiReactionMs;
+cvar_t *g_sofiaAiMemoryMs;
+cvar_t *g_sofiaAiSuppression;
+cvar_t *g_sofiaAiGrenadeFlush;
+cvar_t *g_sofiaAiBallisticLead;
+cvar_t *g_sofiaAiDebug;
+#endif
 
 cvar_t *developer;
+cvar_t *g_sofiaHealthRegen;
+cvar_t *g_sofiaOverheal;
+cvar_t *g_sofiaHealthSP;
+cvar_t *g_sofiaHealthMP;
+cvar_t *g_sofiaHealthDelay;
+cvar_t *g_sofiaHealthCap;
+cvar_t *g_sofiaHealthSegment;
+cvar_t *g_sofiaHealthRate;
+cvar_t *g_sofiaHealthOnlyStill;
+cvar_t *g_sofiaHealthStillMult;
+cvar_t *g_sofiaHealthCrouchMult;
+cvar_t *g_sofiaHealthSound;
+cvar_t *g_sofiaHealthVisual;
+cvar_t *g_sofiaOverhealDecay;
+cvar_t *g_sofiaOverhealDecayRate;
+cvar_t *g_sofiaOverhealDecayInterval;
+
+int G_SofiaHealthEnabled(void)
+{
+    return SofiaHealth_EnabledForMode(
+        g_gametype->integer == GT_SINGLE_PLAYER, g_sofiaHealthSP->integer, g_sofiaHealthMP->integer);
+}
 
 cvar_t *deathmatch;
 cvar_t *dmflags;
@@ -719,6 +758,37 @@ void CVAR_Init(void)
     g_bot_initial_spawn_delay = gi.Cvar_Get("g_bot_initial_spawn_delay", "", 0);
 
     g_bot_manualmove = gi.Cvar_Get("g_bot_manualmove", "0", 0);
+    g_sofiaHealthRegen = gi.Cvar_Get("g_sofiaHealthRegen", "0", CVAR_ARCHIVE);
+    g_sofiaOverheal = gi.Cvar_Get("g_sofiaOverheal", "0", CVAR_ARCHIVE);
+    g_sofiaHealthSP = gi.Cvar_Get("g_sofiaHealthSP", "1", CVAR_ARCHIVE);
+    g_sofiaHealthMP = gi.Cvar_Get("g_sofiaHealthMP", "1", CVAR_ARCHIVE);
+    g_sofiaHealthDelay = gi.Cvar_Get("g_sofiaHealthDelay", "2.5", CVAR_ARCHIVE);
+    g_sofiaHealthCap = gi.Cvar_Get("g_sofiaHealthCap", "100", CVAR_ARCHIVE);
+    g_sofiaHealthSegment = gi.Cvar_Get("g_sofiaHealthSegment", "20", CVAR_ARCHIVE);
+    g_sofiaHealthRate = gi.Cvar_Get("g_sofiaHealthRate", "0", CVAR_ARCHIVE);
+    g_sofiaHealthOnlyStill = gi.Cvar_Get("g_sofiaHealthOnlyStill", "0", CVAR_ARCHIVE);
+    g_sofiaHealthStillMult = gi.Cvar_Get("g_sofiaHealthStillMult", "1", CVAR_ARCHIVE);
+    g_sofiaHealthCrouchMult = gi.Cvar_Get("g_sofiaHealthCrouchMult", "1", CVAR_ARCHIVE);
+    g_sofiaHealthSound = gi.Cvar_Get("g_sofiaHealthSound", "0", CVAR_ARCHIVE);
+    g_sofiaHealthVisual = gi.Cvar_Get("g_sofiaHealthVisual", "0", CVAR_ARCHIVE);
+    g_sofiaOverhealDecay = gi.Cvar_Get("g_sofiaOverhealDecay", "-1", CVAR_ARCHIVE);
+    g_sofiaOverhealDecayRate = gi.Cvar_Get("g_sofiaOverhealDecayRate", "1", CVAR_ARCHIVE);
+    g_sofiaOverhealDecayInterval = gi.Cvar_Get("g_sofiaOverhealDecayInterval", "1", CVAR_ARCHIVE);
+#if USE_SOFIA_AI
+    g_sofiaAiMP             = gi.Cvar_Get("g_sofiaAiMP", "1", 0);
+    g_sofiaAiSP             = gi.Cvar_Get("g_sofiaAiSP", "1", 0);
+    g_sofiaAiAim            = gi.Cvar_Get("g_sofiaAiAim", "1", 0);
+    g_sofiaAiPerception     = gi.Cvar_Get("g_sofiaAiPerception", "1", 0);
+    g_sofiaAiTactics        = gi.Cvar_Get("g_sofiaAiTactics", "1", 0);
+    g_sofiaAiStuck          = gi.Cvar_Get("g_sofiaAiStuck", "1", 0);
+    g_sofiaAiSquad          = gi.Cvar_Get("g_sofiaAiSquad", "1", 0);
+    g_sofiaAiReactionMs     = gi.Cvar_Get("g_sofiaAiReactionMs", "220", 0);
+    g_sofiaAiMemoryMs       = gi.Cvar_Get("g_sofiaAiMemoryMs", "4500", 0);
+    g_sofiaAiSuppression    = gi.Cvar_Get("g_sofiaAiSuppression", "1", 0);
+    g_sofiaAiGrenadeFlush   = gi.Cvar_Get("g_sofiaAiGrenadeFlush", "1", 0);
+    g_sofiaAiBallisticLead  = gi.Cvar_Get("g_sofiaAiBallisticLead", "1", 0);
+    g_sofiaAiDebug          = gi.Cvar_Get("g_sofiaAiDebug", "0", 0);
+#endif
 
     g_teambalance = gi.Cvar_Get("g_teambalance", "0", 0);
 

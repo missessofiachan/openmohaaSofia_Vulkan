@@ -11,13 +11,29 @@ typedef enum {
 	SOFIA_SND_ROLE_FOLEY, /* Footsteps, reloads, shells, debris */
 	SOFIA_SND_ROLE_EXPLOSION,
 	SOFIA_SND_ROLE_AMBIENT, /* Fires, water, generators, wind loops */
-	SOFIA_SND_ROLE_VOICE    /* Spatialized dialogue / AI callouts (pitch-locked) */
+	SOFIA_SND_ROLE_VOICE    /* Spatialized dialogue / AI callouts */
 } sofiaSoundRole_t;
 
 typedef struct {
 	float intensity; /* [0.0, 1.0] current blast concussion level */
 	float mixDuck;   /* [0.0, 1.0] lightweight sidechain duck for ambient beds */
 } sofiaConcussionState_t;
+
+typedef struct {
+	uint32_t disconnectedAt;
+	uint32_t lastAttempt;
+	uint32_t lastPoll;
+	int disconnected;
+	int attempted;
+} sofiaHotplugState_t;
+
+typedef struct {
+	uint32_t observedSerial;
+	uint32_t changedAt;
+	uint32_t lastAttempt;
+	int pending;
+	int attempted;
+} sofiaDeviceChangeState_t;
 
 /* ---- Core Safe Math (SofiaAudio_IsFinite/Clamp/Clamp01 in sofia_acoustic_shared_math.h) ---- */
 
@@ -26,6 +42,78 @@ static inline float SofiaAudio_SourceAudibility( float gain, float distance, flo
 		return gain;
 	}
 	return gain * reference / ( reference + rolloff * ( distance - reference ) );
+}
+
+static inline float SofiaAudio_VoiceClarityGain( int enabled, int isVoice, int hasCombat, uint32_t elapsedMs ) {
+	return enabled && isVoice && hasCombat && elapsedMs < 4000u ? 1.2f : 1.0f;
+}
+
+static inline float SofiaAudio_TinnitusGainHF( int enabled, float intensity ) {
+	return enabled ? 1.0f - 0.30f * SofiaAudio_Clamp01( intensity ) : 1.0f;
+}
+
+static inline float SofiaAudio_WeatherGainHF( float skyRatio ) {
+	return 0.55f + 0.45f * SofiaAudio_Clamp01( skyRatio * 2.0f );
+}
+
+static inline float SofiaAudio_LoopPhaseSeconds( int gameTimeMs, float duration ) {
+	if ( gameTimeMs <= 0 || !SofiaAudio_IsFinite( duration ) || duration <= 0.0f ) {
+		return 0.0f;
+	}
+	return (float)fmod( (double)gameTimeMs / 1000.0, (double)duration );
+}
+
+static inline int SofiaAudio_HotplugShouldPoll( sofiaHotplugState_t *st, int enabled, uint32_t nowMs ) {
+	if ( !enabled ) {
+		st->disconnected = 0;
+		st->attempted = 0;
+		st->lastPoll = nowMs;
+		return 0;
+	}
+	if ( nowMs - st->lastPoll < 100u ) return 0;
+	st->lastPoll = nowMs;
+	return 1;
+}
+
+static inline int SofiaAudio_HotplugShouldReopen( sofiaHotplugState_t *st, int connected, uint32_t nowMs ) {
+	if ( connected ) {
+		st->disconnected = 0;
+		st->attempted = 0;
+		return 0;
+	}
+	if ( !st->disconnected ) {
+		st->disconnected = 1;
+		st->disconnectedAt = nowMs;
+		st->attempted = 0;
+		return 0;
+	}
+	if ( nowMs - st->disconnectedAt < 250u ||
+		 ( st->attempted && nowMs - st->lastAttempt < 500u ) ) {
+		return 0;
+	}
+	st->attempted = 1;
+	st->lastAttempt = nowMs;
+	return 1;
+}
+
+static inline int SofiaAudio_DeviceChangeShouldReopen(
+	sofiaDeviceChangeState_t *st, int enabled, uint32_t serial, uint32_t nowMs ) {
+	if ( !enabled ) {
+		st->observedSerial = serial;
+		st->pending = 0;
+		st->attempted = 0;
+		return 0;
+	}
+	if ( st->observedSerial != serial ) {
+		st->observedSerial = serial;
+		st->changedAt = nowMs;
+		st->pending = 1;
+	}
+	if ( !st->pending || nowMs - st->changedAt < 250u ||
+		 ( st->attempted && nowMs - st->lastAttempt < 500u ) ) return 0;
+	st->attempted = 1;
+	st->lastAttempt = nowMs;
+	return 1;
 }
 
 static inline float SofiaAudio_ExpAlpha( float dt, float tau ) {
@@ -120,6 +208,9 @@ static inline void SofiaAudio_MicroVariation(
 		case SOFIA_SND_ROLE_EXPLOSION:
 			pitchSpan = 0.035f * s;
 			gainSpan = 0.040f * s;
+			break;
+		case SOFIA_SND_ROLE_VOICE:
+			pitchSpan = 0.020f * s;
 			break;
 		case SOFIA_SND_ROLE_LOCKED:
 		case SOFIA_SND_ROLE_AMBIENT:

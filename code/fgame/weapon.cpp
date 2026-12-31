@@ -4199,6 +4199,11 @@ float Weapon::GetBulletRange(firemode_t mode)
     return bulletrange[mode];
 }
 
+float Weapon::GetProjectileSpeed(firemode_t mode) const
+{
+    return projectilespeed[mode];
+}
+
 //======================
 //Weapon::GetSpreadFactor
 //======================

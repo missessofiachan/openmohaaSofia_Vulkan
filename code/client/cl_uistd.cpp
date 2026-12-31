@@ -1538,12 +1538,18 @@ void UIFakkLabel::Draw(void)
 
         const char *rawWpn = CL_ConfigString(CS_WEAPONS + cl.snap.ps.activeItems[m_itemindex]);
         const char *dispWpn = Sys_LV_CL_ConvertString(va("%s", rawWpn));
+        vec2_t weaponScale = {getVirtualScale()[0], getVirtualScale()[1]};
 #if USE_SOFIA_QOL
         char histShort[64];
         if (rawWpn && rawWpn[0] &&
             SofiaDiscord_LookupWeapon(rawWpn, 1, histShort, sizeof(histShort), NULL, 0) != NULL &&
             histShort[0]) {
             dispWpn = histShort;
+            const float width = m_font->getWidth(dispWpn, -1) * weaponScale[0];
+            const float availableWidth = getClientFrame().size.width;
+            if (availableWidth > 0 && width > availableWidth) {
+                weaponScale[0] *= availableWidth / width;
+            }
         }
 #endif
 
@@ -1554,7 +1560,7 @@ void UIFakkLabel::Draw(void)
                 m_iFontAlignmentVertical,
                 dispWpn,
                 UBlack,
-                getVirtualScale()
+                weaponScale
             );
         } else {
             m_font->PrintJustified(
@@ -1562,7 +1568,7 @@ void UIFakkLabel::Draw(void)
                 m_iFontAlignmentHorizontal,
                 m_iFontAlignmentVertical,
                 dispWpn,
-                getVirtualScale()
+                weaponScale
             );
         }
 

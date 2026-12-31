@@ -47,6 +47,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "parm.h"
 #include "../corepp/tiki.h"
 #include "smokesprite.h"
+#if USE_SOFIA_AI
+#include "gamecvars.h"
+#include "playerbot.h"
+#include "../sofia/ai/sofia_ai_aim.h"
+#include "../sofia/ai/sofia_ai_sp_bridge.h"
+#include "../sofia/ai/sofia_ai_tactics.h"
+#endif
 
 #include <cmath>
 
@@ -5110,6 +5117,22 @@ void Actor::HandlePain(Event *ev)
         return;
     }
 
+#if USE_SOFIA_AI
+    if (attacker && attacker->IsSubclassOfSentient() &&
+        g_sofiaAiSP && g_sofiaAiSP->integer &&
+        g_sofiaAiPerception && g_sofiaAiPerception->integer) {
+        const float damageOrigin[3] = {
+            attacker->origin.x, attacker->origin.y, attacker->origin.z
+        };
+        m_sofiaSensory.UpdateDamageReflex(
+            damageOrigin, level.inttime, ev->GetFloat(2));
+        if (g_sofiaAiSquad && g_sofiaAiSquad->integer) {
+            botManager.GetSofiaBlackboard(m_Team).PublishThreat(
+                attacker->entnum, damageOrigin, level.inttime, 1024.0f);
+        }
+    }
+#endif
+
     if (!m_bNoLongPain) {
         event.AddConstString(STRING_GLOBAL_PAIN_SCR);
 
@@ -7638,9 +7661,217 @@ void Actor::PostThink(bool bDontFaceWall)
         return;
     }
 
+#if USE_SOFIA_AI
+    if (!g_sofiaAiSP || !g_sofiaAiSP->integer) {
+        m_sofiaSensory.Reset();
+    } else if (m_Enemy && m_bHasDesiredLookAngles) {
+        SofiaSpAimInput spInput;
+        spInput.aiOff = !m_bDoAI;
+        spInput.scriptedSequence = m_bAnimScriptSet || m_bScriptGoalValid;
+        spInput.mountedTurret = m_pTurret != NULL;
+        spInput.forcedScriptAim = m_bHasDesiredLookDest;
+        spInput.stealthUnalerted =
+            m_bEnemyIsDisguised || m_Enemy->m_bIsDisguised;
+        spInput.combatAlert =
+            m_ThinkState == THINKSTATE_ATTACK && m_bEnemyVisible;
+        if (SofiaAi_ShouldApplySpAim(spInput) &&
+            g_sofiaAiAim && g_sofiaAiAim->integer) {
+            bool perceptionReady = true;
+            if (g_sofiaAiPerception && g_sofiaAiPerception->integer) {
+                const Vector eye = EyePosition();
+                const Vector enemyEye = m_Enemy->EyePosition();
+                const Vector targetDelta = enemyEye - eye;
+                const Vector targetAngles = targetDelta.toAngles();
+                const float pitchDelta =
+                    SofiaAiAim::NormalizeAngle180(targetAngles.x - angles.x);
+                const float yawDelta =
+                    SofiaAiAim::NormalizeAngle180(targetAngles.y - angles.y);
+                const float fovAngle = std::sqrt(
+                    pitchDelta * pitchDelta + yawDelta * yawDelta);
+                const float targetPos[3] = {
+                    enemyEye.x, enemyEye.y, enemyEye.z
+                };
+                const float targetVel[3] = {
+                    m_Enemy->velocity.x, m_Enemy->velocity.y,
+                    m_Enemy->velocity.z
+                };
+                m_sofiaSensory.UpdateVision(
+                    m_Enemy->entnum, true, targetPos, targetVel,
+                    m_bEnemyVisible, level.inttime, fovAngle,
+                    g_sofiaAiReactionMs
+                        ? static_cast<float>(g_sofiaAiReactionMs->integer)
+                        : 220.0f,
+                    1.5f);
+
+                int selectedEnt = -1;
+                float selectedPos[3] = {};
+                const float memoryMs = g_sofiaAiMemoryMs
+                    ? static_cast<float>(g_sofiaAiMemoryMs->integer)
+                    : 4500.0f;
+                perceptionReady =
+                    m_sofiaSensory.SelectCombatTarget(
+                        level.inttime, memoryMs, selectedEnt, selectedPos) &&
+                    selectedEnt == m_Enemy->entnum;
+            } else {
+                m_sofiaSensory.Reset();
+            }
+
+            if (perceptionReady) {
+                const Vector torso = GetControllerAngles(TORSO_TAG);
+                const Vector head = GetControllerAngles(HEAD_TAG);
+                const float current[3] = {
+                    torso.x + head.x, torso.y + head.y, torso.z + head.z
+                };
+                float desired[3] = {
+                    m_DesiredLookAngles.x, m_DesiredLookAngles.y,
+                    m_DesiredLookAngles.z
+                };
+                float damagePos[3] = {};
+                if (m_sofiaSensory.SelectDamageReflex(level.inttime,
+                                                     damagePos)) {
+                    const Vector reflexEye = EyePosition();
+                    const Vector damageAngles =
+                        (Vector(damagePos[0], damagePos[1], damagePos[2]) -
+                         reflexEye).toAngles();
+                    desired[0] = damageAngles.x;
+                    desired[1] = damageAngles.y;
+                }
+                float slewed[3] = {};
+                SofiaAiAim::SlewAngles(current, desired, 420.0f,
+                                       level.frametime, slewed);
+                m_DesiredLookAngles = Vector(slewed[0], slewed[1], slewed[2]);
+            }
+        } else {
+            m_sofiaSensory.Reset();
+        }
+    } else {
+        m_sofiaSensory.Reset();
+    }
+
+    if (!m_Enemy && m_ThinkState == THINKSTATE_IDLE && m_bDoAI &&
+        !m_bAnimScriptSet && !m_bScriptGoalValid &&
+        !m_bHasDesiredLookDest && !m_pTurret &&
+        g_sofiaAiSP && g_sofiaAiSP->integer &&
+        g_sofiaAiPerception && g_sofiaAiPerception->integer &&
+        g_sofiaAiSquad && g_sofiaAiSquad->integer) {
+        const Vector actorPos = origin;
+        const float agentPos[3] = {
+            actorPos.x, actorPos.y, actorPos.z
+        };
+        int threatEntNum = -1;
+        float threatPos[3] = {};
+        if (botManager.GetSofiaBlackboard(m_Team).ReadThreat(
+                agentPos, level.inttime, threatEntNum, threatPos)) {
+            const Vector eye = EyePosition();
+            m_DesiredLookAngles =
+                (Vector(threatPos[0], threatPos[1], threatPos[2]) - eye)
+                    .toAngles();
+            m_bHasDesiredLookAngles = true;
+        }
+    }
+#endif
+
     UpdateAngles();
     UpdateAnim();
+#if USE_SOFIA_AI
+    const bool activeCombatPath =
+        g_sofiaAiSP && g_sofiaAiSP->integer &&
+        m_bDoAI && m_ThinkState == THINKSTATE_ATTACK && m_Enemy &&
+        !m_bAnimScriptSet && !m_bScriptGoalValid &&
+        (m_eAnimMode == ANIM_MODE_PATH ||
+         m_eAnimMode == ANIM_MODE_PATH_GOAL);
+    SofiaStuckAction stuckAction = SofiaStuckAction::None;
+    if (activeCombatPath && g_sofiaAiStuck && g_sofiaAiStuck->integer) {
+        const float actorPos[3] = {origin.x, origin.y, origin.z};
+        m_sofiaStuck.Update(frame_delta.lengthSquared() > 64.0f,
+                            actorPos, level.inttime, 0.2f);
+        stuckAction = m_sofiaStuck.Action();
+        const float goalPos[3] = {
+            m_Enemy->origin.x, m_Enemy->origin.y, m_Enemy->origin.z
+        };
+        if (stuckAction == SofiaStuckAction::BlacklistGoal) {
+            if (!m_sofiaStuck.IsGoalBlacklisted(goalPos, level.inttime)) {
+                m_sofiaStuck.BlacklistGoal(goalPos, level.inttime);
+            }
+            stuckAction = (entnum & 1)
+                ? SofiaStuckAction::StrafeRight
+                : SofiaStuckAction::StrafeLeft;
+        }
+        if (stuckAction == SofiaStuckAction::StrafeLeft ||
+            stuckAction == SofiaStuckAction::StrafeRight) {
+            const float length = std::sqrt(
+                frame_delta.x * frame_delta.x +
+                frame_delta.y * frame_delta.y);
+            if (length > 0.001f) {
+                const float direction =
+                    stuckAction == SofiaStuckAction::StrafeLeft
+                        ? -1.0f
+                        : 1.0f;
+                const float x = frame_delta.x;
+                frame_delta.x = direction * -frame_delta.y / length * length;
+                frame_delta.y = direction * x / length * length;
+            }
+        } else if (stuckAction == SofiaStuckAction::ReverseAndRepath) {
+            frame_delta.x = -frame_delta.x;
+            frame_delta.y = -frame_delta.y;
+        }
+    } else {
+        m_sofiaStuck.Reset();
+    }
+    bool flankRole = false;
+    if (activeCombatPath && g_sofiaAiSquad && g_sofiaAiSquad->integer) {
+        flankRole =
+            botManager.GetSofiaBlackboard(m_Team)
+                .AssignSquadRole(entnum, entnum % 4, 4) ==
+            SofiaSquadRole::Flank;
+    }
+    if (activeCombatPath &&
+        ((g_sofiaAiTactics && g_sofiaAiTactics->integer) || flankRole) &&
+        stuckAction != SofiaStuckAction::StrafeLeft &&
+        stuckAction != SofiaStuckAction::StrafeRight &&
+        stuckAction != SofiaStuckAction::ReverseAndRepath) {
+        Weapon *weapon = GetActiveWeapon(WEAPON_MAIN);
+        if (weapon &&
+            (flankRole || (g_sofiaAiTactics && g_sofiaAiTactics->integer))) {
+            SofiaTacticsInput tacticsInput;
+            tacticsInput.weapon =
+                SofiaAiTactics::ArchetypeFromWeaponName(
+                    Director.GetString(weapon->GetWeaponGroup()).c_str());
+            tacticsInput.targetDistance =
+                (m_Enemy->origin - origin).length();
+            tacticsInput.ammoFraction =
+                weapon->HasAmmo(FIRE_PRIMARY) ? 1.0f : 0.0f;
+            if (flankRole ||
+                SofiaAiTactics::EvaluateCombatTactics(tacticsInput).action ==
+                    SofiaTacticAction::StrafeWeave) {
+                const float length = std::sqrt(
+                    frame_delta.x * frame_delta.x +
+                    frame_delta.y * frame_delta.y);
+                if (length > 0.001f) {
+                    const float direction =
+                        ((level.inttime / 500 + entnum) & 1) ? 1.0f : -1.0f;
+                    const float x = frame_delta.x / length;
+                    const float y = frame_delta.y / length;
+                    frame_delta.x = (x - direction * y * 0.45f) * length;
+                    frame_delta.y = (y + direction * x * 0.45f) * length;
+                }
+            }
+        }
+    }
+#endif
     DoMove();
+#if USE_SOFIA_AI
+    if (activeCombatPath &&
+        stuckAction == SofiaStuckAction::JumpOrCrouch &&
+        level.inttime >= m_sofiaLastJumpTime + 1000) {
+        Event jump(EV_Sentient_JumpXY);
+        jump.AddFloat(64.0f);
+        jump.AddFloat(0.0f);
+        jump.AddFloat(150.0f);
+        ProcessEvent(&jump);
+        m_sofiaLastJumpTime = level.inttime;
+    }
+#endif
     UpdateBoneControllers();
     UpdateFootsteps();
 }
@@ -10220,6 +10451,20 @@ bool Actor::DecideToThrowGrenade(const Vector& vTo, Vector *pvVel, eGrenadeTossM
 
     return CanGetGrenadeFromAToB(origin, vTo, bDesperate, pvVel, peMode);
 }
+
+#if USE_SOFIA_AI
+bool Actor::TryReserveSofiaGrenade(const Vector& targetPos)
+{
+    if (!g_sofiaAiSP || !g_sofiaAiSP->integer ||
+        !g_sofiaAiGrenadeFlush || !g_sofiaAiGrenadeFlush->integer) {
+        return true;
+    }
+
+    const float zonePos[3] = {targetPos.x, targetPos.y, targetPos.z};
+    return botManager.GetSofiaBlackboard(m_Team).TryReserveGrenade(
+        zonePos, level.inttime, 8000, 10000);
+}
+#endif
 
 /*
 ===============

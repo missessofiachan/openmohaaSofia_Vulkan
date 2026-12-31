@@ -30,6 +30,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "scriptexception.h"
 #include "vehicleturret.h"
 #include "weaputils.h"
+#if USE_SOFIA_AI
+#include "gamecvars.h"
+#endif
 
 BotManager botManager;
 
@@ -43,12 +46,20 @@ CLASS_DECLARATION(Listener, BotManager, NULL) {
 
 void BotManager::Init()
 {
+#if USE_SOFIA_AI
+    m_sofiaBlackboards[0].Reset();
+    m_sofiaBlackboards[1].Reset();
+#endif
     botControllerManager.Init();
 }
 
 void BotManager::Cleanup()
 {
     botControllerManager.Cleanup();
+#if USE_SOFIA_AI
+    m_sofiaBlackboards[0].Reset();
+    m_sofiaBlackboards[1].Reset();
+#endif
 }
 
 void BotManager::Frame()
@@ -104,6 +115,20 @@ void BotManager::BroadcastEvent(Entity *originator, Vector origin, int iType, fl
             continue;
         }
 
+#if USE_SOFIA_AI
+        if (g_sofiaAiMP && g_sofiaAiMP->integer &&
+            g_sofiaAiSquad && g_sofiaAiSquad->integer &&
+            g_sofiaAiPerception && g_sofiaAiPerception->integer &&
+            originator->IsSubclassOfSentient()) {
+            Sentient *source = static_cast<Sentient *>(originator);
+            if (source->m_Team != ent->m_Team) {
+                const float threatPos[3] = {origin.x, origin.y, origin.z};
+                GetSofiaBlackboard(ent->m_Team).PublishThreat(
+                    originator->entnum, threatPos, level.inttime, radius);
+            }
+        }
+#endif
+
         controller->NoticeEvent(origin, iType, originator, dist2, r2);
     }
 }
@@ -112,3 +137,11 @@ BotControllerManager& BotManager::getControllerManager()
 {
     return botControllerManager;
 }
+
+#if USE_SOFIA_AI
+SofiaAiBlackboard& BotManager::GetSofiaBlackboard(int team)
+{
+    const bool isAxis = team == TEAM_AXIS || team == TEAM_GERMAN;
+    return m_sofiaBlackboards[isAxis ? 1 : 0];
+}
+#endif

@@ -31,6 +31,23 @@ extern "C" {
 #endif
 
 extern cvar_t *developer;
+extern cvar_t *g_sofiaHealthRegen;
+extern cvar_t *g_sofiaOverheal;
+extern cvar_t *g_sofiaHealthSP;
+extern cvar_t *g_sofiaHealthMP;
+extern cvar_t *g_sofiaHealthDelay;
+extern cvar_t *g_sofiaHealthCap;
+extern cvar_t *g_sofiaHealthSegment;
+extern cvar_t *g_sofiaHealthRate;
+extern cvar_t *g_sofiaHealthOnlyStill;
+extern cvar_t *g_sofiaHealthStillMult;
+extern cvar_t *g_sofiaHealthCrouchMult;
+extern cvar_t *g_sofiaHealthSound;
+extern cvar_t *g_sofiaHealthVisual;
+extern cvar_t *g_sofiaOverhealDecay;
+extern cvar_t *g_sofiaOverhealDecayRate;
+extern cvar_t *g_sofiaOverhealDecayInterval;
+int G_SofiaHealthEnabled(void);
 
 extern cvar_t *deathmatch;
 extern cvar_t *dmflags;
@@ -326,6 +343,23 @@ extern cvar_t *g_bot_initial_spawn_delay;
  * 
  */
 extern cvar_t *g_bot_manualmove;
+
+#include "../sofia/sofia_config.h"
+#if USE_SOFIA_AI
+extern cvar_t *g_sofiaAiMP;
+extern cvar_t *g_sofiaAiSP;
+extern cvar_t *g_sofiaAiAim;
+extern cvar_t *g_sofiaAiPerception;
+extern cvar_t *g_sofiaAiTactics;
+extern cvar_t *g_sofiaAiStuck;
+extern cvar_t *g_sofiaAiSquad;
+extern cvar_t *g_sofiaAiReactionMs;
+extern cvar_t *g_sofiaAiMemoryMs;
+extern cvar_t *g_sofiaAiSuppression;
+extern cvar_t *g_sofiaAiGrenadeFlush;
+extern cvar_t *g_sofiaAiBallisticLead;
+extern cvar_t *g_sofiaAiDebug;
+#endif
 
 extern cvar_t *g_rankedserver;
 extern cvar_t *g_spectatefollow_firstperson;

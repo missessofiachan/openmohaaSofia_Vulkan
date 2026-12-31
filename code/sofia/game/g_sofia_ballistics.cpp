@@ -448,6 +448,7 @@ void G_SofiaBallistics_Tick(void)
             hitEnt   = tr.ent ? tr.ent->entity : NULL;
 
             if (hitEnt && hitEnt != world && hitEnt != ownerEnt) {
+                const int hitEntNum = hitEnt->entnum;
                 float curSpeed = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
                 float dmgScale = SofiaBallistics_DamageScale(curSpeed, b->muzzleSpeed, b->minDamageRatio);
                 float hitDmg   = b->damage * dmgScale;
@@ -466,6 +467,10 @@ void G_SofiaBallistics_Tick(void)
                 }
 
                 G_SofiaBallistics_EmitImpactCGM(&tr, hitEnt, b->bulletlarge, bulletbits);
+                if (SofiaBallistics_ContinuePastShootableTrigger(tr.contents, tr.endpos, b->vel, b->pos)) {
+                    b->skipEntNum = hitEntNum;
+                    continue;
+                }
                 b->active = qfalse;
                 continue;
             }

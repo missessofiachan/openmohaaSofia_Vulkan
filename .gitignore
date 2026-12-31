@@ -1,4 +1,5 @@
 build*
+!build-windows.sh
 *.swp
 *tags
 *~

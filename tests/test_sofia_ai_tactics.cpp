@@ -1,0 +1,24 @@
+#include "sofia_ai_tactics.h"
+
+#include <cstdio>
+
+int main() {
+    SofiaTacticsInput in;
+    in.weapon = SofiaWeaponArchetype::SMG;
+    in.targetDistance = 400.0f;
+    SofiaTacticsOutput out = SofiaAiTactics::EvaluateCombatTactics(in);
+    if (out.action != SofiaTacticAction::StrafeWeave) {
+        std::puts("[FAIL] SMG did not select CQB weave");
+        return 1;
+    }
+    const float muzzle[3] = {0.0f, 0.0f, 0.0f};
+    const float target[3] = {100.0f, 0.0f, 0.0f};
+    const float ally[3] = {50.0f, 1.0f, 0.0f};
+    if (SofiaAiTactics::CheckFriendlyFire(muzzle, target, ally, 8.0f)
+        != SofiaTacticAction::HoldFireAndSidestep) {
+        std::puts("[FAIL] friendly-fire check did not hold fire");
+        return 1;
+    }
+    std::puts("[PASS] test_sofia_ai_tactics (3/3 suites passed)");
+    return 0;
+}

@@ -61,6 +61,13 @@ static int g_occDebugActiveCount = 0;
 static float g_occDebugSum = 0.0f;
 static int g_occNextDebugPrint = 0;
 
+static void SofiaOcc_SetBmodelHash( uint32_t hash ) {
+	if ( hash != g_occBmodelHash ) {
+		g_occBmodelHash = hash;
+		g_occBmodelGen++;
+	}
+}
+
 void S_SofiaOcc_RegisterCvars( void ) {
 	s_sofiaOcclusion = Cvar_Get( "s_sofiaOcclusion", "1", CVAR_ARCHIVE );
 	s_sofiaOcclusionStrength = Cvar_Get( "s_sofiaOcclusionStrength", "0.25", CVAR_ARCHIVE );
@@ -91,13 +98,14 @@ qboolean S_SofiaOcc_BuildContextAttrs( ALCdevice *device, ALCint *attrs, int max
 }
 
 void S_SofiaOcc_LogHRTFStatus( ALCdevice *device ) {
-	ALCint status = 0;
+	ALCint enabled = 0, status = 0;
 	if ( !device || !qalcIsExtensionPresent( device, "ALC_SOFT_HRTF" ) ) {
 		return;
 	}
 	qalcGetIntegerv( device, ALC_HRTF_STATUS_SOFT, 1, &status );
-	Com_Printf( "Sofia Audio: OpenAL Soft HRTF %s\n",
-				( status == ALC_HRTF_ENABLED_SOFT ) ? "enabled" : "disabled" );
+	qalcGetIntegerv( device, ALC_HRTF_SOFT, 1, &enabled );
+	Com_Printf( "Sofia Audio: OpenAL Soft HRTF %s (status %d)\n",
+				enabled ? "enabled" : "disabled", status );
 }
 
 void S_SofiaOcc_Init( ALCdevice *device, int maxSources ) {
@@ -250,7 +258,7 @@ qboolean S_SofiaOcc_GetProbe( int srcIndex, sofiaOcclusionProbe_t *outProbe ) {
 }
 
 float S_SofiaOcc_GetCurrentGainHF( int srcIndex ) {
-	if ( !g_occEFXAvailable || !S_SofiaOcc_IsEnabled() || srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES ) {
+	if ( !g_occEFXAvailable || srcIndex < 0 || srcIndex >= SOFIA_OCC_MAX_SOURCES ) {
 		return 1.0f;
 	}
 	return g_occSlots[srcIndex].lastGainHF;
@@ -296,14 +304,17 @@ void S_SofiaOcc_BeginFrame( int nowMs ) {
 	g_occDebugSum = 0.0f;
 
 	if ( !S_SofiaOcc_IsEnabled() || !s_sofiaOcclusionDoors || !s_sofiaOcclusionDoors->integer ) {
+		SofiaOcc_SetBmodelHash( hash );
 		return;
 	}
 	if ( clc.state != CA_ACTIVE || !cl.snap.valid ) {
+		SofiaOcc_SetBmodelHash( hash );
 		return;
 	}
 
 	numInlineModels = CM_NumInlineModels();
 	if ( numInlineModels <= 1 ) {
+		SofiaOcc_SetBmodelHash( hash );
 		return;
 	}
 
@@ -325,18 +336,10 @@ void S_SofiaOcc_BeginFrame( int nowMs ) {
 		VectorCopy( es->origin, bm->origin );
 		VectorCopy( es->angles, bm->angles );
 
-		hash = ( hash ^ (uint32_t)bm->entityNum ) * 16777619u;
-		hash = ( hash ^ (uint32_t)(int)bm->origin[0] ) * 16777619u;
-		hash = ( hash ^ (uint32_t)(int)bm->origin[1] ) * 16777619u;
-		hash = ( hash ^ (uint32_t)(int)bm->origin[2] ) * 16777619u;
-		hash = ( hash ^ (uint32_t)(int)bm->angles[1] ) * 16777619u;
+		hash = SofiaOcc_HashBmodel( hash, bm->entityNum, es->modelindex, bm->origin, bm->angles );
 	}
 
-	// shortcut: global bmodel-gen invalidation on any door motion, upgrade to per-door AABB proximity if maps have dozens of constantly moving brush models
-	if ( hash != g_occBmodelHash ) {
-		g_occBmodelHash = hash;
-		g_occBmodelGen++;
-	}
+	SofiaOcc_SetBmodelHash( hash );
 }
 
 void S_SofiaOcc_EndFrame( int nowMs ) {
@@ -495,13 +498,23 @@ float S_SofiaOcc_OnSourceStart( int srcIndex, ALuint alSource,
 		return 1.0f;
 	}
 
-	if ( !S_SofiaOcc_IsEnabled() || isExempt ||
+	if ( isExempt ||
 		 ( sourceEntNum >= 0 && sourceEntNum == listenerEntNum ) ) {
 		S_SofiaOcc_DetachSource( srcIndex, alSource );
 		return 1.0f;
 	}
 
 	slot = &g_occSlots[srcIndex];
+	if ( !S_SofiaOcc_IsEnabled() ) {
+		slot->currentOcc = 0.0f;
+		slot->targetOcc = 0.0f;
+		slot->cacheValid = qfalse;
+		if ( inWater ) {
+			return SofiaOcc_ApplyToSource( srcIndex, alSource, 0.0f, inWater );
+		}
+		S_SofiaOcc_DetachSource( srcIndex, alSource );
+		return 1.0f;
+	}
 	occ = S_SofiaOcc_TraceOcclusion( listenerPos, sourcePos, sourceEntNum, &slot->lastProbe );
 	slot->currentOcc = occ;
 	slot->targetOcc = occ;
@@ -526,13 +539,23 @@ float S_SofiaOcc_UpdateSource( int srcIndex, ALuint alSource,
 		return 1.0f;
 	}
 
-	if ( !S_SofiaOcc_IsEnabled() || isExempt ||
+	if ( isExempt ||
 		 ( sourceEntNum >= 0 && sourceEntNum == listenerEntNum ) ) {
 		S_SofiaOcc_DetachSource( srcIndex, alSource );
 		return 1.0f;
 	}
 
 	slot = &g_occSlots[srcIndex];
+	if ( !S_SofiaOcc_IsEnabled() ) {
+		slot->currentOcc = 0.0f;
+		slot->targetOcc = 0.0f;
+		slot->cacheValid = qfalse;
+		if ( inWater ) {
+			return SofiaOcc_ApplyToSource( srcIndex, alSource, 0.0f, inWater );
+		}
+		S_SofiaOcc_DetachSource( srcIndex, alSource );
+		return 1.0f;
+	}
 	// shortcut: 250ms TTL & 12u move threshold, upgrade if fast-moving geometry needs tighter occlusion
 	if ( SofiaOcc_ShouldRetrace(
 			 slot->cacheValid ? 1 : 0,

@@ -1,4 +1,4 @@
-# OpenMoHAA
+# OpenMoHAA — Sofia Edition
 
 [![Build](https://github.com/openmoh/openmohaa/actions/workflows/branches-build.yml/badge.svg?branch=main)](https://github.com/openmoh/openmohaa/actions/workflows/branches-build.yml) [![Release](https://img.shields.io/github/v/release/openmoh/openmohaa)](https://github.com/openmoh/openmohaa/releases) [![Downloads](https://img.shields.io/github/downloads/openmoh/openmohaa/total)](https://github.com/openmoh/openmohaa/releases)
 
@@ -7,6 +7,8 @@
 ![Discord](https://img.shields.io/discord/596049712579215361?logo=discord&logoColor=white&color=5865F2)
 
 ![logo](misc/openmohaa-text-sm.png)
+
+The badges above refer to the upstream OpenMoHAA project, not this fork.
 
 ## Sofia Edition Enhancements & Build Pipeline
 
@@ -35,39 +37,94 @@ A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, S
 ### Engine, Input & Quality of Life
 
 - **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
-- **Native SDL3 (`3.4.22`) & Raw Mouse Coalescing:** Full migration from SDL2 to SDL3 with `SDL_WINDOW_HIGH_PIXEL_DENSITY` (Wayland HiDPI 4K), borderless desktop fullscreen, `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
+- **Native SDL3 & Raw Mouse Coalescing:** SDL3 input with `SDL_WINDOW_HIGH_PIXEL_DENSITY` (Wayland HiDPI 4K), borderless desktop fullscreen, `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE "0"`, per-frame `SDL_EVENT_MOUSE_MOTION` coalescing, and sub-pixel remainder accumulation (`mouseFracX`/`mouseFracY`).
 - **Unified Linux Home Directory (`~/.openmohaa`):** Stores configs (`omconfig.cfg`, `autoexec.cfg`, `sofia_cvars.cfg`), custom `.pk3` mods (`main/`, `mainta/`, `maintt/`), saves, screenshots, `pk3cache.dat`, and `vkpipelines.bin` in one place (overrideable via `+set fs_homepath <dir>`).
-- **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Persists Sofia CVars in `BASEGAME` (`main/`) and executes before renderer init so `cl_renderer` and latched renderer CVars stay synced across Allied Assault, Spearhead, and Breakthrough.
+- **Cross-Expansion Shared Config (`~/.openmohaa/main/sofia_cvars.cfg`):** Persists Sofia CVars in labeled categories in `BASEGAME` (`main/`) and executes before renderer init so `cl_renderer` and latched renderer CVars stay synced across Allied Assault, Spearhead, and Breakthrough.
 - **PK3 Central-Directory Cache (`fs_pk3Cache 1`):** Caches `.pk3` central-directory metadata and FNV-1a checksums in `~/.openmohaa/pk3cache.dat` across all three campaigns.
 - **Raised Engine Limits:** `MAX_FOUND_FILES 0x4000`, `MAX_CVARS 4096`, `FILE_HASH_SIZE 1024`.
 - **Frame, Stall & GPU Profiler (`sofia_profiler 1`):** Lightweight frame-time, stall, and Vulkan GPU timestamp profiler writing summaries to `sofia_perf.log`, with console commands `sofia_prof`, `sofia_stalls`, `sofia_prof_dump`, and `sofia_prof_reset`.
 - **Enhanced Console `TAB` Autocomplete (`uiconsole.cpp`):** Handles optional leading `/` or `\`, completes longest common prefix, lists all matching commands and CVars with current values in both `UIConsole` and `UIDMConsole` on first `TAB`, and cycles through matches on repeated presses.
 - **Realistic Blood FX (`cg_sofiaBlood 1`, `cg_sofiaBloodScale 1.0`, `cg_sofiaBloodTime 120`, (WIP)`cg_sofiaBloodFootprints 1`, `cg_sofiaBloodPoolChance 2.0`, `cg_sofiaBloodDecalChance 2.0`, `cg_sofiaBloodLens 1`, `cg_sofiaBloodLensTime 1.8`):** Weapon-tier ballistics across `main`, `mainta`, and `maintt` (pistols/SMGs, rifles/snipers/LMGs/mounted MGs, shotgun, ordnance) with 5 categorized `512x512` RGBA sprite pools (`primary`, `streak`, `cluster`, `soak`, `puff`), procedural weathered WWII boot-sole decals (`boot_left`/`boot_right`), and `lens_01..08` non-circular peripheral droplet flecks in `zzzz_sofia_blood.pk3` via `tools/gen_sofia_blood_pk3.py`, anti-repeat shader rotation, distance-attenuated wall transfer, surface-aware snow/dirt vs. stone/metal scaling, world-lit crimson modulation, entry-side cloth/dust micro-puffs, high-drag exit mist & falling droplets, delayed gravity drips, slow-expanding stair/ledge-safe corpse blood pools (`24`-slot ring buffer), restrained 4–6 step fading blood footprints when walking through fresh corpse pools (with immediate water wash-off), and restrained point-blank peripheral lens flecks (suppressed when zoomed/scoped).
-- **Non-Hitscan Realistic Ballistics (`g_sofiaBallistics 1`, `g_sofiaBallisticsPlayer 1`, `g_sofiaBallisticsAI 1`):** Replaces 100% of hitscan bullet attacks across `main`, `mainta`, and `maintt` (handheld weapons, mounted/vehicle MGs, AA/Flakvierling, PzB41) using a zero-alloc, savegame-safe server bullet pool (`768` slots, sub-stepped `<= 0.025s`) sharing the canonical `sofia_weapon_registry.h` table with Discord RPC. Features historically calibrated WWII muzzle velocities (`~17.5 u/s` per `m/s`), gravity drop, battle zeroing, exponential aerodynamic drag, velocity-scaled damage falloff, dynamic stance/movement/ADS/sustained-fire bloom (`g_sofiaBallisticsBloom 1`), surface-aware material penetration & shallow-angle ricochet (`g_sofiaBallisticsPenetration 1`), physical tracers (`g_sofiaBallisticsTracers 1`), and a live dynamic spread crosshair (`cg_sofiaCrosshairSpread 1`, `cg_sofiaCrosshairColor 1` green on friendly / red on enemy).
+- **Non-Hitscan Realistic Ballistics (`g_sofiaBallistics 1`, `g_sofiaBallisticsPlayer 1`, `g_sofiaBallisticsAI 1`):** Routes eligible bullet attacks across `main`, `mainta`, and `maintt` through a zero-alloc, savegame-safe server bullet pool (`768` slots, sub-stepped `<= 0.025s`); attacks that cannot use it fall back to the original path. It covers handheld and mounted weapons and includes WWII muzzle velocities, gravity drop, battle zeroing, drag, velocity-scaled damage falloff, movement and stance bloom (`g_sofiaBallisticsBloom 1`), material penetration and ricochet (`g_sofiaBallisticsPenetration 1`), tracers (`g_sofiaBallisticsTracers 1`), and a dynamic spread crosshair (`cg_sofiaCrosshairSpread 1`, `cg_sofiaCrosshairColor 1`).
 - **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
 - **World-Space Overlay (`cg_sofiaObjectiveOverlay 1`, `cg_sofiaNavOverlay 1`):** Projects active objectives (using exact localized HUD names from `CS_OBJECTIVES`) and `ENTRY`/`EXIT` navigation markers into 2D screen space with distance, scale, alpha, focus-only, offscreen dots, and optional LOS filtering (`cg_sofiaOverlayMaxDist`, `cg_sofiaOverlayScale`, `cg_sofiaOverlayAlpha`, `cg_sofiaOverlayFocusOnly`, `cg_sofiaOverlayShowDist`, `cg_sofiaOverlayOffscreen`, `cg_sofiaOverlayLOS`).
-- **Historical WWII Weapon Names on HUD (`cl_uistd.cpp`):** Displays full historical WWII designations (e.g. `Karabiner 98k (Zf.39)`, `StG 44`, `Colt M1911A1`, `Lee-Enfield No. 4 (T)`) on the in-game HUD while keeping `CS_WEAPONS` intact.
+- **Configurable Health:** Optional full or segmented regeneration (`g_sofiaHealthRegen`) and 200% pickup overheal (`g_sofiaOverheal`), with independent `g_sofiaHealthSP` / `g_sofiaHealthMP` switches, tuning, optional feedback, and `sofia_health_preset` profiles. Regeneration and overheal default off; see [health settings](docs/SOFIA_CVARS.md#health).
+- **Historical WWII Weapon Names:** The HUD and Discord share recognizable historical designations (e.g. `Maschinenpistole 40 (MP 40)` and `Sturmgewehr 44 (StG 44)`) across Allied Assault, Spearhead, and Breakthrough without changing `CS_WEAPONS`. Unrecognized HUD names retain their original game text.
+
+### Sofia AI (Single-Player & Multiplayer)
+
+Sofia AI adds aim smoothing, perception and memory, weapon tactics, stuck recovery, and team coordination to multiplayer bots and selected single-player actor behavior. The shared core is under `code/sofia/ai/`; the engine integrations are guarded by `USE_SOFIA_AI`. The individual behaviors depend on the situation and do not replace every native behavior.
+
+| Server CVar | Default | Purpose |
+| :--- | :---: | :--- |
+| `g_sofiaAiSP` / `g_sofiaAiMP` | `1` / `1` | Independent master switches for SP actors and MP bots. |
+| `g_sofiaAiAim` | `1` | Aim smoothing and aim-related behavior. |
+| `g_sofiaAiPerception` | `1` | Reaction delay and target memory. |
+| `g_sofiaAiTactics` | `1` | Weapon and combat tactics. |
+| `g_sofiaAiStuck` | `1` | Stuck recovery. |
+| `g_sofiaAiSquad` | `1` | Team coordination and shared threats. |
+| `g_sofiaAiSuppression` / `g_sofiaAiGrenadeFlush` | `1` / `1` | Suppression and coordinated grenade behavior where supported. |
+| `g_sofiaAiBallisticLead` / `g_sofiaAiDebug` | `1` / `0` | Projectile lead and debug output. |
+
+`g_sofiaAiReactionMs` and `g_sofiaAiMemoryMs` tune reaction delay and memory. Grenade use is conditional: for example, MP bots need a suitable grenade and target, safe distance, and a clear enough friendly-fire path; enabling the CVar does not give them grenades or guarantee a throw.
+
+SP aiming yields to scripted sequences, forced aims, mounted turrets, disabled AI, and unalerted disguise cases. Stuck recovery is limited to active combat pathing. These guards help preserve campaign behavior but do not replace in-game testing.
+
+### Health quick start
+
+Regeneration and pickup overheal are **off by default**. The `g_sofiaHealthSP` and `g_sofiaHealthMP` switches both default to `1` and independently allow the features in each mode. Regeneration applies to human players, not MP bots or SP actors.
+
+Enter these on the host/server console:
+
+```text
+g_sofiaHealthRegen 1      // Full-mode regeneration
+g_sofiaHealthRegen 2      // Segmented regeneration
+g_sofiaHealthRegen 0      // Disable regeneration
+g_sofiaOverheal 1          // Allow pickups up to 200% health
+g_sofiaHealthSP 0         // Disable Sofia health features in SP
+g_sofiaHealthMP 0         // Disable Sofia health features in MP
+sofia_health_preset rtcw  // Enable the RealRTCW-style profile
+```
+
+By default, each hit delays regeneration for 2.5 seconds; it can resume during combat once the delay has elapsed. The default segmented size is 20% of maximum health, and overheal decays toward normal. Delay, cap, segment size, healing and decay rates, stillness and posture bonuses, and optional sound and screen-pulse feedback are configurable. Presets enable regeneration but leave the SP/MP switches, pickup overheal, and feedback preferences unchanged. See the [complete health settings and preset table](docs/SOFIA_CVARS.md#health).
 
 ### Audio (OpenAL Soft)
 
-- **Sofia EFX Spatial Acoustics:** Off-thread terrain-aware raytraced occlusion (`s_sofiaOcclusion`), EAXREVERB room acoustics (`s_sofiaReverb`), HRTF spatialization (`s_sofiaHRTF`), edge diffraction (`s_sofiaDiffraction`), air absorption (`s_sofiaAirAbsorption`), micro-variation (`s_sofiaMicroVar`), source radius (`s_sofiaSourceRadius`), and blast ducking (`s_sofiaBlastDuck`).
+- **Sofia EFX Spatial Acoustics:** Raytraced occlusion (`s_sofiaOcclusion`), EAXREVERB room acoustics (`s_sofiaReverb`), HRTF spatialization (`s_sofiaHRTF`), edge diffraction (`s_sofiaDiffraction`), air absorption (`s_sofiaAirAbsorption`), source radius (`s_sofiaSourceRadius`), micro-variation (`s_sofiaMicroVar`), and blast ducking (`s_sofiaBlastDuck`). The audio worker is not yet connected to playback.
+- **Optional dialogue clarity:** `s_sofiaVoiceClarity 1` modestly boosts recognized dialogue starting shortly after combat sounds; it defaults off.
+- **Optional blast muffling:** `s_sofiaTinnitus 1` adds brief high-frequency attenuation after nearby explosions; it defaults off and requires OpenAL EFX.
+- **Per-map reverb:** Optional data files can adjust wet gain and decay for individual maps; see the [format and limitations](docs/SOFIA_AUDIO_PORTING.md).
 - **Cubic / BSinc24 Resampling (`s_sofiaResampler 2`):** Live-updatable `AL_SOFT_source_resampler` presets (`0`=default, `1`=Linear, `2`=Cubic, `3`=BSinc12, `4`=BSinc24) for 22 kHz WWII gunshots and voices.
-- **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Restores wall-clock `AL_SEC_OFFSET` when ambient loops re-enter audible range.
-- **Device Hot-Plug (`s_sofiaHotplug 1`):** Automatic `ALC_SOFT_reopen_device` recovery on output switch/disconnect, plus the manual `s_sofia_reopen` console command.
+- **Loop Phase-Lock (`s_sofiaLoopPhaseLock 1`):** Uses game time for `AL_SEC_OFFSET` when ambient loops re-enter audible range.
+- **Device Hot-Plug (`s_sofiaHotplug 1`):** Debounced recovery after reported disconnects and default-output changes where the OpenAL implementation supports the corresponding event extensions; `s_sofia_reopen` manually selects the default output.
 - **Soft Output Limiter (`s_sofiaLimiter 1`):** Enables `ALC_OUTPUT_LIMITER_SOFT` on context creation.
 
 ### Build, Modularity & Testing (`./build.sh`)
 
-Containerized Fedora Distrobox pipeline (`CMake` + `Ninja` + `mold` + `sccache`) with static `mimalloc` v3.7.2, static `zlib-ng` (`ZLIB_COMPAT=ON`), 2-pass PGO (`m1l1`), clean GOG staging (`OPENMOHAA_INSTALL_DIR`), `$ORIGIN/lib` bundling + `patchelf` (excluding host ICDs `libvulkan.so.1` and `libGL.so.1`), and host `ldd` portability checks.
+The Linux pipeline uses a Fedora Distrobox with CMake, Ninja, mold, and sccache. Static dependencies are pinned in [deps.versions](deps.versions): currently mimalloc 3.7.3 and zlib-ng 2.3.3 (`ZLIB_COMPAT=ON`). By default it performs a two-pass PGO build trained on `m1l1`, stages binaries to `OPENMOHAA_INSTALL_DIR`, bundles selected libraries with `$ORIGIN/lib` RPATHs, and checks host dependencies with `ldd`.
 
-All 7 Sofia subsystems can be toggled cleanly at compile time via CMake options (`USE_SOFIA_AUDIO`, `USE_SOFIA_DISCORD`, `USE_SOFIA_PROFILER`, `USE_SOFIA_BLOOD`, `USE_SOFIA_PK3CACHE`, `USE_SOFIA_QOL`, `USE_SOFIA_BALLISTICS`) and are verified by CTest plus 9 standalone unit test suites (`tests/test_sofia_*.c`).
+The CMake feature options `USE_SOFIA_AUDIO`, `USE_SOFIA_DISCORD`, `USE_SOFIA_PROFILER`, `USE_SOFIA_BLOOD`, `USE_SOFIA_PK3CACHE`, `USE_SOFIA_QOL`, `USE_SOFIA_BALLISTICS`, and `USE_SOFIA_AI` default to `ON`. `USE_SOFIA_OVERLAY` is a compile-time guard in `code/sofia/sofia_config.h`, not a CMake option.
 
 ```bash
-./build.sh             # Full 2-pass PGO build + GOG staging
-./build.sh --no-pgo    # Fast incremental build (~4s)
+./build.sh                          # Two-pass PGO build and staging
+./build.sh --no-pgo --no-stage --test  # Incremental build and tests; don't touch the install
+./build.sh --sanitizers --no-stage --test  # ASan/UBSan build and tests; PGO disabled
+./build.sh --no-pgo --test          # Build, test and stage after closing the game
 ```
 
-Supported flags: `--no-pgo`, `--pgo`, `--clang` (`-flto=thin`), `--portable` (`-march=x86-64-v3`), `--clean`, `--no-stage`, `--test`, `--sanitizers` (ASan + UBSan), `--compile-db`, `--tidy`, `--format-check`, `-v`/`--verbose`.
+`--test` runs CTest, the standalone C tests (`tests/test_sofia_*.c`), and the C++ AI tests (`tests/test_sofia_ai_*.cpp`). `--sanitizers` instruments the CMake build and C++ AI tests; the standalone C test loop still compiles without sanitizer flags.
+
+**Staging replaces existing game binaries and the install's `lib/` directory.** Close the game first and set `OPENMOHAA_INSTALL_DIR` to the intended installation; the script's default is a machine-specific GOG path. Use `--no-pgo --no-stage` for a non-staging build; default PGO training expects a staged executable. `OPENMOHAA_DISTROBOX` selects the container (default `fedora`), and `PGO_MAP` / `PGO_DURATION` configure training.
+
+Other flags: `--pgo`, `--clang` (ThinLTO), `--portable` (`-march=x86-64-v3`), `--clean`, `--compile-db`, `--tidy`, `--format-check`, `--check-deps`, `--update-deps`, `--allow-major`, `--update-container`, and `-v` / `--verbose`. `--update-container` upgrades packages and then continues the requested build; `--check-deps` and `--update-deps` exit after their dependency operation.
+
+### Windows x64 portable build
+
+From Linux, `./build-windows.sh` cross-builds native Windows executables and creates `dist/OpenMoHAA-Sofia-Windows-x64.zip`. It uses the Fedora Distrobox (`OPENMOHAA_DISTROBOX`, default `fedora`), MinGW-w64 C/C++, SDL3, OpenAL Soft, Vulkan headers, CMake, Ninja, Flex, Bison, `glslc`, Python, `zip`, and `unzip`. On Fedora the cross packages include `mingw64-gcc-c++`, `mingw64-SDL3`, `mingw64-openal-soft`, and `mingw64-vulkan-headers`.
+
+The script requires the generated Sofia blood PK3 at `~/.openmohaa/main/zzzz_sofia_blood.pk3`; set `SOFIA_BLOOD_PK3` to use another copy. It refuses to overwrite an existing ZIP. `SOFIA_WINDOWS_BUILD_DIR`, `SOFIA_WINDOWS_OUTPUT_DIR`, and `SOFIA_WINDOWS_JOBS` optionally change its build directory, output directory, and parallelism.
+
+Extract the ZIP into a **writable** installation containing your own Allied Assault game data. Original game PK3s are not included. The Sofia blood PK3 is included in `main/`; the portable executables write Sofia and game configs, saves, and downloaded PK3s inside the game directory instead of AppData. Configs are generated when the game runs. The normal non-portable Windows builds and Linux home paths are unchanged.
 
 ---
 
@@ -100,7 +157,7 @@ Powered by [ioquake3](https://github.com/ioquake/ioq3) and the [F.A.K.K SDK](htt
 > If that sounds like your kind of mission, gear up, frag some bots, and help level up OpenMoHAA!
 
 If you encounter a bug or a problem, you can do one of the following:
-- Submit an [issue](https://github.com/openmoh/openmohaa/issues) on GitHub (use the template).
+- Submit a [Sofia Edition issue](https://github.com/missessofiachan/openmohaaSofia_Vulkan/issues) for this fork, or an [upstream issue](https://github.com/openmoh/openmohaa/issues) for an upstream problem.
 - Join the [OpenMoHAA Discord](https://discord.gg/NYtH58R) for a quick help.
 
 ## Additional documentation
@@ -130,7 +187,7 @@ The entire single-player campaign should work (Allied Assault, Spearhead and Bre
   - Liberation (Breakthrough)
 - Popular mods like **Freeze-Tag** are supported
 - Built-in bots for offline practice and for testing
-  - 🔧 [Setting up bots](docs/markdown/02-running/01-running.md#Playing-with-bots)
+  - 🔧 [Setting up bots](docs/markdown/03-configuration/01-configuration.md#bots)
 
 You can host your own [OpenMoHAA server](docs/markdown/02-running/02-running-server.md#) or join others using OpenMoHAA.
 
@@ -148,7 +205,7 @@ You can host your own [OpenMoHAA server](docs/markdown/02-running/02-running-ser
 
 - 💻 [Building from source](docs/markdown/04-coding/01-compiling.md)
 
-## Third party librairies
+## Third-party libraries
 
 The following third party tools and libraries are used by the project
 
@@ -164,7 +221,7 @@ The following third party tools and libraries are used by the project
 
 ## Resources
 
-- 🔗 [GitHub Repository](https://github.com/openmoh/openmohaa/)
+- 🔗 [Sofia Edition repository](https://github.com/missessofiachan/openmohaaSofia_Vulkan) · [Upstream OpenMoHAA](https://github.com/openmoh/openmohaa/)
 - 🌐 [MOH-DB](https://www.moh-db.com/)
 - 🕹️ [333networks](https://333networks.com/)
 - 📂 [ModDB](https://www.moddb.com/games/medal-of-honor-allied-assault)

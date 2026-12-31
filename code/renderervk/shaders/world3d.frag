@@ -27,9 +27,11 @@ void main() {
     if (pc.fogParams.w > 0.5 && fragClipDist < 0.0) discard;
     vec4 c = texture(uTex0, fragUV0) * fragColor;
     if (pc.mtMode == 1u) {
-        c.rgb *= texture(uTex1, fragUV1).rgb;
+        c *= texture(uTex1, fragUV1);
     } else if (pc.mtMode == 2u) {
-        c.rgb += texture(uTex1, fragUV1).rgb;
+        vec4 secondary = texture(uTex1, fragUV1);
+        c.rgb += secondary.rgb;
+        c.a *= secondary.a;
     }
 
     if (pc.alphaTestMode == 1u) {

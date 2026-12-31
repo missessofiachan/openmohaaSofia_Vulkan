@@ -71,6 +71,67 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | `g_sofiaBallisticsPenetration` | `1` | `0` / `1` | Surface-aware material penetration and shallow-angle ricochet. |
 | `g_sofiaBallisticsTracers` | `1` | `0` / `1` | Physical bullet flight tracer streaks. |
 
+## Health
+
+These server-side settings apply across all three games and can be changed without restarting the map. The SP/MP switches default to `1`, while regeneration and overheal default to `0` to preserve vanilla behavior.
+
+| CVar | Default | Description |
+| :--- | :---: | :--- |
+| `g_sofiaHealthSP` | `1` | Allow Sofia health features in single-player. |
+| `g_sofiaHealthMP` | `1` | Allow Sofia health features in multiplayer. |
+| `g_sofiaHealthRegen` | `0` | `0` = off; `1` = regenerate toward the cap; `2` = regenerate to the next segment. Human players only; health pickups remain available. |
+| `g_sofiaOverheal` | `0` | `1` lets health pickups raise health to 200% of maximum. |
+| `g_sofiaHealthDelay` | `2.5` | Delay after damage, in seconds (`0`–`30`); applied on damage or reset. |
+| `g_sofiaHealthCap` | `100` | Full-mode cap as a percentage of maximum health (`1`–`100`). |
+| `g_sofiaHealthSegment` | `20` | Segment size as a percentage of maximum health (`1`–`100`). |
+| `g_sofiaHealthRate` | `0` | `0` = RealRTCW-style tiered rates; otherwise percentage of maximum health per second (`1`–`100`). |
+| `g_sofiaHealthOnlyStill` | `0` | `1` requires horizontal speed under 5 game units/second. |
+| `g_sofiaHealthStillMult` | `1` | Regeneration rate multiplier while still (`0`–`5`). |
+| `g_sofiaHealthCrouchMult` | `1` | Regeneration rate multiplier while crouched or prone (`0`–`5`); stacks with the stillness multiplier. |
+| `g_sofiaHealthSound` | `0` | Play a private local medkit sound on each successful regeneration tick. |
+| `g_sofiaHealthVisual` | `0` | Show a subtle green pulse on successful regeneration, without replacing damage or cinematic fades. |
+| `g_sofiaOverhealDecay` | `-1` | `-1` = follow `g_sofiaOverheal`; `0` = off; `1` = decay excess health even when pickup overheal is off. |
+| `g_sofiaOverhealDecayRate` | `1` | Percentage of maximum health removed per decay tick (`0`–`100`). |
+| `g_sofiaOverhealDecayInterval` | `1` | Seconds between decay ticks (`0.1`–`60`). |
+
+Regeneration and overheal scale with maximum health. After loading a save, regeneration waits again rather than changing the save format. Sound feedback uses a server-sent local `play` command and may be blocked by clients that filter server commands.
+
+The host/server can run `sofia_health_preset <name>` to enable regeneration and set a complete tuning profile:
+
+| Name | Mode | Cap / segment | Rate (%/s) | Delay (s) | Decay |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `rtcw` | Full | 100% | Tiered | 2.5 | Follow overheal |
+| `powertrip` | Full | 100% | 15 | 2 | Off |
+| `casual` | Full | 50% | 10 | 3 | Off |
+| `balanced` | Full | 25% | 5 | 5 | Off |
+| `tough` | Full | 20% | 2 | 5 | Off |
+| `hardcore` | Full | 15% | 1 | 7 | Off |
+| `wolfenstein` | Segmented | 20% | 5 | 5 | On |
+| `quake` | Segmented | 25% | 5 | 3 | Off |
+| `cod` | Full | 100% | 20 | 5 | Off |
+
+Presets reset movement modifiers and decay rate/interval, but leave the SP/MP switches, pickup overheal and feedback preferences unchanged. Turn regeneration off again with `g_sofiaHealthRegen 0`; `g_sofiaOverhealDecay 0` separately disables any independently enabled decay.
+
+## Sofia AI
+
+These settings are shared across expansions. The SP and MP master switches are independent; the remaining switches apply where each feature is integrated.
+
+| CVar | Default | Description |
+| :--- | :---: | :--- |
+| `g_sofiaAiMP` | `1` | Enable Sofia AI for multiplayer bots. |
+| `g_sofiaAiSP` | `1` | Enable Sofia AI for single-player actors. |
+| `g_sofiaAiAim` | `1` | Enable Sofia AI aiming. |
+| `g_sofiaAiPerception` | `1` | Enable perception and memory. |
+| `g_sofiaAiTactics` | `1` | Enable combat tactics. |
+| `g_sofiaAiStuck` | `1` | Enable stuck recovery. |
+| `g_sofiaAiSquad` | `1` | Enable squad coordination. |
+| `g_sofiaAiReactionMs` | `220` | Base sight reaction delay in milliseconds. |
+| `g_sofiaAiMemoryMs` | `4500` | Target memory duration in milliseconds. |
+| `g_sofiaAiSuppression` | `1` | Enable suppression. |
+| `g_sofiaAiGrenadeFlush` | `1` | Enable grenade coordination. |
+| `g_sofiaAiBallisticLead` | `1` | Enable ballistic lead. |
+| `g_sofiaAiDebug` | `0` | Enable AI debug output. |
+
 ## Audio (OpenAL Soft EFX)
 
 | CVar | Default | Range / Values | Description |
@@ -90,6 +151,8 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | `s_sofiaMicroVar` | `1` | `0` / `1` | Anti-repetition pitch/gain micro-variation. |
 | `s_sofiaSourceRadius` | `1` | `0` / `1` | Volumetric `AL_SOFT_source_radius`. |
 | `s_sofiaBlastDuck` | `1` | `0` / `1` | Blast concussion ducking. |
+| `s_sofiaVoiceClarity` | `0` | `0` / `1` | Boost recognized dialogue by 20% if it starts within four seconds of a recognized gunshot or explosion. Applies to new sounds; no equalization. |
+| `s_sofiaTinnitus` | `0` | `0` / `1` | Brief, decaying high-frequency muffling for 3D sounds after nearby recognized explosions. |
 
 ## Discord Rich Presence
 

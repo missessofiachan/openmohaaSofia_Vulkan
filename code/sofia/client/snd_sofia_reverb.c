@@ -53,6 +53,47 @@ static vec3_t g_revLastListenerPos;
 static int g_revLastSubmerged = 0;
 static int g_revLastProbeMs = 0;
 static qboolean g_revHasProbed = qfalse;
+static char g_revOverrideMap[MAX_QPATH];
+static sofiaRevOverride_t g_revOverride;
+
+static void SofiaRev_LoadMapOverride( void ) {
+	const char *map = Cvar_VariableString( "mapname" );
+	char path[MAX_QPATH];
+	char data[4097];
+	fileHandle_t file = 0;
+	long length;
+
+	if ( !map ) map = "";
+	if ( !strncmp( map, g_revOverrideMap, sizeof( g_revOverrideMap ) - 1 ) ) return;
+	Q_strncpyz( g_revOverrideMap, map, sizeof( g_revOverrideMap ) );
+	memset( &g_revOverride, 0, sizeof( g_revOverride ) );
+	if ( !*map ) return;
+	if ( !SofiaRev_ValidMapName( map ) ||
+		 strlen( map ) + sizeof( "sofia/reverb/.cfg" ) > sizeof( path ) ) {
+		Com_Printf( "Sofia Audio: Invalid map name for reverb override.\n" );
+		return;
+	}
+	Com_sprintf( path, sizeof( path ), "sofia/reverb/%s.cfg", map );
+	length = FS_FOpenFileRead( path, &file, qfalse, qtrue );
+	if ( !file ) return;
+	if ( length < 0 || length > 4096 ) {
+		Com_Printf( "Sofia Audio: Invalid reverb override %s.\n", path );
+		FS_FCloseFile( file );
+		return;
+	}
+	if ( FS_Read( data, (size_t)length, file ) != (size_t)length ) {
+		Com_Printf( "Sofia Audio: Failed to read reverb override %s.\n", path );
+		FS_FCloseFile( file );
+		return;
+	}
+	FS_FCloseFile( file );
+	data[length] = '\0';
+	if ( memchr( data, '\0', (size_t)length ) || !SofiaRev_ParseOverride( data, &g_revOverride ) ) {
+		Com_Printf( "Sofia Audio: Invalid reverb override %s.\n", path );
+	} else {
+		Com_Printf( "Sofia Audio: Loaded reverb override %s.\n", path );
+	}
+}
 
 static void SofiaRev_InitRayDirs( void ) {
 	int i;
@@ -159,6 +200,8 @@ void S_SofiaRev_Init( ALCdevice *device, int maxSources ) {
 	g_revHasUploaded = qfalse;
 	g_revLastAuxGain = -1.0f;
 	g_revHasProbed = qfalse;
+	g_revOverrideMap[0] = '\0';
+	memset( &g_revOverride, 0, sizeof( g_revOverride ) );
 	g_revLastAuxGain = -1.0f;
 	g_revNextUploadMs = 0;
 	g_revNextDebugMs = 0;
@@ -313,6 +356,14 @@ qboolean S_SofiaRev_IsEnabled( void ) {
 	return ( g_revAvailable && s_sofiaReverb && s_sofiaReverb->integer ) ? qtrue : qfalse;
 }
 
+qboolean S_SofiaRev_GetSkyRatio( float *skyRatio ) {
+	if ( !skyRatio || !S_SofiaRev_IsEnabled() || !g_revHasProbed ) {
+		return qfalse;
+	}
+	*skyRatio = g_revSmoothedEnv.skyRatio;
+	return qtrue;
+}
+
 qboolean S_SofiaRev_CheckDisabledTransition( void ) {
 	qboolean enabled = ( s_sofiaReverb && s_sofiaReverb->integer ) ? qtrue : qfalse;
 	qboolean turnedOff = ( g_revPrevEnabled && !enabled ) ? qtrue : qfalse;
@@ -355,6 +406,7 @@ void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int no
 		g_revHasProbed = qfalse;
 		return;
 	}
+	SofiaRev_LoadMapOverride();
 
 	submerged = ( inWater || ( CM_PointContents( listenerPos, 0 ) & CONTENTS_WATER ) ) ? 1 : 0;
 
@@ -406,6 +458,14 @@ void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int no
 
 	strength = s_sofiaReverbStrength ? s_sofiaReverbStrength->value : 1.0f;
 	params = SofiaRev_CalcParams( g_revSmoothedEnv, submerged, strength );
+	if ( !submerged ) {
+		if ( g_revOverride.hasWetScale ) {
+			params.gain = SofiaRev_Clamp( params.gain * g_revOverride.wetScale, 0.0f, 1.0f );
+		}
+		if ( g_revOverride.hasDecaySeconds ) {
+			params.decayTime = g_revOverride.decaySeconds;
+		}
+	}
 
 	if ( !g_revHasUploaded || ( nowMs >= g_revNextUploadMs && SofiaRev_ParamsChanged( &params, &g_revLastUploaded, 0.004f ) ) ) {
 		SofiaRev_UploadParams( &params );
@@ -426,7 +486,20 @@ void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int no
 	}
 }
 
-void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, float occlusion ) {
+float S_SofiaRev_FootstepGainHF( const vec3_t origin ) {
+	vec3_t start, end;
+	trace_t tr;
+	if ( !S_SofiaRev_IsEnabled() || clc.state != CA_ACTIVE || CM_NumInlineModels() <= 0 ) return 1.0f;
+	VectorCopy( origin, start );
+	VectorCopy( origin, end );
+	start[2] += 12.0f;
+	end[2] -= 48.0f;
+	CM_BoxTrace( &tr, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse );
+	if ( tr.startsolid || tr.allsolid || tr.fraction >= 1.0f ) return 1.0f;
+	return SofiaRev_FootstepMaterialGainHF( tr.surfaceFlags );
+}
+
+void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, float occlusion, float materialGainHF ) {
 	sofiaRevSlot_t *slot;
 	float sendGain, sendGainHF;
 
@@ -445,6 +518,7 @@ void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, f
 	}
 
 	SofiaRev_CalcSendFilterParams( roleWeight, occlusion, &sendGain, &sendGainHF );
+	sendGainHF *= SofiaRev_Clamp( materialGainHF, 0.0f, 1.0f );
 
 	if ( !slot->sendAttached ||
 		 fabsf( sendGain - slot->lastSendGain ) > 0.002f ||

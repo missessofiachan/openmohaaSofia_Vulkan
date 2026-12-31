@@ -48,6 +48,26 @@ extern "C" {
 #ifndef SURF_PAPER
 #define SURF_PAPER 0x2000
 #endif
+#ifndef CONTENTS_CLAYPIDGEON
+#define CONTENTS_CLAYPIDGEON 0x0080
+#endif
+
+static inline int SofiaBallistics_ContinuePastShootableTrigger(
+    int contents, const float impact[3], const float velocity[3], float nextPos[3])
+{
+    float speed;
+    if (!(contents & CONTENTS_CLAYPIDGEON)) {
+        return 0;
+    }
+    speed = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
+    if (!(speed > 0.0f)) {
+        return 0;
+    }
+    nextPos[0] = impact[0] + velocity[0] * (4.0f / speed);
+    nextPos[1] = impact[1] + velocity[1] * (4.0f / speed);
+    nextPos[2] = impact[2] + velocity[2] * (4.0f / speed);
+    return 1;
+}
 
 typedef struct {
     int   isBallistic;

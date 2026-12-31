@@ -111,10 +111,28 @@ static void test_trajectory_bloom_penetration(void)
     }
 }
 
+static void test_shootable_trigger_passthrough(void)
+{
+    const float impact[3] = {10.0f, 20.0f, 30.0f};
+    const float velocity[3] = {300.0f, 400.0f, 0.0f};
+    const float stationary[3] = {0.0f, 0.0f, 0.0f};
+    float next[3] = {0.0f, 0.0f, 0.0f};
+
+    assert(SofiaBallistics_ContinuePastShootableTrigger(
+        CONTENTS_CLAYPIDGEON, impact, velocity, next));
+    assert(fabsf(next[0] - 12.4f) < 1e-5f);
+    assert(fabsf(next[1] - 23.2f) < 1e-5f);
+    assert(fabsf(next[2] - 30.0f) < 1e-5f);
+    assert(!SofiaBallistics_ContinuePastShootableTrigger(1, impact, velocity, next));
+    assert(!SofiaBallistics_ContinuePastShootableTrigger(
+        CONTENTS_CLAYPIDGEON, impact, stationary, next));
+}
+
 int main(void)
 {
     test_weapon_registry_and_profiles();
     test_trajectory_bloom_penetration();
+    test_shootable_trigger_passthrough();
     printf("test_sofia_ballistics: all tests passed!\n");
     return 0;
 }

@@ -33,6 +33,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "scriptmaster.h"
 #include "grenadehint.h"
 #include "parm.h"
+#include "../sofia/sofia_config.h"
+#if USE_SOFIA_AI
+#include "../sofia/ai/sofia_ai_sensory.h"
+#include "../sofia/ai/sofia_ai_stuck.h"
+#endif
 
 //
 // Added in 2.30
@@ -605,6 +610,11 @@ class Actor : public SimpleActor
     };
 
 public:
+#if USE_SOFIA_AI
+    SofiaAiSensory m_sofiaSensory;
+    SofiaAiStuck   m_sofiaStuck;
+    int            m_sofiaLastJumpTime = -1000;
+#endif
     /* GlobalFuncs: contains different funcs needed for each actor think 
 	 * think is basically a mode for the actor
 	 * when m_ThinkLevel changes, new think value is inside m_Think
@@ -1091,6 +1101,9 @@ public:
                  const Vector         &vFrom, const Vector         &vTo, bool bDesperate, Vector *pvVel, eGrenadeTossMode *peMode
              );
     bool        DecideToThrowGrenade(const Vector       &vTo, Vector *pvVel, eGrenadeTossMode *peMode, bool bDesperate);
+#if USE_SOFIA_AI
+    bool        TryReserveSofiaGrenade(const Vector& targetPos);
+#endif
     void        Grenade_EventFire(Event *ev);
     void        GenericGrenadeTossThink(void);
     static void InitGrenade(GlobalFuncs_t *func);

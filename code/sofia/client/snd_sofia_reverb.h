@@ -48,22 +48,26 @@ void S_SofiaRev_Init( ALCdevice *device, int maxSources );
 void S_SofiaRev_Shutdown( void );
 
 qboolean S_SofiaRev_IsEnabled( void );
+qboolean S_SofiaRev_GetSkyRatio( float *skyRatio );
 qboolean S_SofiaRev_CheckDisabledTransition( void );
 void S_SofiaRev_ZeroSlotGain( void );
 
 void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int nowMs, float dt );
 void S_SofiaRev_DetachSource( int srcIndex, ALuint alSource );
-void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, float occlusion );
+float S_SofiaRev_FootstepGainHF( const vec3_t origin );
+void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, float occlusion, float materialGainHF );
 #else
 static inline void S_SofiaRev_RegisterCvars( void ) {}
 static inline void S_SofiaRev_Init( ALCdevice *device, int maxSources ) { (void)device; (void)maxSources; }
 static inline void S_SofiaRev_Shutdown( void ) {}
 static inline qboolean S_SofiaRev_IsEnabled( void ) { return qfalse; }
+static inline qboolean S_SofiaRev_GetSkyRatio( float *skyRatio ) { (void)skyRatio; return qfalse; }
 static inline qboolean S_SofiaRev_CheckDisabledTransition( void ) { return qfalse; }
 static inline void S_SofiaRev_ZeroSlotGain( void ) {}
 static inline void S_SofiaRev_UpdateEnvironment( const vec3_t listenerPos, int inWater, int nowMs, float dt ) { (void)listenerPos; (void)inWater; (void)nowMs; (void)dt; }
 static inline void S_SofiaRev_DetachSource( int srcIndex, ALuint alSource ) { (void)srcIndex; (void)alSource; }
-static inline void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, float occlusion ) { (void)srcIndex; (void)alSource; (void)roleWeight; (void)occlusion; }
+static inline float S_SofiaRev_FootstepGainHF( const vec3_t origin ) { (void)origin; return 1.0f; }
+static inline void S_SofiaRev_UpdateSource( int srcIndex, ALuint alSource, float roleWeight, float occlusion, float materialGainHF ) { (void)srcIndex; (void)alSource; (void)roleWeight; (void)occlusion; (void)materialGainHF; }
 #endif
 
 #ifdef __cplusplus

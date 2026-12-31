@@ -67,6 +67,9 @@ struct openal_channel {
     vec3_t vOrigin;
 
     float fVolume;
+    float fSofiaBaseGain;
+    float fSofiaDuckGain;
+    float fSofiaReverbHF;
     int   iBaseRate;
     float fNewPitchMult;
     float fMinDist;
@@ -99,6 +102,7 @@ public:
     void  set_virtualization();
 
     void set_gain(float gain);
+    void set_sofia_duck(float gain);
     void set_velocity(float v0, float v1, float v2);
     void set_position(float v0, float v1, float v2);
 
