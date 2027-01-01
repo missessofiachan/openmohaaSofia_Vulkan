@@ -919,6 +919,11 @@ public:
     static int mCurBody;
     /* leash home */
     Vector m_vHome;
+    /* AI respawn & procedural reinforcement state */
+    int  m_iRespawnsLeft;
+    bool m_bNoRespawn;
+    bool m_bIsReinforceClone;
+    bool m_bReinforced;
     /* tether entity */
     SafePtr<SimpleEntity> m_pTetherEnt;
     /* minimum distance actor tries to keep between itself and the player */
@@ -1616,6 +1621,11 @@ public:
     static void  ArchiveStatic(Archiver &arc);
     virtual void Archive(Archiver& arc) override;
     virtual bool AutoArchiveModel(void) override;
+
+    static void   ClearRespawnQueue(void);
+    static void   ProcessRespawnQueue(void);
+    static Actor *SpawnClone(const str& model, const Vector& origin, const Vector& angles, int team, float maxHealth, const str& weaponModel, int respawnsLeft);
+    static bool   FindClearSpawnOrigin(const Vector& baseOrigin, const Vector& mins, const Vector& maxs, Vector& outOrigin, bool allowBaseOrigin);
     virtual bool IsDisabled() const override; // Added in 2.30
 };
 
@@ -2050,6 +2060,10 @@ inline void Actor::Archive(Archiver& arc)
     arc.ArchiveVec3(m_vTorsoDesiredAngles);
 
     arc.ArchiveVector(&m_vHome);
+    arc.ArchiveInteger(&m_iRespawnsLeft);
+    arc.ArchiveBool(&m_bNoRespawn);
+    arc.ArchiveBool(&m_bIsReinforceClone);
+    arc.ArchiveBool(&m_bReinforced);
     arc.ArchiveSafePointer(&m_pTetherEnt);
 
     arc.ArchiveFloat(&m_fMinDistance);

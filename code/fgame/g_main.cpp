@@ -320,6 +320,7 @@ G_SpawnEntities
 void G_SpawnEntities(char *entities, int svsTime)
 {
     G_SofiaBallistics_Reset();
+    Actor::ClearRespawnQueue();
     level.SpawnEntities(entities, svsTime);
 }
 
@@ -508,6 +509,10 @@ void G_RunFrame(int levelTime, int frameTime)
 
         level.setFrametime(frameTime);
         level.setTime(levelTime);
+
+        if (!level.intermissiontime && !level.died_already && g_gametype->integer == GT_SINGLE_PLAYER) {
+            Actor::ProcessRespawnQueue();
+        }
 
         if (level.intermissiontime || level.died_already) {
             L_ProcessPendingEvents();

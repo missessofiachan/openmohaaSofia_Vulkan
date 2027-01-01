@@ -553,6 +553,7 @@ movement on the server game.
         STAT_INFOCLIENT_HEALTH,
         STAT_DAMAGEDIR,
         STAT_SECONDARY_AMMO, // added in 2.0
+        STAT_SOFIA_STAMINA,  // 0-100 stamina percent (Sofia)
         STAT_LAST_STAT
     } playerstat_t;
 

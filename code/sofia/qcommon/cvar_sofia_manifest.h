@@ -130,6 +130,17 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaAiBallisticLead", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI ballistic lead" },
     { "g_sofiaAiDebug", "0", CVAR_ARCHIVE, "0/1: Enable Sofia AI debug output" },
 #endif
+    { "g_airespawn", "0", CVAR_ARCHIVE, "0=off, 1=respawn once, N>0=respawn N times, -1=infinite" },
+    { "g_airespawn_time", "15", CVAR_ARCHIVE, "Respawn delay in seconds (<=0 uses difficulty default: 25/20/15s)" },
+    { "g_reinforce_mult", "1", CVAR_ARCHIVE, "Enemy spawn multiplier (1=normal, 2=double, 3=triple, max +6 clones)" },
+    { "g_sofiaSprint", "1", CVAR_ARCHIVE, "0/1: Enable Sofia sprint and stamina (replaces vanilla auto-sprint)" },
+    { "g_sofiaSprintMult", "1.4", CVAR_ARCHIVE, "Speed multiplier while sprinting" },
+    { "g_sofiaStaminaMax", "20", CVAR_ARCHIVE, "Maximum stamina pool in seconds" },
+    { "g_sofiaStaminaDrain", "1.0", CVAR_ARCHIVE, "Stamina seconds drained per second of sprinting" },
+    { "g_sofiaStaminaRegen", "0.5", CVAR_ARCHIVE, "Stamina seconds regained per second when not sprinting (1.5x still/crouch)" },
+    { "g_sofiaStaminaJumpCost", "2.0", CVAR_ARCHIVE, "Stamina seconds drained per jump" },
+    { "cl_sofiaShiftSprint", "1", CVAR_ARCHIVE, "0/1: Shift (+speed) sprints instead of walking" },
+    { "cg_sofiaStaminaBar", "1", CVAR_ARCHIVE, "0/1: Show HUD stamina bar when stamina is below 100%" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {
@@ -174,6 +185,8 @@ static inline const char *Cvar_SofiaSection( const char *name ) {
         { "cg_sofiaCrosshairSpread", "Ballistics" },
         { "g_sofiaHealthSP", "Health" },
         { "g_sofiaAiMP", "Sofia AI" },
+        { "g_airespawn", "AI Respawn and Reinforcements" },
+        { "g_sofiaSprint", "Sprint and Stamina" },
     };
     size_t i;
     for ( i = 0; i < sizeof( sections ) / sizeof( sections[0] ); i++ ) {

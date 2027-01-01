@@ -50,7 +50,7 @@ at the same time.
 
 kbutton_t	in_left, in_right, in_forward, in_back;
 kbutton_t	in_lookup, in_lookdown, in_moveleft, in_moveright;
-kbutton_t	in_strafe, in_speed;
+kbutton_t	in_strafe, in_speed, in_sofiaSprint;
 
 qboolean	in_guimouse;
 
@@ -259,6 +259,8 @@ void IN_LeanRightUp(void) { IN_KeyUp(&in_buttons[5]); }
 
 void IN_SpeedDown(void) {IN_KeyDown(&in_speed);}
 void IN_SpeedUp(void) {IN_KeyUp(&in_speed);}
+void IN_SofiaSprintDown(void) {IN_KeyDown(&in_sofiaSprint);}
+void IN_SofiaSprintUp(void) {IN_KeyUp(&in_sofiaSprint);}
 void IN_StrafeDown(void) {IN_KeyDown(&in_strafe);}
 void IN_StrafeUp(void) {IN_KeyUp(&in_strafe);}
 
@@ -329,6 +331,7 @@ cvar_t	*cl_yawspeed;
 cvar_t	*cl_pitchspeed;
 
 cvar_t	*cl_run;
+cvar_t	*cl_sofiaShiftSprint;
 
 cvar_t	*cl_anglespeedkey;
 
@@ -343,7 +346,7 @@ Moves the local angle positions
 void CL_AdjustAngles( void ) {
 	float	speed;
 
-	if ( in_speed.active ) {
+	if ( in_speed.active && !( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ) {
 		speed = 0.001 * cls.frametime * cl_anglespeedkey->value;
 	} else {
 		speed = 0.001 * cls.frametime;
@@ -512,11 +515,18 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 	float pitch   = j_pitch->value   * cl.joystickAxis[j_pitch_axis->integer];
 	float up      = j_up->value      * cl.joystickAxis[j_up_axis->integer];
 
-	if ( in_speed.active ^ cl_run->integer ) {
-		cmd->buttons |= BUTTON_RUN;
+	{
+		qboolean shiftSprint = ( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ? qtrue : qfalse;
+		qboolean sprintHeld  = ( in_sofiaSprint.active || ( shiftSprint && in_speed.active ) ) ? qtrue : qfalse;
+		if ( shiftSprint ? cl_run->integer : ( in_speed.active ^ cl_run->integer ) ) {
+			cmd->buttons |= BUTTON_RUN;
+		}
+		if ( sprintHeld ) {
+			cmd->buttons |= BUTTON_RUN | BUTTON_SOFIA_SPRINT;
+		}
 	}
 
-	if ( in_speed.active ) {
+	if ( in_speed.active && !( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ) {
 		anglespeed = 0.001 * cls.frametime * cl_anglespeedkey->value;
 	} else {
 		anglespeed = 0.001 * cls.frametime;
@@ -679,8 +689,15 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 		cmd->buttons |= BUTTON_TALK;
 	}
 	
-	if ( in_speed.active ^ cl_run->integer ) {
-		cmd->buttons |= BUTTON_RUN;
+	{
+		qboolean shiftSprint = ( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ? qtrue : qfalse;
+		qboolean sprintHeld  = ( in_sofiaSprint.active || ( shiftSprint && in_speed.active ) ) ? qtrue : qfalse;
+		if ( shiftSprint ? cl_run->integer : ( in_speed.active ^ cl_run->integer ) ) {
+			cmd->buttons |= BUTTON_RUN;
+		}
+		if ( sprintHeld ) {
+			cmd->buttons |= BUTTON_RUN | BUTTON_SOFIA_SPRINT;
+		}
 	}
 
 	if (cge) {
@@ -1170,6 +1187,8 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand("-leanright", IN_LeanRightUp);
 	Cmd_AddCommand("+speed", IN_SpeedDown);
 	Cmd_AddCommand("-speed", IN_SpeedUp);
+	Cmd_AddCommand("+sprint", IN_SofiaSprintDown);
+	Cmd_AddCommand("-sprint", IN_SofiaSprintUp);
 	Cmd_AddCommand("+button0", IN_Button0Down);
 	Cmd_AddCommand("-button0", IN_Button0Up);
 	Cmd_AddCommand("+button1", IN_Button1Down);
@@ -1245,6 +1264,8 @@ void CL_ShutdownInput(void)
 	Cmd_RemoveCommand("-moveright");
 	Cmd_RemoveCommand("+speed");
 	Cmd_RemoveCommand("-speed");
+	Cmd_RemoveCommand("+sprint");
+	Cmd_RemoveCommand("-sprint");
 	Cmd_RemoveCommand("+attack");
 	Cmd_RemoveCommand("-attack");
 	Cmd_RemoveCommand("+button0");

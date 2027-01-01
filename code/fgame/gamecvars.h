@@ -389,6 +389,17 @@ extern cvar_t *g_navigation_legacy;
 
 extern cvar_t *g_door_reopen_blocked;
 
+extern cvar_t *g_airespawn;
+extern cvar_t *g_airespawn_time;
+extern cvar_t *g_reinforce_mult;
+
+extern cvar_t *g_sofiaSprint;
+extern cvar_t *g_sofiaSprintMult;
+extern cvar_t *g_sofiaStaminaMax;
+extern cvar_t *g_sofiaStaminaDrain;
+extern cvar_t *g_sofiaStaminaRegen;
+extern cvar_t *g_sofiaStaminaJumpCost;
+
 void CVAR_Init(void);
 
 #ifdef __cplusplus

@@ -33,6 +33,21 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "object.h"
 #include "scriptslave.h"
 #include "explosion.h"
+#include "g_spawn.h"
+
+struct AIRespawnEntry {
+    str    model;
+    Vector origin;
+    Vector angles;
+    int    team;
+    float  maxHealth;
+    str    weaponModel;
+    int    respawnsLeft;
+    int    rebirthTime;
+    bool   checkPVS;
+};
+
+static Container<AIRespawnEntry> s_aiRespawnQueue;
 #include "misc.h"
 #include "playerstart.h"
 #include "characterstate.h"
@@ -2836,6 +2851,11 @@ Actor::Actor()
     m_bAutoAvoidPlayer = true;
     m_bIsCurious       = true;
 
+    m_iRespawnsLeft     = g_airespawn ? g_airespawn->integer : 0;
+    m_bNoRespawn        = false;
+    m_bIsReinforceClone = false;
+    m_bReinforced       = false;
+
     InitThinkStates();
     SetThinkState(THINKSTATE_IDLE, THINKLEVEL_IDLE);
 
@@ -5289,6 +5309,44 @@ void Actor::EventKilled(Event *ev)
             }
         }
     }
+
+    if (g_gametype->integer == GT_SINGLE_PLAYER && g_airespawn && g_airespawn->integer != 0 &&
+        !m_bNoRespawn && m_Team == TEAM_GERMAN && m_iRespawnsLeft != 0 && model.length() > 0) {
+        int nextRespawns = (m_iRespawnsLeft > 0) ? (m_iRespawnsLeft - 1) : -1;
+        int delayMs;
+
+        if (g_airespawn_time && g_airespawn_time->value > 0.0f) {
+            delayMs = (int)(g_airespawn_time->value * 1000.0f);
+        } else if (skill && skill->integer == 0) {
+            delayMs = 25000;
+        } else if (skill && skill->integer == 1) {
+            delayMs = 20000;
+        } else {
+            delayMs = 15000;
+        }
+        delayMs += rand() % 2000;
+
+        AIRespawnEntry entry;
+        entry.model        = model;
+        entry.origin       = (m_vHome != vec_zero) ? m_vHome : origin;
+        entry.angles       = angles;
+        entry.team         = m_Team;
+        entry.maxHealth    = max_health;
+        entry.respawnsLeft = nextRespawns;
+        entry.rebirthTime  = level.inttime + delayMs;
+        entry.checkPVS     = true;
+
+        if (m_csLoadOut) {
+            entry.weaponModel = Director.GetString(m_csLoadOut);
+        } else {
+            Weapon *weap = GetActiveWeapon(WEAPON_MAIN);
+            if (weap) {
+                entry.weaponModel = weap->getName();
+            }
+        }
+
+        s_aiRespawnQueue.AddObject(entry);
+    }
 }
 
 /*
@@ -7557,6 +7615,54 @@ void Actor::Think(void)
 
     if (!edict->tiki) {
         return;
+    }
+
+    if (!m_bReinforced && !m_bIsReinforceClone) {
+        m_bReinforced = true;
+
+        if (g_gametype->integer == GT_SINGLE_PLAYER && m_Team == TEAM_GERMAN &&
+            health > 0.0f && takedamage != DAMAGE_NO && model.length() > 0) {
+            float multVal = g_reinforce_mult ? g_reinforce_mult->value : 1.0f;
+            if (multVal < 1.0f) {
+                multVal = 1.0f;
+            }
+
+            int effectiveTotal = (int)roundf(multVal);
+            int extraClones    = effectiveTotal - 1;
+            if (extraClones > 6) {
+                extraClones = 6;
+            }
+
+            if (extraClones > 0) {
+                str weaponModel;
+                if (m_csLoadOut) {
+                    weaponModel = Director.GetString(m_csLoadOut);
+                } else {
+                    Weapon *weap = GetActiveWeapon(WEAPON_MAIN);
+                    if (weap) {
+                        weaponModel = weap->getName();
+                    }
+                }
+
+                int respawns = g_airespawn ? g_airespawn->integer : 0;
+                for (int c = 0; c < extraClones; c++) {
+                    Vector spawnPos;
+                    if (FindClearSpawnOrigin(origin, mins, maxs, spawnPos, false)) {
+                        AIRespawnEntry entry;
+                        entry.model        = model;
+                        entry.origin       = spawnPos;
+                        entry.angles       = angles;
+                        entry.team         = m_Team;
+                        entry.maxHealth    = max_health;
+                        entry.weaponModel  = weaponModel;
+                        entry.respawnsLeft = respawns;
+                        entry.rebirthTime  = level.inttime + 50;
+                        entry.checkPVS     = false;
+                        s_aiRespawnQueue.AddObject(entry);
+                    }
+                }
+            }
+        }
     }
 
     m_bAnimating = false;
@@ -13129,3 +13235,128 @@ Actor::ExtractConstraints
 ===============
 */
 void Actor::ExtractConstraints(mmove_t *mm) {}
+
+void Actor::ClearRespawnQueue(void)
+{
+    s_aiRespawnQueue.FreeObjectList();
+}
+
+bool Actor::FindClearSpawnOrigin(const Vector& baseOrigin, const Vector& mins, const Vector& maxs, Vector& outOrigin, bool allowBaseOrigin)
+{
+    static const float radii[] = {48.0f, 72.0f, 96.0f, 120.0f};
+    trace_t            tr;
+
+    if (allowBaseOrigin) {
+        tr = G_Trace(baseOrigin, mins, maxs, baseOrigin, NULL, MASK_PLAYERSOLID, false, "Actor::FindClearSpawnOrigin");
+        if (!tr.startsolid && !tr.allsolid) {
+            outOrigin = baseOrigin;
+            return true;
+        }
+    }
+
+    for (size_t r = 0; r < sizeof(radii) / sizeof(radii[0]); r++) {
+        for (int a = 0; a < 8; a++) {
+            float  ang = (float)a * (float)(M_PI * 0.25);
+            Vector testOrigin(
+                baseOrigin.x + cosf(ang) * radii[r],
+                baseOrigin.y + sinf(ang) * radii[r],
+                baseOrigin.z + 24.0f
+            );
+            Vector dropEnd(testOrigin.x, testOrigin.y, baseOrigin.z - 64.0f);
+
+            tr = G_Trace(testOrigin, mins, maxs, dropEnd, NULL, MASK_PLAYERSOLID, false, "Actor::FindClearSpawnOriginDrop");
+            if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f) {
+                continue;
+            }
+
+            Vector floorOrigin = tr.endpos;
+            tr = G_Trace(floorOrigin, mins, maxs, floorOrigin, NULL, MASK_PLAYERSOLID, false, "Actor::FindClearSpawnOriginClear");
+            if (!tr.startsolid && !tr.allsolid) {
+                outOrigin = floorOrigin;
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+Actor *Actor::SpawnClone(const str& model, const Vector& origin, const Vector& angles, int team, float maxHealth, const str& weaponModel, int respawnsLeft)
+{
+    if (!model.length()) {
+        return NULL;
+    }
+
+    SpawnArgs args;
+    args.setArg("classname", "actor");
+    args.setArg("model", model.c_str());
+    args.setArg("origin", va("%.3f %.3f %.3f", origin.x, origin.y, origin.z));
+    args.setArg("angles", va("%.3f %.3f %.3f", angles.x, angles.y, angles.z));
+    if (weaponModel.length()) {
+        args.setArg("gun", weaponModel.c_str());
+    }
+
+    Listener *ent = args.Spawn();
+    if (!ent || !ent->inheritsFrom(&Actor::ClassInfo)) {
+        return NULL;
+    }
+
+    Actor *clone               = static_cast<Actor *>(ent);
+    clone->m_Team              = team;
+    clone->max_health          = maxHealth > 0.0f ? maxHealth : clone->max_health;
+    clone->health              = clone->max_health;
+    clone->m_iRespawnsLeft     = respawnsLeft;
+    clone->m_bIsReinforceClone = true;
+    clone->m_bReinforced       = true;
+
+    return clone;
+}
+
+void Actor::ProcessRespawnQueue(void)
+{
+    for (int i = s_aiRespawnQueue.NumObjects(); i >= 1; i--) {
+        AIRespawnEntry& entry = s_aiRespawnQueue.ObjectAt(i);
+        if (level.inttime < entry.rebirthTime) {
+            continue;
+        }
+
+        if (entry.checkPVS) {
+            bool inPVS = false;
+            for (int c = 0; c < maxclients->integer; c++) {
+                Entity *player = G_GetEntity(c);
+                if (!player || !player->edict || !player->edict->inuse) {
+                    continue;
+                }
+                if (gi.InPVS(player->origin, entry.origin)) {
+                    inPVS = true;
+                    break;
+                }
+            }
+
+            if (inPVS) {
+                entry.rebirthTime = level.inttime + 5000 + (rand() % 2000);
+                continue;
+            }
+        }
+
+        Vector spawnPos;
+        Vector mins(-16, -16, 0);
+        Vector maxs(16, 16, 92);
+        if (!FindClearSpawnOrigin(entry.origin, mins, maxs, spawnPos, true)) {
+            entry.rebirthTime = level.inttime + 2000;
+            continue;
+        }
+
+        SpawnClone(
+            entry.model,
+            spawnPos,
+            entry.angles,
+            entry.team,
+            entry.maxHealth,
+            entry.weaponModel,
+            entry.respawnsLeft
+        );
+
+        s_aiRespawnQueue.RemoveObjectAt(i);
+    }
+}
