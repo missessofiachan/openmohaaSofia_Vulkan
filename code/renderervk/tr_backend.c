@@ -521,6 +521,16 @@ static void RB_Hyperspace( void ) {
 
 static void SetViewportAndScissor( void ) {
 	VK_SetProjectionMatrix( backEnd.viewParms.vkProjectionMatrix );
+	{
+		vec3_t camRight;
+		VectorNegate( backEnd.viewParms.ori.axis[1], camRight );
+		VK_SetCameraBasis( backEnd.viewParms.ori.origin,
+			backEnd.viewParms.ori.axis[0],
+			camRight,
+			backEnd.viewParms.ori.axis[2],
+			tr.sunDirection,
+			backEnd.refdef.floatTime );
+	}
 	VK_SetViewDepthBounds( r_znear->value, backEnd.viewParms.zFar );
 	VK_Set3DViewport( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
 		backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
@@ -740,9 +750,29 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 						// hack the depth range to prevent view model from poking into walls
 						depthRange = qtrue;
 					}
+					{
+						qboolean skipSh = ((backEnd.currentEntity->e.renderfx & (RF_FIRST_PERSON | RF_DEPTHHACK)) != 0);
+						vec3_t wLight = { 0.35f, 0.35f, 0.87f };
+						if (backEnd.currentEntity->bLightGridCalculated) {
+							wLight[0] = DotProduct(backEnd.currentEntity->lightDir, backEnd.currentEntity->e.axis[0]);
+							wLight[1] = DotProduct(backEnd.currentEntity->lightDir, backEnd.currentEntity->e.axis[1]);
+							wLight[2] = DotProduct(backEnd.currentEntity->lightDir, backEnd.currentEntity->e.axis[2]);
+						}
+						VK_SetShadowEntityInfo(
+							entityNum, qtrue, skipSh,
+							backEnd.currentEntity->e.origin,
+							backEnd.currentEntity->e.axis,
+							backEnd.currentEntity->e.radius > 1.0f ? backEnd.currentEntity->e.radius : 42.0f,
+							wLight);
+					}
 				}
 				else {
 					backEnd.currentEntity = &tr.worldEntity;
+					{
+						float idAxis[3][3] = { {1,0,0}, {0,1,0}, {0,0,1} };
+						float defLight[3] = { 0.35f, 0.35f, 0.87f };
+						VK_SetShadowEntityInfo(-1, qfalse, qfalse, vec3_origin, idAxis, 0.0f, defLight);
+					}
 					backEnd.ori = backEnd.viewParms.world;
 					backEnd.shaderStartTime = 0.0;
 					R_TransformDlights(backEnd.refdef.num_dlights, backEnd.refdef.dlights, &backEnd.ori);

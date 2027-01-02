@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include "../sofia/renderervk/vk_sofia_tonemap.h"
 
 
 /*
@@ -160,6 +161,9 @@ triangleFromEdge[ v1 ][ v2 ]
 =================
 */
 void RB_ShadowTessEnd( void ) {
+	if ( VK_SofiaTonemap_ShouldSuppressBuiltInShadows() ) {
+		return;
+	}
 	int		i;
 	int		numTris;
 	vec3_t	lightDir;
@@ -327,6 +331,9 @@ overlap and double darken.
 =================
 */
 void RB_ShadowFinish( void ) {
+	if ( VK_SofiaTonemap_ShouldSuppressBuiltInShadows() ) {
+		return;
+	}
 	vkVertex3D_t verts[4];
 	static const unsigned int indices[6] = { 0, 1, 2, 0, 2, 3 };
 	static const float ident[16] = {

@@ -8,6 +8,14 @@ layout(std430, push_constant) uniform BloomPC {
     float maxLuminance;
     uint  flags;
     float mipWeight;
+
+    float anamorphicStrength;
+    float anamorphicStretch;
+    float anamorphicVertTightness;
+    float anamorphicThresholdBoost;
+
+    vec3  anamorphicTint;
+    uint  mipIndex;
 } pc;
 
 layout(set = 0, binding = 0) uniform sampler2D uSrcTex;

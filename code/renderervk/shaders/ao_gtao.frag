@@ -18,6 +18,15 @@ layout(std430, push_constant) uniform AoPC {
     int   stepsPerSlice;
     float viewmodelCutoff;
     uint  flags;
+
+    float ssgiRadius;
+    float ssgiThickness;
+    float ssgiMaxBounceLum;
+    float ssgiSkyIntensity;
+
+    float ssgiMipBias;
+    float ssgiSaturation;
+    vec2  ssgiPad;
 } pc;
 
 layout(set = 0, binding = 0) uniform sampler2D uSrcTex;

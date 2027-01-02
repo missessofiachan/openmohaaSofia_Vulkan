@@ -46,6 +46,8 @@ void VK_ClearAttachments(qboolean clearColor, const float color[4], qboolean cle
 void VK_Set3DViewport(int x, int y, int w, int h);
 void VK_SetDepthRange(float minDepth, float maxDepth);
 void VK_SetProjectionMatrix(const float m[16]);
+void VK_SetCameraBasis(const float origin[3], const float forward[3], const float right[3], const float up[3], const float sunDir[3], float timeSec);
+void VK_SetShadowEntityInfo(int entityIndex, qboolean isDynamic, qboolean skipShadow, const float origin[3], const float axis[3][3], float radius, const float lightDir[3]);
 void VK_SetModelViewMatrix(const float m[16]);
 void VK_SetFog(qboolean enabled, const float color[3], float start, float end);
 void VK_SetStencilMode(int mode);

@@ -7,7 +7,7 @@
 #include <math.h>
 
 #define VK_PIPE_CACHE_MAGIC   0x564B5043u /* 'VKPC' */
-#define VK_PIPE_CACHE_VERSION 7u
+#define VK_PIPE_CACHE_VERSION 13u
 #define VK_PIPE_UUID_SIZE     16u
 
 typedef struct vkPipelineCacheHeader_s {

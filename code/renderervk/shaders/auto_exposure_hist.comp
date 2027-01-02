@@ -1,0 +1,64 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, push_constant) uniform AutoExposurePC {
+    uint  srcWidth;
+    uint  srcHeight;
+    float minLogLum;
+    float invLogLumRange;
+
+    float deltaTime;
+    float speedUp;
+    float speedDown;
+    float lowPercent;
+
+    float highPercent;
+    float keyValue;
+    float minExposure;
+    float maxExposure;
+
+    uint  flags;
+    uint  pad0;
+    float pad1;
+    float pad2;
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D uSceneHDR;
+
+layout(std430, set = 1, binding = 0) buffer AutoExposureBuf {
+    uint  histogram[256];
+    float adaptedLuminance;
+    float exposureMultiplier;
+    float avgLuminance;
+    uint  initialized;
+} ae;
+
+shared uint localHist[256];
+
+void main() {
+    uint gidx = gl_LocalInvocationIndex;
+    localHist[gidx] = 0u;
+    barrier();
+
+    uvec2 px = gl_GlobalInvocationID.xy * 2u;
+    if (px.x < pc.srcWidth && px.y < pc.srcHeight) {
+        vec2 uv  = (vec2(px) + 1.0) / vec2(float(pc.srcWidth), float(pc.srcHeight));
+        vec3 col = textureLod(uSceneHDR, uv, 0.0).rgb;
+        if ((pc.flags & 1u) != 0u) {
+            col = pow(max(col, vec3(0.0)), vec3(2.2));
+        }
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        uint bin = 0u;
+        if (luma >= 1e-4) {
+            float logLum = clamp((log2(luma) - pc.minLogLum) * pc.invLogLumRange, 0.0, 1.0);
+            bin = clamp(uint(floor(logLum * 254.0 + 1.0)), 1u, 255u);
+        }
+        atomicAdd(localHist[bin], 1u);
+    }
+
+    barrier();
+    if (localHist[gidx] > 0u) {
+        atomicAdd(ae.histogram[gidx], localHist[gidx]);
+    }
+}

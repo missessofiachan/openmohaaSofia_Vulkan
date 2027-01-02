@@ -27,6 +27,7 @@ set(VK_SHADER_SOURCES
     ${VK_SHADER_DIR}/bloom_downsample.frag
     ${VK_SHADER_DIR}/bloom_upsample.frag
     ${VK_SHADER_DIR}/cas.frag
+    ${VK_SHADER_DIR}/fsr1_easu.frag
     ${VK_SHADER_DIR}/fxaa.frag
     ${VK_SHADER_DIR}/smaa_edges.frag
     ${VK_SHADER_DIR}/smaa_weights.frag
@@ -34,6 +35,17 @@ set(VK_SHADER_SOURCES
     ${VK_SHADER_DIR}/ao_gtao.frag
     ${VK_SHADER_DIR}/ao_ssao.frag
     ${VK_SHADER_DIR}/ao_blur.frag
+    ${VK_SHADER_DIR}/ao_gtao_ssgi.frag
+    ${VK_SHADER_DIR}/scene_mip0.frag
+    ${VK_SHADER_DIR}/scene_mip_down.frag
+    ${VK_SHADER_DIR}/ssgi_blur.frag
+    ${VK_SHADER_DIR}/godray_occlusion.frag
+    ${VK_SHADER_DIR}/godray_blur.frag
+    ${VK_SHADER_DIR}/shadow_caster.vert
+    ${VK_SHADER_DIR}/shadows.frag
+    ${VK_SHADER_DIR}/shadow_blur.frag
+    ${VK_SHADER_DIR}/auto_exposure_hist.comp
+    ${VK_SHADER_DIR}/auto_exposure_adapt.comp
     ${VK_SHADER_DIR}/depth_resolve.frag
     ${VK_SHADER_DIR}/depth_resolve_ms.frag
 )

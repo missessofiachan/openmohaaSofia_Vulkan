@@ -34,6 +34,27 @@ A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, S
 - **Disk Pipeline Cache (`~/.openmohaa/vkpipelines.bin`) & GPU Timestamps:** UUID/checksum-validated atomic Vulkan pipeline cache with per-frame GPU pass timing wired into `sofia_profiler`.
 - **Modern Resolution Modes:** Added `r_mode 12` (`1920x1080`), `r_mode 13` (`2560x1440`), and `r_mode 14` (`3840x2160`).
 
+### Vulkan Post-Processing, Shadows & Live `[F10]` Control Panel
+
+All post-processing, lighting, and shadow passes are written in **Slang** (`code/renderervk/shaders/*.slang`) with 1:1 `glslc`-embedded SPIR-V shaders, leaving all 1:1 OpenGL-parity 3D world/BSP/TIKI shaders untouched and completing before native-resolution 2D HUD, console, and ImGui rendering.
+
+- **Live Dear ImGui Control Panel (`[F10]`):** SDL3 + Vulkan overlay (`code/sofia/renderervk/vk_sofia_imgui.*`) featuring:
+  - **Sofia Settings:** Grouped live CVar controls with one-click `sofia_save_cvars` persistence.
+  - **Campaign & Level Loader:** Chapter and individual map picker across *Allied Assault*, *Spearhead*, and *Breakthrough*.
+  - **Shader & Graphics:** Live post-process, shadow, and atmosphere tuning with per-map persistence in `~/.openmohaa/main/sofia_tonemap.ini` and a one-click **A/B Vanilla 1:1 Bypass** toggle.
+- **Multi-Mode HDR Tonemapping & Grading:** Live-switchable `Vanilla Clamp` (1:1 baseline), `Extended Reinhard`, `ACES Fitted`, `AgX`, and `Khronos PBR Neutral` with blend strength, exposure (EV), contrast, saturation, lift, per-map RGB tint, and linear/gamma space toggle.
+- **Compute Auto-Exposure (Eye Adaptation):** 2-pass log-luminance histogram compute pipeline (`auto_exposure_hist.comp` + `auto_exposure_adapt.comp`) with percentile trimming, separate adapt-up / adapt-down speeds, key value, min/max exposure clamps, instant map-load reset, and EV compensation.
+- **5-Mip Dual-Filter HDR Bloom & Anamorphic Streaks:** 13-tap Karis anti-firefly prefilter + 9-tap tent upsample (`RGBA16F` 5-mip chain) plus zero-extra-pass **Anamorphic Bloom Streaks** (horizontal stretch, vertical tightness, highlight threshold boost, spectral chroma tails, Hybrid/Pure modes, and `Off` / `Subtle WWII` / `Panavision Blue` / `RTCW Paranormal` presets).
+- **Ambient Occlusion & Horizon-Based SSGI:** Live-switchable `Off`, `SSAO` (hemisphere), `GTAO` (horizon-based), and `GTAO + SSGI` (4-mip `RGBA16F` prefiltered radiance pyramid + MRT horizon-delta diffuse color bounce + separable/À-Trous depth-aware denoiser, Jimenez colored multi-bounce, lightmap highlight protection, `RF_DEPTHHACK` viewmodel cutoff, and debug views).
+- **Unified Shadow System (`Off` / `SSCS` / `Entity Atlas` / `Sun CSM` / `Hybrid`):**
+  - **Sun CSM + PCSS:** 3-cascade `2048×2048` `D32_SFLOAT` texel-snapped orthographic cascades with IGN-rotated Vogel-disk PCSS/PCF, optional static BSP world casting, and normal-offset bias.
+  - **Lightgrid-Driven Dynamic Entity Shadow Atlas:** `2048×2048` (16-tile) depth atlas with temporally smoothed lightgrid directions and minimum elevation clamping for indoor/roofed entities.
+  - **Screen-Space Contact Shadows (SSCS):** Thickness-windowed raymarching with optional depth-aware denoising.
+  - **Non-Destructive Built-In Shadow Suppression:** Automatically suppresses vanilla stencil shadow volumes, planar projection shadows, and `markShadow` blob decals while Slang shadows are active without modifying saved `cg_shadows` on disk (restored immediately when set to `Off` or via A/B Vanilla Bypass).
+  - **Lightmap-Protected Compositing:** Prevents already-dark baked BSP areas from turning pitch black.
+- **Atmosphere (Aerial Perspective / Height Fog & God Rays):** Closed-form exponential height fog (`AtmosphereUBO`) with skybox horizon haze, Mie sun in-scattering, drifting 2-octave mist noise, and `Auto` / `Manual` / `Fixed UV` sun modes, plus quarter-res depth-masked **Screen-Space God Rays** with IGN jitter.
+- **Anti-Aliasing, AMD FidelityFX FSR 1.0 & Final Lens/Film Pass:** Live-switchable `FXAA 3.11` and 3-pass `SMAA 1x` (with vendored LUTs), **AMD FidelityFX FSR 1.0 EASU** spatial upscaling (with `r_sofiaRenderScale` presets `59%`–`125%`, automatically bypassed at `100%` / SSAA), **FidelityFX CAS** (9-tap) or **FSR 1.0 RCAS** (5-tap with denoise), **Radial Chromatic Aberration** (with center deadzone), **Vignette**, **35mm Film Grain** (mono/colored + highlight protection), and final **8-bit IGN Dithering**.
+
 ### Engine, Input & Quality of Life
 
 - **Microsecond Frame Pacing (`com_microFramePacing 1`):** Hybrid microsecond wait loop in `Com_Frame()` using `Sys_Microseconds()` to eliminate 1 ms timer quantization stutter on 144/240 Hz displays.
@@ -228,6 +249,8 @@ The following third party tools and libraries are used by the project
 - [Libogg](https://github.com/gcp/libogg)
 - [Libvorbis](https://xiph.org/vorbis/)
 - [Libopus](https://opus-codec.org/)
+- [Dear ImGui](https://github.com/ocornut/imgui)
+- [SMAA](https://github.com/iryoku/smaa)
 
 ## Resources
 

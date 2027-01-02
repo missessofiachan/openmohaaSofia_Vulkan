@@ -1,0 +1,92 @@
+#version 450
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, push_constant) uniform AutoExposurePC {
+    uint  srcWidth;
+    uint  srcHeight;
+    float minLogLum;
+    float invLogLumRange;
+
+    float deltaTime;
+    float speedUp;
+    float speedDown;
+    float lowPercent;
+
+    float highPercent;
+    float keyValue;
+    float minExposure;
+    float maxExposure;
+
+    uint  flags;
+    uint  pad0;
+    float pad1;
+    float pad2;
+} pc;
+
+layout(std430, set = 0, binding = 0) buffer AutoExposureBuf {
+    uint  histogram[256];
+    float adaptedLuminance;
+    float exposureMultiplier;
+    float avgLuminance;
+    uint  initialized;
+} ae;
+
+shared uint sHist[256];
+
+void main() {
+    uint gidx = gl_LocalInvocationIndex;
+    sHist[gidx] = ae.histogram[gidx];
+    ae.histogram[gidx] = 0u;
+    barrier();
+
+    if (gidx == 0u) {
+        uint totalNonBlack = 0u;
+        for (uint i = 1u; i < 256u; ++i) {
+            totalNonBlack += sHist[i];
+        }
+
+        float targetLum = 0.18;
+        if (totalNonBlack > 0u) {
+            float lowCount  = float(totalNonBlack) * clamp(pc.lowPercent, 0.0, 1.0);
+            float highCount = float(totalNonBlack) * clamp(max(pc.highPercent, pc.lowPercent + 0.01), 0.0, 1.0);
+            float cum       = 0.0;
+            float wSum      = 0.0;
+            float binSum    = 0.0;
+
+            for (uint i = 1u; i < 256u; ++i) {
+                float c0 = cum;
+                float c1 = cum + float(sHist[i]);
+                cum = c1;
+
+                float lo = max(c0, lowCount);
+                float hi = min(c1, highCount);
+                if (hi > lo) {
+                    float w = hi - lo;
+                    binSum += w * float(i);
+                    wSum   += w;
+                }
+            }
+
+            if (wSum > 0.0) {
+                float avgBin = binSum / wSum;
+                float logLum = pc.minLogLum + ((avgBin - 1.0) / 254.0) / max(pc.invLogLumRange, 1e-5);
+                targetLum = exp2(logLum);
+            }
+        }
+
+        float targetExp = clamp(pc.keyValue / max(targetLum, 1e-4), pc.minExposure, pc.maxExposure);
+        if (ae.initialized == 0u || (pc.flags & 2u) != 0u) {
+            ae.adaptedLuminance   = targetLum;
+            ae.exposureMultiplier = targetExp;
+        } else {
+            float rate    = (targetLum > ae.adaptedLuminance) ? pc.speedUp : pc.speedDown;
+            float alpha   = 1.0 - exp(-clamp(pc.deltaTime, 0.001, 0.1) * max(rate, 0.01));
+            float adapted = mix(ae.adaptedLuminance, targetLum, alpha);
+            ae.adaptedLuminance   = adapted;
+            ae.exposureMultiplier = clamp(pc.keyValue / max(adapted, 1e-4), pc.minExposure, pc.maxExposure);
+        }
+        ae.avgLuminance = targetLum;
+        ae.initialized  = 1u;
+    }
+}

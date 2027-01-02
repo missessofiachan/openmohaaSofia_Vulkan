@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_shade.c
 
 #include "tr_local.h"
+#include "../sofia/renderervk/vk_sofia_tonemap.h"
 #include "vk_viewdist_math.h"
 #include "vk_soft_particles_math.h"
 
@@ -1576,6 +1577,11 @@ void RB_StageIteratorGeneric( void )
 {
 	shaderCommands_t *input = &tess;
 	int stage;
+
+	if ( VK_SofiaTonemap_ShouldSuppressBuiltInShadows() && input->shader &&
+	     (input->shader == tr.projectionShadowShader || !Q_stricmp(input->shader->name, "markShadow")) ) {
+		return;
+	}
 	vkVertex2D_t verts[SHADER_MAX_VERTEXES];
 	int i;
 
