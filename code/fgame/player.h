@@ -357,6 +357,11 @@ public:
     bool  m_bSofiaSprinting;
     bool  m_bSofiaExhausted;
     bool  m_bSofiaWasOnGround;
+    float m_fSofiaSlideTime;
+    float m_fSofiaSlideCooldown;
+    float m_fSofiaSlideSprintGrace;
+    bool  m_bSofiaWasCrouching;
+    Vector m_vSofiaSlideDir;
     bool  m_bHasJumped;
     float m_fLastInvulnerableTime;
     int   m_iInvulnerableTimeRemaining;

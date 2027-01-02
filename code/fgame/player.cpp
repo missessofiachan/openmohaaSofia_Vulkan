@@ -2189,6 +2189,11 @@ Player::Player()
     m_bSofiaSprinting   = false;
     m_bSofiaExhausted   = false;
     m_bSofiaWasOnGround = true;
+    m_fSofiaSlideTime        = 0.0f;
+    m_fSofiaSlideCooldown    = 0.0f;
+    m_fSofiaSlideSprintGrace = 0.0f;
+    m_bSofiaWasCrouching    = false;
+    m_vSofiaSlideDir         = vec_zero;
     m_bHasJumped      = false;
 
     m_fLastInvulnerableTime      = 0;
@@ -4097,15 +4102,33 @@ void Player::ClientMove(usercmd_t *ucmd)
         client->ps.speed = airspeed;
     } else {
         Weapon *pWeap;
+        const bool isSliding = (g_sofiaSprint && g_sofiaSprint->integer && g_sofiaSlide && g_sofiaSlide->integer
+                                && m_fSofiaSlideTime > 0.0f && movetype == MOVETYPE_WALK);
 
-        if (last_ucmd.buttons & BUTTON_RUN) {
-            client->ps.speed = GetRunSpeed();
+        if (isSliding) {
+            const float slideDur =
+                (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
+            float t = 1.0f - (m_fSofiaSlideTime / slideDur);
+            if (t < 0.0f) {
+                t = 0.0f;
+            } else if (t > 1.0f) {
+                t = 1.0f;
+            }
+            const float ease       = 1.0f - t * t;
+            const float slideStart = sv_runspeed->value * (g_sofiaSlideSpeedMult ? g_sofiaSlideSpeedMult->value : 1.75f);
+            const float crouchEnd  = sv_runspeed->value * sv_crouchspeedmult->value;
+            const float slideSpeed = crouchEnd + (slideStart - crouchEnd) * ease;
+            client->ps.speed       = (int)slideSpeed;
         } else {
-            client->ps.speed = sv_runspeed->value * sv_walkspeedmult->value;
-        }
+            if (last_ucmd.buttons & BUTTON_RUN) {
+                client->ps.speed = GetRunSpeed();
+            } else {
+                client->ps.speed = sv_runspeed->value * sv_walkspeedmult->value;
+            }
 
-        if (m_iMovePosFlags & MPF_POSITION_CROUCHING) {
-            client->ps.speed = (float)client->ps.speed * sv_crouchspeedmult->value;
+            if (m_iMovePosFlags & MPF_POSITION_CROUCHING) {
+                client->ps.speed = (float)client->ps.speed * sv_crouchspeedmult->value;
+            }
         }
 
         pWeap = GetActiveWeapon(WEAPON_MAIN);
@@ -4138,9 +4161,37 @@ void Player::ClientMove(usercmd_t *ucmd)
         && (movecontrol != MOVECONTROL_CLIMBWALL)) {
         Vector oldpos(origin);
 
+        const bool applySlideVel = (g_sofiaSprint && g_sofiaSprint->integer && g_sofiaSlide && g_sofiaSlide->integer
+                                    && m_fSofiaSlideTime > 0.0f && groundentity && movetype == MOVETYPE_WALK);
+        float      slideTargetSpeed = 0.0f;
+        if (applySlideVel) {
+            const float slideDur =
+                (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
+            float t = 1.0f - (m_fSofiaSlideTime / slideDur);
+            if (t < 0.0f) {
+                t = 0.0f;
+            } else if (t > 1.0f) {
+                t = 1.0f;
+            }
+            const float ease       = 1.0f - t * t;
+            const float slideStart = sv_runspeed->value * (g_sofiaSlideSpeedMult ? g_sofiaSlideSpeedMult->value : 1.75f);
+            const float crouchEnd  = sv_runspeed->value * sv_crouchspeedmult->value;
+            slideTargetSpeed       = crouchEnd + (slideStart - crouchEnd) * ease;
+            velocity.x             = m_vSofiaSlideDir.x * slideTargetSpeed;
+            velocity.y             = m_vSofiaSlideDir.y * slideTargetSpeed;
+        }
+
         SetMoveInfo(&pm, ucmd);
         Pmove(&pm);
         GetMoveInfo(&pm);
+
+        if (applySlideVel) {
+            const float slideDur =
+                (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
+            if ((slideDur - m_fSofiaSlideTime) > 0.08f && velocity.lengthXY() < slideTargetSpeed * 0.35f) {
+                m_fSofiaSlideTime = 0.0f;
+            }
+        }
 
         if (!g_playerStacking->integer // Changed in OPM: determine if standing on another player's head is allowed
             && g_gametype->integer != GT_SINGLE_PLAYER && groundentity && groundentity->entity
@@ -12061,12 +12112,28 @@ bool Player::HasVotedNo() const
 void Player::TickSprint(float dt)
 {
     if (g_sofiaSprint && g_sofiaSprint->integer) {
-        const float maxSt    = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
-        const bool  onGround = groundentity != NULL;
-        const bool  crouched = (m_iMovePosFlags & MPF_POSITION_CROUCHING) != 0;
-        const bool  moving   = last_ucmd.forwardmove || last_ucmd.rightmove;
-        const bool  want     = (last_ucmd.buttons & BUTTON_SOFIA_SPRINT) && last_ucmd.forwardmove > 0 && onGround
+        const float maxSt        = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        const bool  onGround     = groundentity != NULL;
+        const bool  crouched     = (m_iMovePosFlags & MPF_POSITION_CROUCHING) != 0;
+        const bool  moving       = last_ucmd.forwardmove || last_ucmd.rightmove;
+        const bool  crouchDown   = (last_ucmd.upmove < 0);
+        const bool  crouchPress  = crouchDown && !m_bSofiaWasCrouching;
+        const float slideDur     = (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
+        const bool  want         = (last_ucmd.buttons & BUTTON_SOFIA_SPRINT) && last_ucmd.forwardmove > 0 && onGround
                           && !crouched && !IsZoomed() && movetype == MOVETYPE_WALK && !m_pVehicle && !m_pTurret;
+
+        if (m_fSofiaSlideCooldown > 0.0f) {
+            m_fSofiaSlideCooldown -= dt;
+            if (m_fSofiaSlideCooldown < 0.0f) {
+                m_fSofiaSlideCooldown = 0.0f;
+            }
+        }
+        if (m_fSofiaSlideSprintGrace > 0.0f) {
+            m_fSofiaSlideSprintGrace -= dt;
+            if (m_fSofiaSlideSprintGrace < 0.0f) {
+                m_fSofiaSlideSprintGrace = 0.0f;
+            }
+        }
 
         if (m_fSofiaStamina > maxSt) {
             m_fSofiaStamina = maxSt;
@@ -12078,6 +12145,45 @@ void Player::TickSprint(float dt)
             m_bSofiaExhausted = false;
         }
 
+        // Trigger crouch-slide when pressing crouch during sprint (or brief post-sprint grace window)
+        if (g_sofiaSlide && g_sofiaSlide->integer && m_fSofiaSlideTime <= 0.0f && m_fSofiaSlideCooldown <= 0.0f
+            && crouchPress && (m_bSofiaSprinting || m_fSofiaSlideSprintGrace > 0.0f) && onGround && !IsZoomed()
+            && movetype == MOVETYPE_WALK && !m_pVehicle && !m_pTurret && !deadflag && !m_bSofiaExhausted
+            && m_fSofiaStamina > 0.0f) {
+            Vector slideDir(velocity.x, velocity.y, 0.0f);
+            if (slideDir.length() <= 50.0f) {
+                const float yawRad = DEG2RAD(v_angle.y);
+                slideDir           = Vector(cosf(yawRad), sinf(yawRad), 0.0f);
+            }
+            slideDir.normalize();
+            m_vSofiaSlideDir         = slideDir;
+            m_fSofiaSlideTime        = slideDur;
+            m_fSofiaSlideCooldown    = (g_sofiaSlideCooldown && g_sofiaSlideCooldown->value >= 0.0f) ? g_sofiaSlideCooldown->value : 0.6f;
+            m_fSofiaSlideSprintGrace = 0.0f;
+            m_bSofiaSprinting        = false;
+
+            m_fSofiaStamina -= g_sofiaSlideStaminaCost ? g_sofiaSlideStaminaCost->value : 3.0f;
+            if (m_fSofiaStamina <= 0.0f) {
+                m_fSofiaStamina   = 0.0f;
+                m_bSofiaExhausted = true;
+            }
+        }
+
+        // Update active slide
+        if (m_fSofiaSlideTime > 0.0f) {
+            const float elapsed = slideDur - m_fSofiaSlideTime;
+            if (!onGround || last_ucmd.upmove > 0 || IsZoomed() || movetype != MOVETYPE_WALK || m_pVehicle || m_pTurret
+                || deadflag || (!crouchDown && elapsed >= 0.15f)) {
+                m_fSofiaSlideTime = 0.0f;
+            } else {
+                m_fSofiaSlideTime -= dt;
+                if (m_fSofiaSlideTime < 0.0f) {
+                    m_fSofiaSlideTime = 0.0f;
+                }
+            }
+        }
+        m_bSofiaWasCrouching = crouchDown;
+
         // jump cost: left the ground this frame while pressing jump and moving upward
         if (m_bSofiaWasOnGround && !onGround && last_ucmd.upmove > 0 && velocity.z > 0.0f) {
             m_fSofiaStamina -= g_sofiaStaminaJumpCost ? g_sofiaStaminaJumpCost->value : 2.0f;
@@ -12088,28 +12194,37 @@ void Player::TickSprint(float dt)
         }
         m_bSofiaWasOnGround = onGround;
 
-        m_bSofiaSprinting = want && !m_bSofiaExhausted && m_fSofiaStamina > 0.0f;
-        if (m_bSofiaSprinting) {
-            m_fSofiaStamina -= (g_sofiaStaminaDrain ? g_sofiaStaminaDrain->value : 1.0f) * dt;
-            if (m_fSofiaStamina <= 0.0f) {
-                m_fSofiaStamina   = 0.0f;
-                m_bSofiaExhausted = true;
-                m_bSofiaSprinting = false;
-            }
+        if (m_fSofiaSlideTime > 0.0f) {
+            m_bSofiaSprinting = false;
         } else {
-            float regen = (g_sofiaStaminaRegen ? g_sofiaStaminaRegen->value : 0.5f) * dt;
-            if (!moving || crouched) {
-                regen *= 1.5f;
-            }
-            m_fSofiaStamina += regen;
-            if (m_fSofiaStamina > maxSt) {
-                m_fSofiaStamina = maxSt;
+            m_bSofiaSprinting = want && !m_bSofiaExhausted && m_fSofiaStamina > 0.0f;
+            if (m_bSofiaSprinting) {
+                m_fSofiaSlideSprintGrace = 0.15f;
+                m_fSofiaStamina -= (g_sofiaStaminaDrain ? g_sofiaStaminaDrain->value : 1.0f) * dt;
+                if (m_fSofiaStamina <= 0.0f) {
+                    m_fSofiaStamina   = 0.0f;
+                    m_bSofiaExhausted = true;
+                    m_bSofiaSprinting = false;
+                }
+            } else {
+                float regen = (g_sofiaStaminaRegen ? g_sofiaStaminaRegen->value : 0.5f) * dt;
+                if (!moving || crouched) {
+                    regen *= 1.5f;
+                }
+                m_fSofiaStamina += regen;
+                if (m_fSofiaStamina > maxSt) {
+                    m_fSofiaStamina = maxSt;
+                }
             }
         }
         m_fLastSprintTime = 0; // disable vanilla auto-sprint
         return;
     }
-    m_bSofiaSprinting = false;
+    m_bSofiaSprinting        = false;
+    m_fSofiaSlideTime        = 0.0f;
+    m_fSofiaSlideCooldown    = 0.0f;
+    m_fSofiaSlideSprintGrace = 0.0f;
+    m_bSofiaWasCrouching    = false;
 
     if (last_ucmd.buttons & BUTTON_RUN && last_ucmd.forwardmove) {
         if (!m_fLastSprintTime) {
@@ -12121,6 +12236,11 @@ void Player::TickSprint(float dt)
     m_bSofiaSprinting   = false;
     m_bSofiaExhausted   = false;
     m_bSofiaWasOnGround = true;
+    m_fSofiaSlideTime        = 0.0f;
+    m_fSofiaSlideCooldown    = 0.0f;
+    m_fSofiaSlideSprintGrace = 0.0f;
+    m_bSofiaWasCrouching    = false;
+    m_vSofiaSlideDir         = vec_zero;
     }
 
     if (last_ucmd.rightmove || last_ucmd.upmove) {
@@ -12129,6 +12249,11 @@ void Player::TickSprint(float dt)
     m_bSofiaSprinting   = false;
     m_bSofiaExhausted   = false;
     m_bSofiaWasOnGround = true;
+    m_fSofiaSlideTime        = 0.0f;
+    m_fSofiaSlideCooldown    = 0.0f;
+    m_fSofiaSlideSprintGrace = 0.0f;
+    m_bSofiaWasCrouching    = false;
+    m_vSofiaSlideDir         = vec_zero;
     }
 }
 

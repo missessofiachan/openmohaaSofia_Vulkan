@@ -311,6 +311,33 @@ static void SofiaImgui_DrawSettingsTab(void)
                 snprintf(buf, sizeof(buf), "%d", v);
                 ri.Cvar_Set(e->name, buf);
             }
+        } else if (!strcmp(e->name, "g_sofiaSprintMult") ||
+                   !strcmp(e->name, "g_sofiaStaminaMax") ||
+                   !strcmp(e->name, "g_sofiaStaminaDrain") ||
+                   !strcmp(e->name, "g_sofiaStaminaRegen") ||
+                   !strcmp(e->name, "g_sofiaStaminaJumpCost") ||
+                   !strcmp(e->name, "g_sofiaSlideSpeedMult") ||
+                   !strcmp(e->name, "g_sofiaSlideDuration") ||
+                   !strcmp(e->name, "g_sofiaSlideCooldown") ||
+                   !strcmp(e->name, "g_sofiaSlideStaminaCost")) {
+            float minV = 0.0f, maxV = 10.0f;
+            const char *fmt = "%.2f";
+            if (!strcmp(e->name, "g_sofiaSprintMult")) { minV = 1.0f; maxV = 2.5f; }
+            else if (!strcmp(e->name, "g_sofiaStaminaMax")) { minV = 5.0f; maxV = 60.0f; fmt = "%.1f s"; }
+            else if (!strcmp(e->name, "g_sofiaStaminaDrain")) { minV = 0.1f; maxV = 5.0f; fmt = "%.2f/s"; }
+            else if (!strcmp(e->name, "g_sofiaStaminaRegen")) { minV = 0.1f; maxV = 5.0f; fmt = "%.2f/s"; }
+            else if (!strcmp(e->name, "g_sofiaStaminaJumpCost")) { minV = 0.0f; maxV = 10.0f; fmt = "%.1f"; }
+            else if (!strcmp(e->name, "g_sofiaSlideSpeedMult")) { minV = 1.0f; maxV = 3.0f; }
+            else if (!strcmp(e->name, "g_sofiaSlideDuration")) { minV = 0.25f; maxV = 2.0f; fmt = "%.2f s"; }
+            else if (!strcmp(e->name, "g_sofiaSlideCooldown")) { minV = 0.0f; maxV = 3.0f; fmt = "%.2f s"; }
+            else if (!strcmp(e->name, "g_sofiaSlideStaminaCost")) { minV = 0.0f; maxV = 10.0f; fmt = "%.1f"; }
+            float f = cv->value;
+            ImGui::SetNextItemWidth(160.0f);
+            if (ImGui::SliderFloat(e->name, &f, minV, maxV, fmt)) {
+                char buf[32];
+                snprintf(buf, sizeof(buf), "%.3f", f);
+                ri.Cvar_Set(e->name, buf);
+            }
         } else {
             char valBuf[128];
             snprintf(valBuf, sizeof(valBuf), "%s", cv->string ? cv->string : e->defaultValue);

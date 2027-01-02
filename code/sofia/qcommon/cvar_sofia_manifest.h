@@ -150,6 +150,11 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaStaminaJumpCost", "2.0", CVAR_ARCHIVE, "Stamina seconds drained per jump" },
     { "cl_sofiaShiftSprint", "1", CVAR_ARCHIVE, "0/1: Shift (+speed) sprints instead of walking" },
     { "cg_sofiaStaminaBar", "1", CVAR_ARCHIVE, "0/1: Show HUD stamina bar when stamina is below 100%" },
+    { "g_sofiaSlide", "1", CVAR_ARCHIVE, "0/1: Enable crouch-slide while sprinting" },
+    { "g_sofiaSlideSpeedMult", "1.75", CVAR_ARCHIVE, "Initial slide speed multiplier (relative to sv_runspeed)" },
+    { "g_sofiaSlideDuration", "0.75", CVAR_ARCHIVE, "Slide duration in seconds" },
+    { "g_sofiaSlideCooldown", "0.6", CVAR_ARCHIVE, "Cooldown in seconds between slides" },
+    { "g_sofiaSlideStaminaCost", "3.0", CVAR_ARCHIVE, "Stamina seconds consumed when starting a slide" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {

@@ -406,6 +406,11 @@ extern cvar_t *g_sofiaStaminaMax;
 extern cvar_t *g_sofiaStaminaDrain;
 extern cvar_t *g_sofiaStaminaRegen;
 extern cvar_t *g_sofiaStaminaJumpCost;
+extern cvar_t *g_sofiaSlide;
+extern cvar_t *g_sofiaSlideSpeedMult;
+extern cvar_t *g_sofiaSlideDuration;
+extern cvar_t *g_sofiaSlideCooldown;
+extern cvar_t *g_sofiaSlideStaminaCost;
 
 void CVAR_Init(void);
 

@@ -377,6 +377,11 @@ cvar_t *g_sofiaStaminaMax;
 cvar_t *g_sofiaStaminaDrain;
 cvar_t *g_sofiaStaminaRegen;
 cvar_t *g_sofiaStaminaJumpCost;
+cvar_t *g_sofiaSlide;
+cvar_t *g_sofiaSlideSpeedMult;
+cvar_t *g_sofiaSlideDuration;
+cvar_t *g_sofiaSlideCooldown;
+cvar_t *g_sofiaSlideStaminaCost;
 
 void CVAR_Init(void)
 {
@@ -830,7 +835,12 @@ void CVAR_Init(void)
     g_sofiaStaminaMax      = gi.Cvar_Get("g_sofiaStaminaMax", "20", CVAR_ARCHIVE);
     g_sofiaStaminaDrain    = gi.Cvar_Get("g_sofiaStaminaDrain", "1.0", CVAR_ARCHIVE);
     g_sofiaStaminaRegen    = gi.Cvar_Get("g_sofiaStaminaRegen", "0.5", CVAR_ARCHIVE);
-    g_sofiaStaminaJumpCost = gi.Cvar_Get("g_sofiaStaminaJumpCost", "2.0", CVAR_ARCHIVE);
+    g_sofiaStaminaJumpCost  = gi.Cvar_Get("g_sofiaStaminaJumpCost", "2.0", CVAR_ARCHIVE);
+    g_sofiaSlide            = gi.Cvar_Get("g_sofiaSlide", "1", CVAR_ARCHIVE);
+    g_sofiaSlideSpeedMult   = gi.Cvar_Get("g_sofiaSlideSpeedMult", "1.75", CVAR_ARCHIVE);
+    g_sofiaSlideDuration    = gi.Cvar_Get("g_sofiaSlideDuration", "0.75", CVAR_ARCHIVE);
+    g_sofiaSlideCooldown    = gi.Cvar_Get("g_sofiaSlideCooldown", "0.6", CVAR_ARCHIVE);
+    g_sofiaSlideStaminaCost = gi.Cvar_Get("g_sofiaSlideStaminaCost", "3.0", CVAR_ARCHIVE);
 
     cl_running = gi.Cvar_Get("cl_running", "", 0);
 }
