@@ -45,7 +45,7 @@ A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, S
 - **Frame, Stall & GPU Profiler (`sofia_profiler 1`):** Lightweight frame-time, stall, and Vulkan GPU timestamp profiler writing summaries to `sofia_perf.log`, with console commands `sofia_prof`, `sofia_stalls`, `sofia_prof_dump`, and `sofia_prof_reset`.
 - **Enhanced Console `TAB` Autocomplete (`uiconsole.cpp`):** Handles optional leading `/` or `\`, completes longest common prefix, lists all matching commands and CVars with current values in both `UIConsole` and `UIDMConsole` on first `TAB`, and cycles through matches on repeated presses.
 - **Realistic Blood FX (`cg_sofiaBlood 1`, `cg_sofiaBloodScale 1.0`, `cg_sofiaBloodTime 120`, (WIP)`cg_sofiaBloodFootprints 1`, `cg_sofiaBloodPoolChance 2.0`, `cg_sofiaBloodDecalChance 2.0`, `cg_sofiaBloodLens 1`, `cg_sofiaBloodLensTime 1.8`):** Weapon-tier ballistics across `main`, `mainta`, and `maintt` (pistols/SMGs, rifles/snipers/LMGs/mounted MGs, shotgun, ordnance) with 5 categorized `512x512` RGBA sprite pools (`primary`, `streak`, `cluster`, `soak`, `puff`), procedural weathered WWII boot-sole decals (`boot_left`/`boot_right`), and `lens_01..08` non-circular peripheral droplet flecks in `zzzz_sofia_blood.pk3` via `tools/gen_sofia_blood_pk3.py`, anti-repeat shader rotation, distance-attenuated wall transfer, surface-aware snow/dirt vs. stone/metal scaling, world-lit crimson modulation, entry-side cloth/dust micro-puffs, high-drag exit mist & falling droplets, delayed gravity drips, slow-expanding stair/ledge-safe corpse blood pools (`24`-slot ring buffer), restrained 4–6 step fading blood footprints when walking through fresh corpse pools (with immediate water wash-off), and restrained point-blank peripheral lens flecks (suppressed when zoomed/scoped).
-- **Non-Hitscan Realistic Ballistics (`g_sofiaBallistics 1`, `g_sofiaBallisticsPlayer 1`, `g_sofiaBallisticsAI 1`):** Routes eligible bullet attacks across `main`, `mainta`, and `maintt` through a zero-alloc, savegame-safe server bullet pool (`768` slots, sub-stepped `<= 0.025s`); attacks that cannot use it fall back to the original path. It covers handheld and mounted weapons and includes WWII muzzle velocities, gravity drop, battle zeroing, drag, velocity-scaled damage falloff, movement and stance bloom (`g_sofiaBallisticsBloom 1`), material penetration and ricochet (`g_sofiaBallisticsPenetration 1`), tracers (`g_sofiaBallisticsTracers 1`), and a dynamic spread crosshair (`cg_sofiaCrosshairSpread 1`, `cg_sofiaCrosshairColor 1`).
+- **Non-Hitscan Realistic Ballistics (`g_sofiaBallistics 1`, `g_sofiaBallisticsPlayer 1`, `g_sofiaBallisticsAI 1`):** Routes eligible bullet attacks across `main`, `mainta`, and `maintt` through a zero-alloc, savegame-safe server bullet pool (`768` slots, sub-stepped `<= 0.025s`); attacks that cannot use it fall back to the original path. It covers handheld and mounted weapons and includes WWII muzzle velocities, gravity drop, battle zeroing, drag, distance-based full-damage plateaus with smoothstep falloff floors and thin-surface (glass/grill/wood) passthrough, movement and stance bloom (`g_sofiaBallisticsBloom 1`), material penetration and ricochet (`g_sofiaBallisticsPenetration 1`), tracers (`g_sofiaBallisticsTracers 1`), and a dynamic spread crosshair (`cg_sofiaCrosshairSpread 1`, `cg_sofiaCrosshairColor 1`).
 - **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
 - **World-Space Overlay (`cg_sofiaObjectiveOverlay 1`, `cg_sofiaNavOverlay 1`):** Projects active objectives (using exact localized HUD names from `CS_OBJECTIVES`) and `ENTRY`/`EXIT` navigation markers into 2D screen space with distance, scale, alpha, focus-only, offscreen dots, and optional LOS filtering (`cg_sofiaOverlayMaxDist`, `cg_sofiaOverlayScale`, `cg_sofiaOverlayAlpha`, `cg_sofiaOverlayFocusOnly`, `cg_sofiaOverlayShowDist`, `cg_sofiaOverlayOffscreen`, `cg_sofiaOverlayLOS`).
 - **Configurable Health:** Optional full or segmented regeneration (`g_sofiaHealthRegen`) and 200% pickup overheal (`g_sofiaOverheal`), with independent `g_sofiaHealthSP` / `g_sofiaHealthMP` switches, tuning, optional feedback, and `sofia_health_preset` profiles. Regeneration and overheal default off; see [health settings](docs/SOFIA_CVARS.md#health).
@@ -53,7 +53,7 @@ A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, S
 
 ### Sofia AI (Single-Player & Multiplayer)
 
-Sofia AI adds aim smoothing, perception and memory, weapon tactics, stuck recovery, and team coordination to multiplayer bots and selected single-player actor behavior. The shared core is under `code/sofia/ai/`; the engine integrations are guarded by `USE_SOFIA_AI`. The individual behaviors depend on the situation and do not replace every native behavior.
+Sofia AI adds aim smoothing, perception and memory, weapon tactics, stuck recovery, team coordination, Utility AI, expanding 8-sector squad belief, morale/shock hysteresis, AI Director pacing, dynamic scripting playbooks, a doorway/portal room planner, deterministic actor personas, near-miss suppression/pinning, and `g_sofiaAiHardcore` (`0–4`) difficulty scaling to multiplayer bots and selected single-player actor behavior. The shared core is under `code/sofia/ai/`; the engine integrations are guarded by `USE_SOFIA_AI`. The individual behaviors depend on the situation and do not replace every native behavior.
 
 | Server CVar | Default | Purpose |
 | :--- | :---: | :--- |
@@ -65,10 +65,20 @@ Sofia AI adds aim smoothing, perception and memory, weapon tactics, stuck recove
 | `g_sofiaAiSquad` | `1` | Team coordination and shared threats. |
 | `g_sofiaAiSuppression` / `g_sofiaAiGrenadeFlush` | `1` / `1` | Suppression and coordinated grenade behavior where supported. |
 | `g_sofiaAiBallisticLead` / `g_sofiaAiDebug` | `1` / `0` | Projectile lead and debug output. |
+| `g_sofiaAiHardcore` | `0` | `0–4` difficulty/hardcore scaling (accuracy, reaction, suppression resist, awareness, aggression). |
+| `g_sofiaDynamicScripting` / `g_sofiaDirector` | `1` / `1` | Adaptive 4-playbook weighting and combat pacing (`BUILD_UP` / `PEAK` / `RELAX`). |
+| `g_sofiaMorale` / `g_sofiaRoomPlanner` | `1` / `1` | Morale/shock hysteresis and doorway/portal tactical room planner. |
+| `g_sofiaAiTelemetry` | `0` | Ring buffer and periodic JSONL AI telemetry snapshots. |
 
 `g_sofiaAiReactionMs` and `g_sofiaAiMemoryMs` tune reaction delay and memory. Grenade use is conditional: for example, MP bots need a suitable grenade and target, safe distance, and a clear enough friendly-fire path; enabling the CVar does not give them grenades or guarantee a throw.
 
 SP aiming yields to scripted sequences, forced aims, mounted turrets, disabled AI, and unalerted disguise cases. Stuck recovery is limited to active combat pathing. These guards help preserve campaign behavior but do not replace in-game testing.
+
+### Sofia Stealth
+
+Sofia Stealth (`g_sofiaStealth 1`, guarded by `USE_SOFIA_STEALTH` in `code/sofia/sofia_config.h`) adds light-, stance-, and speed-based player visibility, a 180 u proximity anti-invisibility ramp, gradual suspicion buildup with 30 s de-escalation, silenced (`Hi-Standard HDM`, `De Lisle`) vs. heavy gunfire radii, surface-aware footstep noise, and 5-ray acoustic path diffraction (`code/sofia/game/g_sofia_stealth.*`).
+
+**Campaign Guardrails:** Sight filtering is automatically bypassed whenever `g_sofiaStealth 0`, the target is not a player, the observer is not an `Actor`, AI is disabled (`!m_bDoAI`), a Morpheus `.scr` scripted sequence is active, the player is disguised (`m_bIsDisguised`), the actor is already in active combat (`THINKSTATE_ATTACK`), or both share a team. Audible range scaling only applies to non-disguised player `AI_EVENT_FOOTSTEP`, `AI_EVENT_WEAPON_FIRE`, and `AI_EVENT_MISC` events.
 
 ### Health quick start
 
@@ -103,7 +113,7 @@ By default, each hit delays regeneration for 2.5 seconds; it can resume during c
 
 The Linux pipeline uses a Fedora Distrobox with CMake, Ninja, mold, and sccache. Static dependencies are pinned in [deps.versions](deps.versions): currently mimalloc 3.7.3 and zlib-ng 2.3.3 (`ZLIB_COMPAT=ON`). By default it performs a two-pass PGO build trained on `m1l1`, stages binaries to `OPENMOHAA_INSTALL_DIR`, bundles selected libraries with `$ORIGIN/lib` RPATHs, and checks host dependencies with `ldd`.
 
-The CMake feature options `USE_SOFIA_AUDIO`, `USE_SOFIA_DISCORD`, `USE_SOFIA_PROFILER`, `USE_SOFIA_BLOOD`, `USE_SOFIA_PK3CACHE`, `USE_SOFIA_QOL`, `USE_SOFIA_BALLISTICS`, and `USE_SOFIA_AI` default to `ON`. `USE_SOFIA_OVERLAY` is a compile-time guard in `code/sofia/sofia_config.h`, not a CMake option.
+The CMake feature options `USE_SOFIA_AUDIO`, `USE_SOFIA_DISCORD`, `USE_SOFIA_PROFILER`, `USE_SOFIA_BLOOD`, `USE_SOFIA_PK3CACHE`, `USE_SOFIA_QOL`, `USE_SOFIA_BALLISTICS`, and `USE_SOFIA_AI` default to `ON`. `USE_SOFIA_OVERLAY` and `USE_SOFIA_STEALTH` are compile-time guards in `code/sofia/sofia_config.h`, not CMake options.
 
 ```bash
 ./build.sh                          # Two-pass PGO build and staging

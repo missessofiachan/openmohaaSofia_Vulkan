@@ -131,6 +131,18 @@ These settings are shared across expansions. The SP and MP master switches are i
 | `g_sofiaAiGrenadeFlush` | `1` | Enable grenade coordination. |
 | `g_sofiaAiBallisticLead` | `1` | Enable ballistic lead. |
 | `g_sofiaAiDebug` | `0` | Enable AI debug output. |
+| `g_sofiaAiHardcore` | `0` | `0–4`: Sofia AI difficulty/hardcore scaling profile. |
+| `g_sofiaDynamicScripting` | `1` | `0/1`: Enable adaptive AI playbook weighting. |
+| `g_sofiaDirector` | `1` | `0/1`: Enable AI Director combat pacing state machine. |
+| `g_sofiaMorale` | `1` | `0/1`: Enable AI morale, shock, and casualty reactions. |
+| `g_sofiaRoomPlanner` | `1` | `0/1`: Enable doorway/portal graph tactical room planner. |
+| `g_sofiaAiTelemetry` | `0` | `0/1`: Enable AI telemetry ring buffer and periodic JSONL snapshots. |
+
+## Sofia Stealth
+
+| CVar | Default | Description |
+| :--- | :---: | :--- |
+| `g_sofiaStealth` | `1` | `0/1`: Enable Sofia stealth vision, suspicion, and acoustic hearing (automatically bypassed for disguises, scripted sequences, disabled AI, and active combat). |
 
 ## Audio (OpenAL Soft EFX)
 
