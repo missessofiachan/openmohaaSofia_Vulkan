@@ -23,6 +23,17 @@ set(VK_SHADER_SOURCES
     ${VK_SHADER_DIR}/world3d.frag
     ${VK_SHADER_DIR}/composite.vert
     ${VK_SHADER_DIR}/composite.frag
+    ${VK_SHADER_DIR}/bloom_prefilter.frag
+    ${VK_SHADER_DIR}/bloom_downsample.frag
+    ${VK_SHADER_DIR}/bloom_upsample.frag
+    ${VK_SHADER_DIR}/cas.frag
+    ${VK_SHADER_DIR}/fxaa.frag
+    ${VK_SHADER_DIR}/smaa_edges.frag
+    ${VK_SHADER_DIR}/smaa_weights.frag
+    ${VK_SHADER_DIR}/smaa_blend.frag
+    ${VK_SHADER_DIR}/ao_gtao.frag
+    ${VK_SHADER_DIR}/ao_ssao.frag
+    ${VK_SHADER_DIR}/ao_blur.frag
     ${VK_SHADER_DIR}/depth_resolve.frag
     ${VK_SHADER_DIR}/depth_resolve_ms.frag
 )
@@ -70,6 +81,7 @@ set(RENDERER_VK_SOURCES
     ${SOURCE_DIR}/renderervk/tr_vis.cpp
     ${SOURCE_DIR}/renderervk/tr_world.c
     ${SOURCE_DIR}/sofia/renderervk/vk_sofia_imgui.cpp
+    ${SOURCE_DIR}/sofia/renderervk/vk_sofia_tonemap.cpp
     ${SOURCE_DIR}/thirdparty/imgui/imgui.cpp
     ${SOURCE_DIR}/thirdparty/imgui/imgui_draw.cpp
     ${SOURCE_DIR}/thirdparty/imgui/imgui_tables.cpp
@@ -95,7 +107,7 @@ if(USE_RENDERER_DLOPEN)
     add_library(${RENDERER_VK_BINARY} SHARED ${RENDERER_VK_BINARY_SOURCES})
 
     target_link_libraries(      ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_LIBRARIES})
-    target_include_directories( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_INCLUDE_DIRS} ${VK_SHADER_OUT_DIR} ${SOURCE_DIR}/thirdparty/imgui ${SOURCE_DIR}/thirdparty/imgui/backends)
+    target_include_directories( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_INCLUDE_DIRS} ${VK_SHADER_OUT_DIR} ${SOURCE_DIR}/thirdparty/imgui ${SOURCE_DIR}/thirdparty/imgui/backends ${SOURCE_DIR}/thirdparty/smaa)
     target_compile_definitions( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_DEFINITIONS} IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_compile_options(     ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_COMPILE_OPTIONS})
     target_link_options(        ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_LINK_OPTIONS})

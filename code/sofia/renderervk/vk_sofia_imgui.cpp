@@ -7,6 +7,7 @@
 #endif
 
 #include "vk_sofia_imgui.h"
+#include "vk_sofia_tonemap.h"
 #include "../../renderervk/tr_local.h"
 
 #include <SDL3/SDL.h>
@@ -427,6 +428,10 @@ void VK_SofiaImgui_Render(VkCommandBuffer cmd)
             }
             if (ImGui::BeginTabItem("Campaign & Level Loader")) {
                 SofiaImgui_DrawLevelLoaderTab();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Shader & Graphics")) {
+                VK_SofiaTonemap_DrawImGuiTab();
                 ImGui::EndTabItem();
             }
             ImGui::EndTabBar();

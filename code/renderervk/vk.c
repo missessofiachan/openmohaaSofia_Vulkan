@@ -1,7 +1,10 @@
 #include "vk.h"
 #include "vk_glcompat.h"
 #include "../sofia/renderervk/vk_sofia_imgui.h"
+#include "../sofia/renderervk/vk_sofia_tonemap.h"
 #include "../sdl/sdl_window.h"
+#include "AreaTex.h"
+#include "SearchTex.h"
 #include "vk_pipeline_cache.h"
 #include "vk_shaders_spv.h"
 #include "tr_local.h"
@@ -10,6 +13,7 @@
 #include <stdlib.h>
 
 #define VK_MAX_FRAMES_IN_FLIGHT 2
+#define VK_BLOOM_MIPS 5
 #define VK_MAX_TEXTURES         4096
 #define VK_MAX_PIPELINES        128
 #define VK_MAX_PIPELINES_3D     256
@@ -275,13 +279,106 @@ static struct {
     qboolean              depthResolvedThisView;
     float                 viewZNear;
     float                 viewZFar;
+    float                 viewTanHalfFovX;
+    float                 viewTanHalfFovY;
+    uint32_t              aoFrameCounter;
     uint32_t              nextSoftMode;
     float                 nextSoftRange;
+
+    /* Ambient Occlusion (GTAO / SSAO + Bilateral Denoiser) */
+    VkImage               aoImages[2][2];
+    VkDeviceMemory        aoMem[2][2];
+    VkImageView           aoViews[2][2];
+    VkFramebuffer         aoFBs[2][2];
+    VkDescriptorSet       aoDescSets[2][2];
+    VkExtent2D            aoExtents[2];
+    VkRenderPass          aoRenderPass;
+    VkPipelineLayout      aoLayout;
+    VkPipelineLayout      aoBlurLayout;
+    VkShaderModule        aoGtaoFrag;
+    VkShaderModule        aoSsaoFrag;
+    VkShaderModule        aoBlurFrag;
+    VkPipeline            aoGtaoPipeline;
+    VkPipeline            aoSsaoPipeline;
+    VkPipeline            aoBlurPipeline;
 
     VkPipelineLayout      compositeLayout;
     VkShaderModule        compositeVert;
     VkShaderModule        compositeFrag;
     VkPipeline            compositePipeline;
+
+    /* Dual-Filter HDR Bloom (5-mip chain) */
+    VkImage               bloomImage;
+    VkDeviceMemory        bloomMemory;
+    VkImageView           bloomViews[VK_BLOOM_MIPS];
+    VkFramebuffer         bloomFBs[VK_BLOOM_MIPS];
+    VkDescriptorSet       bloomDescSets[VK_BLOOM_MIPS];
+    VkExtent2D            bloomExtents[VK_BLOOM_MIPS];
+    VkRenderPass          bloomDownRenderPass;
+    VkRenderPass          bloomUpRenderPass;
+    VkPipelineLayout      bloomLayout;
+    VkShaderModule        bloomPrefilterFrag;
+    VkShaderModule        bloomDownsampleFrag;
+    VkShaderModule        bloomUpsampleFrag;
+    VkPipeline            bloomPrefilterPipeline;
+    VkPipeline            bloomDownsamplePipeline;
+    VkPipeline            bloomUpsamplePipeline;
+
+    /* Post-Process LDR/AA Targets, SMAA LUTs & CAS */
+    VkImage               smaaAreaImage;
+    VkDeviceMemory        smaaAreaMemory;
+    VkImageView           smaaAreaView;
+    VkDescriptorSet       smaaAreaDescSet;
+    VkImage               smaaSearchImage;
+    VkDeviceMemory        smaaSearchMemory;
+    VkImageView           smaaSearchView;
+    VkDescriptorSet       smaaSearchDescSet;
+    VkSampler             smaaLutSampler;
+
+    VkImage               postLdrImage;
+    VkDeviceMemory        postLdrMemory;
+    VkImageView           postLdrView;
+    VkFramebuffer         postLdrFB;
+    VkDescriptorSet       postLdrDescSet;
+
+    VkImage               postAaImage;
+    VkDeviceMemory        postAaMemory;
+    VkImageView           postAaView;
+    VkFramebuffer         postAaFB;
+    VkDescriptorSet       postAaDescSet;
+
+    VkImage               smaaEdgesImage;
+    VkDeviceMemory        smaaEdgesMemory;
+    VkImageView           smaaEdgesView;
+    VkFramebuffer         smaaEdgesFB;
+    VkDescriptorSet       smaaEdgesDescSet;
+
+    VkImage               smaaBlendImage;
+    VkDeviceMemory        smaaBlendMemory;
+    VkImageView           smaaBlendView;
+    VkFramebuffer         smaaBlendFB;
+    VkDescriptorSet       smaaBlendDescSet;
+
+    VkRenderPass          postLdrRenderPass;
+    VkRenderPass          smaaEdgesRenderPass;
+    VkRenderPass          smaaBlendRenderPass;
+    VkPipeline            compositeOffscreenPipeline;
+
+    VkPipelineLayout      casLayout;
+    VkShaderModule        casFrag;
+    VkPipeline            casPipeline;
+
+    VkPipelineLayout      fxaaLayout;
+    VkShaderModule        fxaaFrag;
+    VkPipeline            fxaaPipeline;
+
+    VkPipelineLayout      smaaLayout;
+    VkShaderModule        smaaEdgesFrag;
+    VkShaderModule        smaaWeightsFrag;
+    VkShaderModule        smaaBlendFrag;
+    VkPipeline            smaaEdgesPipeline;
+    VkPipeline            smaaWeightsPipeline;
+    VkPipeline            smaaBlendPipeline;
 
     VkPipelineCache       pipelineCache;
     qboolean              pipelineCacheDirty;
@@ -394,6 +491,46 @@ static void VK_DestroySceneTargets(void) {
     if (s_vk.sceneDescSet && s_vk.descPool) {
         qvkFreeDescriptorSets(s_vk.device, s_vk.descPool, 1, &s_vk.sceneDescSet);
         s_vk.sceneDescSet = VK_NULL_HANDLE;
+    }
+    for (int i = 0; i < VK_BLOOM_MIPS; i++) {
+        if (s_vk.bloomDescSets[i] && s_vk.descPool) {
+            qvkFreeDescriptorSets(s_vk.device, s_vk.descPool, 1, &s_vk.bloomDescSets[i]);
+            s_vk.bloomDescSets[i] = VK_NULL_HANDLE;
+        }
+        if (s_vk.bloomFBs[i]) {
+            qvkDestroyFramebuffer(s_vk.device, s_vk.bloomFBs[i], NULL);
+            s_vk.bloomFBs[i] = VK_NULL_HANDLE;
+        }
+        if (s_vk.bloomViews[i]) {
+            qvkDestroyImageView(s_vk.device, s_vk.bloomViews[i], NULL);
+            s_vk.bloomViews[i] = VK_NULL_HANDLE;
+        }
+    }
+    if (s_vk.bloomImage) { qvkDestroyImage(s_vk.device, s_vk.bloomImage, NULL); s_vk.bloomImage = VK_NULL_HANDLE; }
+    if (s_vk.bloomMemory) { qvkFreeMemory(s_vk.device, s_vk.bloomMemory, NULL); s_vk.bloomMemory = VK_NULL_HANDLE; }
+
+    {
+        VkDescriptorSet *dsets[4] = { &s_vk.postLdrDescSet, &s_vk.postAaDescSet, &s_vk.smaaEdgesDescSet, &s_vk.smaaBlendDescSet };
+        VkFramebuffer   *fbs[4]   = { &s_vk.postLdrFB,      &s_vk.postAaFB,      &s_vk.smaaEdgesFB,      &s_vk.smaaBlendFB };
+        VkImageView     *views[4] = { &s_vk.postLdrView,    &s_vk.postAaView,    &s_vk.smaaEdgesView,    &s_vk.smaaBlendView };
+        VkImage         *imgs[4]  = { &s_vk.postLdrImage,   &s_vk.postAaImage,   &s_vk.smaaEdgesImage,   &s_vk.smaaBlendImage };
+        VkDeviceMemory  *mems[4]  = { &s_vk.postLdrMemory,  &s_vk.postAaMemory,  &s_vk.smaaEdgesMemory,  &s_vk.smaaBlendMemory };
+        for (int k = 0; k < 4; k++) {
+            if (*dsets[k] && s_vk.descPool) { qvkFreeDescriptorSets(s_vk.device, s_vk.descPool, 1, dsets[k]); *dsets[k] = VK_NULL_HANDLE; }
+            if (*fbs[k])   { qvkDestroyFramebuffer(s_vk.device, *fbs[k], NULL); *fbs[k] = VK_NULL_HANDLE; }
+            if (*views[k]) { qvkDestroyImageView(s_vk.device, *views[k], NULL); *views[k] = VK_NULL_HANDLE; }
+            if (*imgs[k])  { qvkDestroyImage(s_vk.device, *imgs[k], NULL); *imgs[k] = VK_NULL_HANDLE; }
+            if (*mems[k])  { qvkFreeMemory(s_vk.device, *mems[k], NULL); *mems[k] = VK_NULL_HANDLE; }
+        }
+    }
+    for (int r = 0; r < 2; r++) {
+        for (int p = 0; p < 2; p++) {
+            if (s_vk.aoDescSets[r][p] && s_vk.descPool) { qvkFreeDescriptorSets(s_vk.device, s_vk.descPool, 1, &s_vk.aoDescSets[r][p]); s_vk.aoDescSets[r][p] = VK_NULL_HANDLE; }
+            if (s_vk.aoFBs[r][p])   { qvkDestroyFramebuffer(s_vk.device, s_vk.aoFBs[r][p], NULL); s_vk.aoFBs[r][p] = VK_NULL_HANDLE; }
+            if (s_vk.aoViews[r][p]) { qvkDestroyImageView(s_vk.device, s_vk.aoViews[r][p], NULL); s_vk.aoViews[r][p] = VK_NULL_HANDLE; }
+            if (s_vk.aoImages[r][p]){ qvkDestroyImage(s_vk.device, s_vk.aoImages[r][p], NULL); s_vk.aoImages[r][p] = VK_NULL_HANDLE; }
+            if (s_vk.aoMem[r][p])   { qvkFreeMemory(s_vk.device, s_vk.aoMem[r][p], NULL); s_vk.aoMem[r][p] = VK_NULL_HANDLE; }
+        }
     }
     if (s_vk.sceneSampler) {
         qvkDestroySampler(s_vk.device, s_vk.sceneSampler, NULL);
@@ -630,6 +767,82 @@ static qboolean VK_CreateImage2D(
         return qvkCreateImageView(s_vk.device, &ivci, NULL, outView) == VK_SUCCESS ? qtrue : qfalse;
     }
     return qtrue;
+}
+
+static void VK_CreatePostTarget(
+    uint32_t w, uint32_t h, VkFormat fmt, VkRenderPass rp, VkSampler samp,
+    VkImage *outImg, VkDeviceMemory *outMem, VkImageView *outView, VkFramebuffer *outFB, VkDescriptorSet *outSet)
+{
+    VkImageCreateInfo ici;
+    VkMemoryRequirements memReq;
+    VkMemoryAllocateInfo mai;
+    VkImageViewCreateInfo ivci;
+    VkFramebufferCreateInfo fbci;
+    VkDescriptorSetAllocateInfo dsai;
+
+    memset(&ici, 0, sizeof(ici));
+    ici.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    ici.imageType     = VK_IMAGE_TYPE_2D;
+    ici.format        = fmt;
+    ici.extent.width  = w;
+    ici.extent.height = h;
+    ici.extent.depth  = 1;
+    ici.mipLevels     = 1;
+    ici.arrayLayers   = 1;
+    ici.samples       = VK_SAMPLE_COUNT_1_BIT;
+    ici.tiling        = VK_IMAGE_TILING_OPTIMAL;
+    ici.usage         = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (qvkCreateImage(s_vk.device, &ici, NULL, outImg) != VK_SUCCESS) return;
+
+    qvkGetImageMemoryRequirements(s_vk.device, *outImg, &memReq);
+    memset(&mai, 0, sizeof(mai));
+    mai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    mai.allocationSize  = memReq.size;
+    mai.memoryTypeIndex = VK_FindMemoryType(memReq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (qvkAllocateMemory(s_vk.device, &mai, NULL, outMem) != VK_SUCCESS) return;
+    qvkBindImageMemory(s_vk.device, *outImg, *outMem, 0);
+
+    memset(&ivci, 0, sizeof(ivci));
+    ivci.sType                       = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    ivci.image                       = *outImg;
+    ivci.viewType                    = VK_IMAGE_VIEW_TYPE_2D;
+    ivci.format                      = fmt;
+    ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    ivci.subresourceRange.levelCount = 1;
+    ivci.subresourceRange.layerCount = 1;
+    qvkCreateImageView(s_vk.device, &ivci, NULL, outView);
+
+    memset(&fbci, 0, sizeof(fbci));
+    fbci.sType           = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    fbci.renderPass      = rp;
+    fbci.attachmentCount = 1;
+    fbci.pAttachments    = outView;
+    fbci.width           = w;
+    fbci.height          = h;
+    fbci.layers          = 1;
+    qvkCreateFramebuffer(s_vk.device, &fbci, NULL, outFB);
+
+    memset(&dsai, 0, sizeof(dsai));
+    dsai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    dsai.descriptorPool     = s_vk.descPool;
+    dsai.descriptorSetCount = 1;
+    dsai.pSetLayouts        = &s_vk.descSetLayout;
+    if (qvkAllocateDescriptorSets(s_vk.device, &dsai, outSet) == VK_SUCCESS) {
+        VkDescriptorImageInfo dii;
+        VkWriteDescriptorSet wds;
+        dii.sampler     = samp;
+        dii.imageView   = *outView;
+        dii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        memset(&wds, 0, sizeof(wds));
+        wds.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        wds.dstSet          = *outSet;
+        wds.dstBinding      = 0;
+        wds.descriptorCount = 1;
+        wds.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        wds.pImageInfo      = &dii;
+        qvkUpdateDescriptorSets(s_vk.device, 1, &wds, 0, NULL);
+    }
 }
 
 static qboolean VK_CreateSceneTargets(void) {
@@ -1051,6 +1264,128 @@ static qboolean VK_CreateSceneTargets(void) {
             qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &drGpci, NULL, &s_vk.depthResolvePipeline);
             drStages[1].module = s_vk.depthResolveMsFrag;
             qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &drGpci, NULL, &s_vk.depthResolveMsPipeline);
+        }
+    }
+
+    /* 5-mip Dual-Filter Bloom image + per-mip views, framebuffers & descriptor sets */
+    if (s_vk.bloomDownRenderPass) {
+        VkImageCreateInfo ici;
+        VkMemoryRequirements memReq;
+        VkMemoryAllocateInfo mai;
+        VkImageViewCreateInfo ivci;
+        VkFramebufferCreateInfo fbci;
+        VkDescriptorSetAllocateInfo dsai;
+        int i;
+        uint32_t bw = s_vk.sceneExtent.width / 2u;
+        uint32_t bh = s_vk.sceneExtent.height / 2u;
+        if (bw < 1u) bw = 1u;
+        if (bh < 1u) bh = 1u;
+
+        memset(&ici, 0, sizeof(ici));
+        ici.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ici.imageType     = VK_IMAGE_TYPE_2D;
+        ici.format        = VK_FORMAT_R16G16B16A16_SFLOAT;
+        ici.extent.width  = bw;
+        ici.extent.height = bh;
+        ici.extent.depth  = 1;
+        ici.mipLevels     = VK_BLOOM_MIPS;
+        ici.arrayLayers   = 1;
+        ici.samples       = VK_SAMPLE_COUNT_1_BIT;
+        ici.tiling        = VK_IMAGE_TILING_OPTIMAL;
+        ici.usage         = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (qvkCreateImage(s_vk.device, &ici, NULL, &s_vk.bloomImage) == VK_SUCCESS) {
+            qvkGetImageMemoryRequirements(s_vk.device, s_vk.bloomImage, &memReq);
+            memset(&mai, 0, sizeof(mai));
+            mai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            mai.allocationSize  = memReq.size;
+            mai.memoryTypeIndex = VK_FindMemoryType(memReq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (qvkAllocateMemory(s_vk.device, &mai, NULL, &s_vk.bloomMemory) == VK_SUCCESS) {
+                qvkBindImageMemory(s_vk.device, s_vk.bloomImage, s_vk.bloomMemory, 0);
+                for (int i = 0; i < VK_BLOOM_MIPS; i++) {
+                    uint32_t mw = bw >> i;
+                    uint32_t mh = bh >> i;
+                    if (mw < 1u) mw = 1u;
+                    if (mh < 1u) mh = 1u;
+                    s_vk.bloomExtents[i].width  = mw;
+                    s_vk.bloomExtents[i].height = mh;
+
+                    memset(&ivci, 0, sizeof(ivci));
+                    ivci.sType                         = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+                    ivci.image                         = s_vk.bloomImage;
+                    ivci.viewType                      = VK_IMAGE_VIEW_TYPE_2D;
+                    ivci.format                        = VK_FORMAT_R16G16B16A16_SFLOAT;
+                    ivci.subresourceRange.aspectMask   = VK_IMAGE_ASPECT_COLOR_BIT;
+                    ivci.subresourceRange.baseMipLevel = i;
+                    ivci.subresourceRange.levelCount   = 1;
+                    ivci.subresourceRange.layerCount   = 1;
+                    qvkCreateImageView(s_vk.device, &ivci, NULL, &s_vk.bloomViews[i]);
+
+                    memset(&fbci, 0, sizeof(fbci));
+                    fbci.sType           = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+                    fbci.renderPass      = s_vk.bloomDownRenderPass;
+                    fbci.attachmentCount = 1;
+                    fbci.pAttachments    = &s_vk.bloomViews[i];
+                    fbci.width           = mw;
+                    fbci.height          = mh;
+                    fbci.layers          = 1;
+                    qvkCreateFramebuffer(s_vk.device, &fbci, NULL, &s_vk.bloomFBs[i]);
+
+                    memset(&dsai, 0, sizeof(dsai));
+                    dsai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+                    dsai.descriptorPool     = s_vk.descPool;
+                    dsai.descriptorSetCount = 1;
+                    dsai.pSetLayouts        = &s_vk.descSetLayout;
+                    if (qvkAllocateDescriptorSets(s_vk.device, &dsai, &s_vk.bloomDescSets[i]) == VK_SUCCESS) {
+                        VkDescriptorImageInfo dii2;
+                        VkWriteDescriptorSet wds2;
+                        dii2.sampler     = s_vk.sceneSampler;
+                        dii2.imageView   = s_vk.bloomViews[i];
+                        dii2.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                        memset(&wds2, 0, sizeof(wds2));
+                        wds2.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                        wds2.dstSet          = s_vk.bloomDescSets[i];
+                        wds2.dstBinding      = 0;
+                        wds2.descriptorCount = 1;
+                        wds2.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                        wds2.pImageInfo      = &dii2;
+                        qvkUpdateDescriptorSets(s_vk.device, 1, &wds2, 0, NULL);
+                    }
+                }
+            }
+        }
+    }
+
+    if (s_vk.postLdrRenderPass && s_vk.smaaEdgesRenderPass && s_vk.smaaBlendRenderPass && s_vk.sceneSampler) {
+        uint32_t pw = s_vk.sceneExtent.width;
+        uint32_t ph = s_vk.sceneExtent.height;
+        VK_CreatePostTarget(pw, ph, VK_FORMAT_R8G8B8A8_UNORM, s_vk.postLdrRenderPass, s_vk.sceneSampler,
+                            &s_vk.postLdrImage, &s_vk.postLdrMemory, &s_vk.postLdrView, &s_vk.postLdrFB, &s_vk.postLdrDescSet);
+        VK_CreatePostTarget(pw, ph, VK_FORMAT_R8G8B8A8_UNORM, s_vk.postLdrRenderPass, s_vk.sceneSampler,
+                            &s_vk.postAaImage, &s_vk.postAaMemory, &s_vk.postAaView, &s_vk.postAaFB, &s_vk.postAaDescSet);
+        VK_CreatePostTarget(pw, ph, VK_FORMAT_R8G8_UNORM, s_vk.smaaEdgesRenderPass, s_vk.sceneSampler,
+                            &s_vk.smaaEdgesImage, &s_vk.smaaEdgesMemory, &s_vk.smaaEdgesView, &s_vk.smaaEdgesFB, &s_vk.smaaEdgesDescSet);
+        VK_CreatePostTarget(pw, ph, VK_FORMAT_R8G8B8A8_UNORM, s_vk.smaaBlendRenderPass, s_vk.sceneSampler,
+                            &s_vk.smaaBlendImage, &s_vk.smaaBlendMemory, &s_vk.smaaBlendView, &s_vk.smaaBlendFB, &s_vk.smaaBlendDescSet);
+    }
+
+    if (s_vk.aoRenderPass && s_vk.sceneSampler) {
+        uint32_t pw = s_vk.sceneExtent.width;
+        uint32_t ph = s_vk.sceneExtent.height;
+        uint32_t hw = (pw > 1) ? (pw / 2) : 1;
+        uint32_t hh = (ph > 1) ? (ph / 2) : 1;
+        int r, p;
+        s_vk.aoExtents[0].width  = pw;
+        s_vk.aoExtents[0].height = ph;
+        s_vk.aoExtents[1].width  = hw;
+        s_vk.aoExtents[1].height = hh;
+        for (r = 0; r < 2; r++) {
+            for (p = 0; p < 2; p++) {
+                VK_CreatePostTarget(s_vk.aoExtents[r].width, s_vk.aoExtents[r].height,
+                                    VK_FORMAT_R16G16_SFLOAT, s_vk.aoRenderPass, s_vk.sceneSampler,
+                                    &s_vk.aoImages[r][p], &s_vk.aoMem[r][p], &s_vk.aoViews[r][p],
+                                    &s_vk.aoFBs[r][p], &s_vk.aoDescSets[r][p]);
+            }
         }
     }
 
@@ -1954,14 +2289,15 @@ qboolean VK_Init(
     {
         VkPushConstantRange cpcr;
         VkPipelineLayoutCreateInfo cplci;
+        VkDescriptorSetLayout csetLayouts[3] = { s_vk.descSetLayout, s_vk.descSetLayout, s_vk.descSetLayout };
         cpcr.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         cpcr.offset     = 0;
-        cpcr.size       = sizeof(vkCompositePush_t);
+        cpcr.size       = sizeof(sofiaTonemapPC_t);
 
         memset(&cplci, 0, sizeof(cplci));
         cplci.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        cplci.setLayoutCount         = 1;
-        cplci.pSetLayouts            = &s_vk.descSetLayout;
+        cplci.setLayoutCount         = 3;
+        cplci.pSetLayouts            = csetLayouts;
         cplci.pushConstantRangeCount = 1;
         cplci.pPushConstantRanges    = &cpcr;
         if (qvkCreatePipelineLayout(s_vk.device, &cplci, NULL, &s_vk.compositeLayout) != VK_SUCCESS) {
@@ -2065,6 +2401,350 @@ qboolean VK_Init(
             return qfalse;
         }
         s_vk.pipelineCacheDirty = qtrue;
+
+        /* Dual-Filter Bloom render passes, layout & pipelines */
+        {
+            VkAttachmentDescription bad;
+            VkAttachmentReference bar;
+            VkSubpassDescription bsd;
+            VkSubpassDependency bdeps[2];
+            VkRenderPassCreateInfo brpci;
+            VkPushConstantRange bpcr;
+            VkPipelineLayoutCreateInfo bplci;
+
+            memset(&bad, 0, sizeof(bad));
+            bad.format         = VK_FORMAT_R16G16B16A16_SFLOAT;
+            bad.samples        = VK_SAMPLE_COUNT_1_BIT;
+            bad.loadOp         = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            bad.storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
+            bad.stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            bad.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            bad.initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
+            bad.finalLayout    = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+            bar.attachment = 0;
+            bar.layout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+            memset(&bsd, 0, sizeof(bsd));
+            bsd.pipelineBindPoint    = VK_PIPELINE_BIND_POINT_GRAPHICS;
+            bsd.colorAttachmentCount = 1;
+            bsd.pColorAttachments    = &bar;
+
+            memset(bdeps, 0, sizeof(bdeps));
+            bdeps[0].srcSubpass      = VK_SUBPASS_EXTERNAL;
+            bdeps[0].dstSubpass      = 0;
+            bdeps[0].srcStageMask    = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            bdeps[0].dstStageMask    = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            bdeps[0].srcAccessMask   = VK_ACCESS_SHADER_READ_BIT;
+            bdeps[0].dstAccessMask   = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+            bdeps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+            bdeps[1].srcSubpass      = 0;
+            bdeps[1].dstSubpass      = VK_SUBPASS_EXTERNAL;
+            bdeps[1].srcStageMask    = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            bdeps[1].dstStageMask    = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            bdeps[1].srcAccessMask   = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            bdeps[1].dstAccessMask   = VK_ACCESS_SHADER_READ_BIT;
+            bdeps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+            memset(&brpci, 0, sizeof(brpci));
+            brpci.sType           = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+            brpci.attachmentCount = 1;
+            brpci.pAttachments    = &bad;
+            brpci.subpassCount    = 1;
+            brpci.pSubpasses      = &bsd;
+            brpci.dependencyCount = 2;
+            brpci.pDependencies   = bdeps;
+            qvkCreateRenderPass(s_vk.device, &brpci, NULL, &s_vk.bloomDownRenderPass);
+
+            bad.loadOp        = VK_ATTACHMENT_LOAD_OP_LOAD;
+            bad.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            qvkCreateRenderPass(s_vk.device, &brpci, NULL, &s_vk.bloomUpRenderPass);
+
+            bpcr.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+            bpcr.offset     = 0;
+            bpcr.size       = sizeof(sofiaBloomPC_t);
+            memset(&bplci, 0, sizeof(bplci));
+            bplci.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+            bplci.setLayoutCount         = 1;
+            bplci.pSetLayouts            = &s_vk.descSetLayout;
+            bplci.pushConstantRangeCount = 1;
+            bplci.pPushConstantRanges    = &bpcr;
+            qvkCreatePipelineLayout(s_vk.device, &bplci, NULL, &s_vk.bloomLayout);
+
+            smci.codeSize = sizeof(bloom_prefilter_frag_spv);
+            smci.pCode    = bloom_prefilter_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.bloomPrefilterFrag);
+
+            smci.codeSize = sizeof(bloom_downsample_frag_spv);
+            smci.pCode    = bloom_downsample_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.bloomDownsampleFrag);
+
+            smci.codeSize = sizeof(bloom_upsample_frag_spv);
+            smci.pCode    = bloom_upsample_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.bloomUpsampleFrag);
+
+            cgpci.layout     = s_vk.bloomLayout;
+            cgpci.renderPass = s_vk.bloomDownRenderPass;
+            cstages[1].module = s_vk.bloomPrefilterFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.bloomPrefilterPipeline);
+
+            cstages[1].module = s_vk.bloomDownsampleFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.bloomDownsamplePipeline);
+
+            ccba.blendEnable         = VK_TRUE;
+            ccba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+            ccba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+            ccba.colorBlendOp        = VK_BLEND_OP_ADD;
+            ccba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            ccba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            ccba.alphaBlendOp        = VK_BLEND_OP_ADD;
+            cgpci.renderPass  = s_vk.bloomUpRenderPass;
+            cstages[1].module = s_vk.bloomUpsampleFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.bloomUpsamplePipeline);
+
+            /* Post-process LDR / AA / SMAA / CAS render passes, LUTs & pipelines */
+            ccba.blendEnable = VK_FALSE;
+            bad.format       = VK_FORMAT_R8G8B8A8_UNORM;
+            bad.loadOp       = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            bad.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            qvkCreateRenderPass(s_vk.device, &brpci, NULL, &s_vk.postLdrRenderPass);
+
+            bad.format = VK_FORMAT_R8G8_UNORM;
+            bad.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+            qvkCreateRenderPass(s_vk.device, &brpci, NULL, &s_vk.smaaEdgesRenderPass);
+
+            bad.format = VK_FORMAT_R8G8B8A8_UNORM;
+            qvkCreateRenderPass(s_vk.device, &brpci, NULL, &s_vk.smaaBlendRenderPass);
+
+            /* Ambient Occlusion (R16G16_SFLOAT: .r = ao, .g = normZ) */
+            bad.format        = VK_FORMAT_R16G16_SFLOAT;
+            bad.loadOp        = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            bad.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            qvkCreateRenderPass(s_vk.device, &brpci, NULL, &s_vk.aoRenderPass);
+
+            bpcr.size            = sizeof(sofiaAoPC_t);
+            bplci.setLayoutCount = 1;
+            bplci.pSetLayouts    = &s_vk.descSetLayout;
+            qvkCreatePipelineLayout(s_vk.device, &bplci, NULL, &s_vk.aoLayout);
+            bpcr.size = sizeof(sofiaAoBlurPC_t);
+            qvkCreatePipelineLayout(s_vk.device, &bplci, NULL, &s_vk.aoBlurLayout);
+
+            smci.codeSize = sizeof(ao_gtao_frag_spv);
+            smci.pCode    = ao_gtao_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.aoGtaoFrag);
+            smci.codeSize = sizeof(ao_ssao_frag_spv);
+            smci.pCode    = ao_ssao_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.aoSsaoFrag);
+            smci.codeSize = sizeof(ao_blur_frag_spv);
+            smci.pCode    = ao_blur_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.aoBlurFrag);
+
+            cgpci.renderPass  = s_vk.aoRenderPass;
+            cgpci.layout      = s_vk.aoLayout;
+            cstages[1].module = s_vk.aoGtaoFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.aoGtaoPipeline);
+            cstages[1].module = s_vk.aoSsaoFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.aoSsaoPipeline);
+            cgpci.layout      = s_vk.aoBlurLayout;
+            cstages[1].module = s_vk.aoBlurFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.aoBlurPipeline);
+            s_vk.viewTanHalfFovX = 1.0f;
+            s_vk.viewTanHalfFovY = 1.0f;
+
+            /* Composite offscreen (into postLdrRenderPass) */
+            cgpci.layout      = s_vk.compositeLayout;
+            cgpci.renderPass  = s_vk.postLdrRenderPass;
+            cstages[1].module = s_vk.compositeFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.compositeOffscreenPipeline);
+
+            /* CAS + final IGN dither (into swapchain s_vk.renderPass) */
+            bpcr.size = sizeof(sofiaCasPC_t);
+            qvkCreatePipelineLayout(s_vk.device, &bplci, NULL, &s_vk.casLayout);
+            smci.codeSize = sizeof(cas_frag_spv);
+            smci.pCode    = cas_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.casFrag);
+            cgpci.layout      = s_vk.casLayout;
+            cgpci.renderPass  = s_vk.renderPass;
+            cstages[1].module = s_vk.casFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.casPipeline);
+
+            /* FXAA 3.11 (into postLdrRenderPass) */
+            bpcr.size = sizeof(sofiaFxaaPC_t);
+            qvkCreatePipelineLayout(s_vk.device, &bplci, NULL, &s_vk.fxaaLayout);
+            smci.codeSize = sizeof(fxaa_frag_spv);
+            smci.pCode    = fxaa_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.fxaaFrag);
+            cgpci.layout      = s_vk.fxaaLayout;
+            cgpci.renderPass  = s_vk.postLdrRenderPass;
+            cstages[1].module = s_vk.fxaaFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.fxaaPipeline);
+
+            /* SMAA 1x (3 sets: uTex0, uTex1, uTex2) */
+            {
+                VkDescriptorSetLayout smaaSets[3] = { s_vk.descSetLayout, s_vk.descSetLayout, s_vk.descSetLayout };
+                bpcr.size              = sizeof(sofiaSmaaPC_t);
+                bplci.setLayoutCount   = 3;
+                bplci.pSetLayouts      = smaaSets;
+                qvkCreatePipelineLayout(s_vk.device, &bplci, NULL, &s_vk.smaaLayout);
+            }
+            smci.codeSize = sizeof(smaa_edges_frag_spv);
+            smci.pCode    = smaa_edges_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.smaaEdgesFrag);
+            smci.codeSize = sizeof(smaa_weights_frag_spv);
+            smci.pCode    = smaa_weights_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.smaaWeightsFrag);
+            smci.codeSize = sizeof(smaa_blend_frag_spv);
+            smci.pCode    = smaa_blend_frag_spv;
+            qvkCreateShaderModule(s_vk.device, &smci, NULL, &s_vk.smaaBlendFrag);
+
+            cgpci.layout      = s_vk.smaaLayout;
+            cgpci.renderPass  = s_vk.smaaEdgesRenderPass;
+            cstages[1].module = s_vk.smaaEdgesFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.smaaEdgesPipeline);
+
+            cgpci.renderPass  = s_vk.smaaBlendRenderPass;
+            cstages[1].module = s_vk.smaaWeightsFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.smaaWeightsPipeline);
+
+            cgpci.renderPass  = s_vk.postLdrRenderPass;
+            cstages[1].module = s_vk.smaaBlendFrag;
+            qvkCreateGraphicsPipelines(s_vk.device, s_vk.pipelineCache, 1, &cgpci, NULL, &s_vk.smaaBlendPipeline);
+
+            /* Upload SMAA AreaTex (160x560 RG8) & SearchTex (64x16 R8) */
+            {
+                VkSamplerCreateInfo sciLut;
+                memset(&sciLut, 0, sizeof(sciLut));
+                sciLut.sType        = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+                sciLut.magFilter    = VK_FILTER_LINEAR;
+                sciLut.minFilter    = VK_FILTER_LINEAR;
+                sciLut.mipmapMode   = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+                sciLut.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+                sciLut.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+                sciLut.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+                qvkCreateSampler(s_vk.device, &sciLut, NULL, &s_vk.smaaLutSampler);
+
+                struct {
+                    const unsigned char *bytes;
+                    uint32_t w, h, bpp;
+                    VkFormat fmt;
+                    VkImage *img;
+                    VkDeviceMemory *mem;
+                    VkImageView *view;
+                    VkDescriptorSet *set;
+                } luts[2] = {
+                    { areaTexBytes,   AREATEX_WIDTH,   AREATEX_HEIGHT,   2, VK_FORMAT_R8G8_UNORM, &s_vk.smaaAreaImage,   &s_vk.smaaAreaMemory,   &s_vk.smaaAreaView,   &s_vk.smaaAreaDescSet },
+                    { searchTexBytes, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, 1, VK_FORMAT_R8_UNORM,   &s_vk.smaaSearchImage, &s_vk.smaaSearchMemory, &s_vk.smaaSearchView, &s_vk.smaaSearchDescSet }
+                };
+                for (int l = 0; l < 2; l++) {
+                    VkImageCreateInfo lici;
+                    VkMemoryRequirements lreq;
+                    VkMemoryAllocateInfo lmai;
+                    VkImageViewCreateInfo livci;
+                    VkDescriptorSetAllocateInfo ldsai;
+                    VkCommandBufferBeginInfo lcbbi;
+                    VkImageMemoryBarrier lbar;
+                    VkBufferImageCopy lcopy;
+                    VkSubmitInfo lsi;
+                    size_t sz = (size_t)luts[l].w * luts[l].h * luts[l].bpp;
+
+                    memset(&lici, 0, sizeof(lici));
+                    lici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+                    lici.imageType = VK_IMAGE_TYPE_2D;
+                    lici.format = luts[l].fmt;
+                    lici.extent.width = luts[l].w;
+                    lici.extent.height = luts[l].h;
+                    lici.extent.depth = 1;
+                    lici.mipLevels = 1;
+                    lici.arrayLayers = 1;
+                    lici.samples = VK_SAMPLE_COUNT_1_BIT;
+                    lici.tiling = VK_IMAGE_TILING_OPTIMAL;
+                    lici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+                    lici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    qvkCreateImage(s_vk.device, &lici, NULL, luts[l].img);
+                    qvkGetImageMemoryRequirements(s_vk.device, *luts[l].img, &lreq);
+                    memset(&lmai, 0, sizeof(lmai));
+                    lmai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                    lmai.allocationSize = lreq.size;
+                    lmai.memoryTypeIndex = VK_FindMemoryType(lreq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                    qvkAllocateMemory(s_vk.device, &lmai, NULL, luts[l].mem);
+                    qvkBindImageMemory(s_vk.device, *luts[l].img, *luts[l].mem, 0);
+
+                    memcpy(s_vk.stagingMapped, luts[l].bytes, sz);
+                    qvkResetCommandBuffer(s_vk.uploadCmd, 0);
+                    memset(&lcbbi, 0, sizeof(lcbbi));
+                    lcbbi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+                    lcbbi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+                    qvkBeginCommandBuffer(s_vk.uploadCmd, &lcbbi);
+
+                    memset(&lbar, 0, sizeof(lbar));
+                    lbar.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                    lbar.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    lbar.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    lbar.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    lbar.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    lbar.image = *luts[l].img;
+                    lbar.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                    lbar.subresourceRange.levelCount = 1;
+                    lbar.subresourceRange.layerCount = 1;
+                    lbar.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                    qvkCmdPipelineBarrier(s_vk.uploadCmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &lbar);
+
+                    memset(&lcopy, 0, sizeof(lcopy));
+                    lcopy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                    lcopy.imageSubresource.layerCount = 1;
+                    lcopy.imageExtent.width = luts[l].w;
+                    lcopy.imageExtent.height = luts[l].h;
+                    lcopy.imageExtent.depth = 1;
+                    qvkCmdCopyBufferToImage(s_vk.uploadCmd, s_vk.stagingBuf, *luts[l].img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &lcopy);
+
+                    lbar.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    lbar.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    lbar.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                    lbar.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                    qvkCmdPipelineBarrier(s_vk.uploadCmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &lbar);
+                    qvkEndCommandBuffer(s_vk.uploadCmd);
+
+                    memset(&lsi, 0, sizeof(lsi));
+                    lsi.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+                    lsi.commandBufferCount = 1;
+                    lsi.pCommandBuffers = &s_vk.uploadCmd;
+                    qvkQueueSubmit(s_vk.graphicsQueue, 1, &lsi, VK_NULL_HANDLE);
+                    qvkQueueWaitIdle(s_vk.graphicsQueue);
+
+                    memset(&livci, 0, sizeof(livci));
+                    livci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+                    livci.image = *luts[l].img;
+                    livci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                    livci.format = luts[l].fmt;
+                    livci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                    livci.subresourceRange.levelCount = 1;
+                    livci.subresourceRange.layerCount = 1;
+                    qvkCreateImageView(s_vk.device, &livci, NULL, luts[l].view);
+
+                    memset(&ldsai, 0, sizeof(ldsai));
+                    ldsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+                    ldsai.descriptorPool = s_vk.descPool;
+                    ldsai.descriptorSetCount = 1;
+                    ldsai.pSetLayouts = &s_vk.descSetLayout;
+                    if (qvkAllocateDescriptorSets(s_vk.device, &ldsai, luts[l].set) == VK_SUCCESS) {
+                        VkDescriptorImageInfo ldii;
+                        VkWriteDescriptorSet lwds;
+                        ldii.sampler = s_vk.smaaLutSampler;
+                        ldii.imageView = *luts[l].view;
+                        ldii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                        memset(&lwds, 0, sizeof(lwds));
+                        lwds.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                        lwds.dstSet = *luts[l].set;
+                        lwds.dstBinding = 0;
+                        lwds.descriptorCount = 1;
+                        lwds.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                        lwds.pImageInfo = &ldii;
+                        qvkUpdateDescriptorSets(s_vk.device, 1, &lwds, 0, NULL);
+                    }
+                }
+            }
+        }
     }
 
     /* Populate glConfig while keeping ABI untouched */
@@ -2089,6 +2769,7 @@ qboolean VK_Init(
     glConfig.deviceSupportsGamma = qfalse;
 
     s_vk.initialized = qtrue;
+    VK_SofiaTonemap_Init();
     VK_SofiaImgui_Init(
         SDL_window,
         s_vk.getInstanceProcAddr,
@@ -2149,6 +2830,48 @@ void VK_Shutdown(void) {
     VK_DestroySwapchainObjects();
 
     if (s_vk.renderPass) qvkDestroyRenderPass(s_vk.device, s_vk.renderPass, NULL);
+    if (s_vk.smaaBlendPipeline) qvkDestroyPipeline(s_vk.device, s_vk.smaaBlendPipeline, NULL);
+    if (s_vk.smaaWeightsPipeline) qvkDestroyPipeline(s_vk.device, s_vk.smaaWeightsPipeline, NULL);
+    if (s_vk.smaaEdgesPipeline) qvkDestroyPipeline(s_vk.device, s_vk.smaaEdgesPipeline, NULL);
+    if (s_vk.smaaBlendFrag) qvkDestroyShaderModule(s_vk.device, s_vk.smaaBlendFrag, NULL);
+    if (s_vk.smaaWeightsFrag) qvkDestroyShaderModule(s_vk.device, s_vk.smaaWeightsFrag, NULL);
+    if (s_vk.smaaEdgesFrag) qvkDestroyShaderModule(s_vk.device, s_vk.smaaEdgesFrag, NULL);
+    if (s_vk.smaaLayout) qvkDestroyPipelineLayout(s_vk.device, s_vk.smaaLayout, NULL);
+    if (s_vk.fxaaPipeline) qvkDestroyPipeline(s_vk.device, s_vk.fxaaPipeline, NULL);
+    if (s_vk.fxaaFrag) qvkDestroyShaderModule(s_vk.device, s_vk.fxaaFrag, NULL);
+    if (s_vk.fxaaLayout) qvkDestroyPipelineLayout(s_vk.device, s_vk.fxaaLayout, NULL);
+    if (s_vk.casPipeline) qvkDestroyPipeline(s_vk.device, s_vk.casPipeline, NULL);
+    if (s_vk.casFrag) qvkDestroyShaderModule(s_vk.device, s_vk.casFrag, NULL);
+    if (s_vk.casLayout) qvkDestroyPipelineLayout(s_vk.device, s_vk.casLayout, NULL);
+    if (s_vk.compositeOffscreenPipeline) qvkDestroyPipeline(s_vk.device, s_vk.compositeOffscreenPipeline, NULL);
+    if (s_vk.smaaBlendRenderPass) qvkDestroyRenderPass(s_vk.device, s_vk.smaaBlendRenderPass, NULL);
+    if (s_vk.smaaEdgesRenderPass) qvkDestroyRenderPass(s_vk.device, s_vk.smaaEdgesRenderPass, NULL);
+    if (s_vk.postLdrRenderPass) qvkDestroyRenderPass(s_vk.device, s_vk.postLdrRenderPass, NULL);
+    if (s_vk.smaaAreaView) qvkDestroyImageView(s_vk.device, s_vk.smaaAreaView, NULL);
+    if (s_vk.smaaAreaImage) qvkDestroyImage(s_vk.device, s_vk.smaaAreaImage, NULL);
+    if (s_vk.smaaAreaMemory) qvkFreeMemory(s_vk.device, s_vk.smaaAreaMemory, NULL);
+    if (s_vk.smaaSearchView) qvkDestroyImageView(s_vk.device, s_vk.smaaSearchView, NULL);
+    if (s_vk.aoBlurPipeline) qvkDestroyPipeline(s_vk.device, s_vk.aoBlurPipeline, NULL);
+    if (s_vk.aoSsaoPipeline) qvkDestroyPipeline(s_vk.device, s_vk.aoSsaoPipeline, NULL);
+    if (s_vk.aoGtaoPipeline) qvkDestroyPipeline(s_vk.device, s_vk.aoGtaoPipeline, NULL);
+    if (s_vk.aoBlurFrag) qvkDestroyShaderModule(s_vk.device, s_vk.aoBlurFrag, NULL);
+    if (s_vk.aoSsaoFrag) qvkDestroyShaderModule(s_vk.device, s_vk.aoSsaoFrag, NULL);
+    if (s_vk.aoGtaoFrag) qvkDestroyShaderModule(s_vk.device, s_vk.aoGtaoFrag, NULL);
+    if (s_vk.aoBlurLayout) qvkDestroyPipelineLayout(s_vk.device, s_vk.aoBlurLayout, NULL);
+    if (s_vk.aoLayout) qvkDestroyPipelineLayout(s_vk.device, s_vk.aoLayout, NULL);
+    if (s_vk.aoRenderPass) qvkDestroyRenderPass(s_vk.device, s_vk.aoRenderPass, NULL);
+    if (s_vk.smaaSearchImage) qvkDestroyImage(s_vk.device, s_vk.smaaSearchImage, NULL);
+    if (s_vk.smaaSearchMemory) qvkFreeMemory(s_vk.device, s_vk.smaaSearchMemory, NULL);
+    if (s_vk.smaaLutSampler) qvkDestroySampler(s_vk.device, s_vk.smaaLutSampler, NULL);
+    if (s_vk.bloomUpsamplePipeline) qvkDestroyPipeline(s_vk.device, s_vk.bloomUpsamplePipeline, NULL);
+    if (s_vk.bloomDownsamplePipeline) qvkDestroyPipeline(s_vk.device, s_vk.bloomDownsamplePipeline, NULL);
+    if (s_vk.bloomPrefilterPipeline) qvkDestroyPipeline(s_vk.device, s_vk.bloomPrefilterPipeline, NULL);
+    if (s_vk.bloomUpsampleFrag) qvkDestroyShaderModule(s_vk.device, s_vk.bloomUpsampleFrag, NULL);
+    if (s_vk.bloomDownsampleFrag) qvkDestroyShaderModule(s_vk.device, s_vk.bloomDownsampleFrag, NULL);
+    if (s_vk.bloomPrefilterFrag) qvkDestroyShaderModule(s_vk.device, s_vk.bloomPrefilterFrag, NULL);
+    if (s_vk.bloomLayout) qvkDestroyPipelineLayout(s_vk.device, s_vk.bloomLayout, NULL);
+    if (s_vk.bloomUpRenderPass) qvkDestroyRenderPass(s_vk.device, s_vk.bloomUpRenderPass, NULL);
+    if (s_vk.bloomDownRenderPass) qvkDestroyRenderPass(s_vk.device, s_vk.bloomDownRenderPass, NULL);
     if (s_vk.compositePipeline) qvkDestroyPipeline(s_vk.device, s_vk.compositePipeline, NULL);
     if (s_vk.compositeVert) qvkDestroyShaderModule(s_vk.device, s_vk.compositeVert, NULL);
     if (s_vk.compositeFrag) qvkDestroyShaderModule(s_vk.device, s_vk.compositeFrag, NULL);
@@ -2235,6 +2958,240 @@ static void VK_EnsureScenePass(void) {
     s_vk.sceneDrawnThisFrame = qtrue;
 }
 
+static qboolean VK_RecordAoPasses(VkCommandBuffer cmd, VkDescriptorSet *outAoSet) {
+    uint32_t aoMode = SOFIA_AO_OFF;
+    qboolean halfRes = qtrue;
+    sofiaAoPC_t aoPC;
+    sofiaAoBlurPC_t blurPC;
+    int resIdx;
+    VkPipeline aoPipe;
+    VkDescriptorSet depthSet;
+    uint32_t aoFlags;
+    VkImageAspectFlags aspectMask;
+    VkImageMemoryBarrier barrier;
+    VkRenderPassBeginInfo rpbi;
+    VkViewport vp;
+    VkRect2D sc;
+
+    if (!s_vk.sceneDrawnThisFrame || !s_vk.depthImage || !s_vk.depthSampleDescSet ||
+        !s_vk.aoGtaoPipeline || !s_vk.aoSsaoPipeline || !s_vk.aoBlurPipeline) {
+        return qfalse;
+    }
+    if (!VK_SofiaTonemap_GetAoParams(&aoMode, &halfRes, &aoPC, &blurPC)) {
+        return qfalse;
+    }
+    resIdx = halfRes ? 1 : 0;
+    if (!s_vk.aoFBs[resIdx][0] || !s_vk.aoFBs[resIdx][1] ||
+        !s_vk.aoDescSets[resIdx][0] || !s_vk.aoDescSets[resIdx][1]) {
+        return qfalse;
+    }
+
+    aspectMask = (s_vk.depthFormat == VK_FORMAT_D24_UNORM_S8_UINT || s_vk.depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT)
+                     ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+                     : VK_IMAGE_ASPECT_DEPTH_BIT;
+
+    /* Transition scene depth to SHADER_READ_ONLY_OPTIMAL */
+    memset(&barrier, 0, sizeof(barrier));
+    barrier.sType                       = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask               = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    barrier.dstAccessMask               = VK_ACCESS_SHADER_READ_BIT;
+    barrier.oldLayout                   = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    barrier.newLayout                   = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcQueueFamilyIndex         = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex         = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image                       = s_vk.depthImage;
+    barrier.subresourceRange.aspectMask = aspectMask;
+    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.layerCount = 1;
+    qvkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
+
+    if (s_vk.msaaSamples > VK_SAMPLE_COUNT_1_BIT && s_vk.depthResolveMsPipeline &&
+        s_vk.depthResolveFramebuffer && s_vk.depthResolvedDescSet) {
+        vkDepthResolvePush_t drPush;
+        VkViewport drVp;
+        VkRect2D drSc;
+        drVp.x = 0.0f; drVp.y = 0.0f;
+        drVp.width  = (float)s_vk.sceneExtent.width;
+        drVp.height = (float)s_vk.sceneExtent.height;
+        drVp.minDepth = 0.0f; drVp.maxDepth = 1.0f;
+        drSc.offset.x = 0; drSc.offset.y = 0; drSc.extent = s_vk.sceneExtent;
+        drPush.zNear       = (s_vk.viewZNear > 0.001f) ? s_vk.viewZNear : 4.0f;
+        drPush.zFar        = (s_vk.viewZFar > drPush.zNear + 1.0f) ? s_vk.viewZFar : 2048.0f;
+        drPush.sampleCount = (uint32_t)s_vk.msaaSamples;
+        drPush.isReversedZ = 1u;
+
+        memset(&rpbi, 0, sizeof(rpbi));
+        rpbi.sType             = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        rpbi.renderPass        = s_vk.depthResolveRenderPass;
+        rpbi.framebuffer       = s_vk.depthResolveFramebuffer;
+        rpbi.renderArea.extent = s_vk.sceneExtent;
+        qvkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+        qvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.depthResolveMsPipeline);
+        qvkCmdSetViewport(cmd, 0, 1, &drVp);
+        qvkCmdSetScissor(cmd, 0, 1, &drSc);
+        qvkCmdPushConstants(cmd, s_vk.depthResolveLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(drPush), &drPush);
+        qvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.depthResolveLayout, 0, 1, &s_vk.depthSampleDescSet, 0, NULL);
+        qvkCmdDraw(cmd, 3, 1, 0, 0);
+        qvkCmdEndRenderPass(cmd);
+
+        depthSet = s_vk.depthResolvedDescSet;
+        aoFlags  = 3u; /* reversedZ | inputIsLinearZ */
+    } else {
+        depthSet = s_vk.depthSampleDescSet;
+        aoFlags  = 1u; /* reversedZ */
+    }
+
+    vp.x = 0.0f; vp.y = 0.0f;
+    vp.width  = (float)s_vk.aoExtents[resIdx].width;
+    vp.height = (float)s_vk.aoExtents[resIdx].height;
+    vp.minDepth = 0.0f; vp.maxDepth = 1.0f;
+    sc.offset.x = 0; sc.offset.y = 0; sc.extent = s_vk.aoExtents[resIdx];
+
+    aoPC.invSrcSize[0] = 1.0f / (float)(s_vk.aoExtents[resIdx].width > 0 ? s_vk.aoExtents[resIdx].width : 1);
+    aoPC.invSrcSize[1] = 1.0f / (float)(s_vk.aoExtents[resIdx].height > 0 ? s_vk.aoExtents[resIdx].height : 1);
+    aoPC.tanHalfFov[0] = (s_vk.viewTanHalfFovX > 0.01f) ? s_vk.viewTanHalfFovX : 1.0f;
+    aoPC.tanHalfFov[1] = (s_vk.viewTanHalfFovY > 0.01f) ? s_vk.viewTanHalfFovY : 1.0f;
+    aoPC.zNear         = (s_vk.viewZNear > 0.001f) ? s_vk.viewZNear : 4.0f;
+    aoPC.zFar          = (s_vk.viewZFar > aoPC.zNear + 1.0f) ? s_vk.viewZFar : 2048.0f;
+    aoPC.flags         = aoFlags | ((s_vk.aoFrameCounter++ & 0xFFu) << 8u);
+
+    aoPipe = (aoMode == SOFIA_AO_SSAO) ? s_vk.aoSsaoPipeline : s_vk.aoGtaoPipeline;
+
+    /* Pass 1: GTAO / SSAO -> aoFBs[resIdx][0] */
+    memset(&rpbi, 0, sizeof(rpbi));
+    rpbi.sType             = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    rpbi.renderPass        = s_vk.aoRenderPass;
+    rpbi.framebuffer       = s_vk.aoFBs[resIdx][0];
+    rpbi.renderArea.extent = s_vk.aoExtents[resIdx];
+    qvkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+    qvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, aoPipe);
+    qvkCmdSetViewport(cmd, 0, 1, &vp);
+    qvkCmdSetScissor(cmd, 0, 1, &sc);
+    qvkCmdPushConstants(cmd, s_vk.aoLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(aoPC), &aoPC);
+    qvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.aoLayout, 0, 1, &depthSet, 0, NULL);
+    qvkCmdDraw(cmd, 3, 1, 0, 0);
+    qvkCmdEndRenderPass(cmd);
+
+    /* Restore scene depth layout */
+    barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    barrier.oldLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.newLayout     = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    qvkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                          VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, 0, 0, NULL, 0, NULL, 1, &barrier);
+
+    /* Pass 2: Horizontal Cross-Bilateral Blur -> aoFBs[resIdx][1] */
+    blurPC.invSrcSize[0] = aoPC.invSrcSize[0];
+    blurPC.invSrcSize[1] = aoPC.invSrcSize[1];
+    blurPC.direction[0]  = 1.0f;
+    blurPC.direction[1]  = 0.0f;
+    rpbi.framebuffer     = s_vk.aoFBs[resIdx][1];
+    qvkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+    qvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.aoBlurPipeline);
+    qvkCmdSetViewport(cmd, 0, 1, &vp);
+    qvkCmdSetScissor(cmd, 0, 1, &sc);
+    qvkCmdPushConstants(cmd, s_vk.aoBlurLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(blurPC), &blurPC);
+    qvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.aoBlurLayout, 0, 1, &s_vk.aoDescSets[resIdx][0], 0, NULL);
+    qvkCmdDraw(cmd, 3, 1, 0, 0);
+    qvkCmdEndRenderPass(cmd);
+
+    /* Pass 3: Vertical Cross-Bilateral Blur -> aoFBs[resIdx][0] */
+    blurPC.direction[0] = 0.0f;
+    blurPC.direction[1] = 1.0f;
+    rpbi.framebuffer    = s_vk.aoFBs[resIdx][0];
+    qvkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+    qvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.aoBlurPipeline);
+    qvkCmdSetViewport(cmd, 0, 1, &vp);
+    qvkCmdSetScissor(cmd, 0, 1, &sc);
+    qvkCmdPushConstants(cmd, s_vk.aoBlurLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(blurPC), &blurPC);
+    qvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.aoBlurLayout, 0, 1, &s_vk.aoDescSets[resIdx][1], 0, NULL);
+    qvkCmdDraw(cmd, 3, 1, 0, 0);
+    qvkCmdEndRenderPass(cmd);
+
+    if (outAoSet) {
+        *outAoSet = s_vk.aoDescSets[resIdx][0];
+    }
+    return qtrue;
+}
+
+static qboolean VK_RecordBloomPasses(VkCommandBuffer cmd) {
+    sofiaBloomPC_t bpc;
+    int m;
+    if (!s_vk.sceneDrawnThisFrame || !s_vk.bloomImage || !s_vk.bloomPrefilterPipeline ||
+        !s_vk.bloomDownsamplePipeline || !s_vk.bloomUpsamplePipeline || !s_vk.sceneDescSet) {
+        return qfalse;
+    }
+    if (!VK_SofiaTonemap_GetBloomParams(&bpc)) {
+        return qfalse;
+    }
+
+    for (m = 0; m < VK_BLOOM_MIPS; m++) {
+        VkRenderPassBeginInfo rpbi;
+        VkViewport vp;
+        VkRect2D sc;
+        VkDescriptorSet srcSet = (m == 0) ? s_vk.sceneDescSet : s_vk.bloomDescSets[m - 1];
+        VkExtent2D srcExt      = (m == 0) ? s_vk.sceneExtent : s_vk.bloomExtents[m - 1];
+        if (!srcSet || !s_vk.bloomFBs[m]) return qfalse;
+
+        bpc.invSrcSize[0] = 1.0f / (float)(srcExt.width > 0 ? srcExt.width : 1);
+        bpc.invSrcSize[1] = 1.0f / (float)(srcExt.height > 0 ? srcExt.height : 1);
+
+        memset(&rpbi, 0, sizeof(rpbi));
+        rpbi.sType             = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        rpbi.renderPass        = s_vk.bloomDownRenderPass;
+        rpbi.framebuffer       = s_vk.bloomFBs[m];
+        rpbi.renderArea.extent = s_vk.bloomExtents[m];
+        qvkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+
+        vp.x = 0.0f; vp.y = 0.0f;
+        vp.width = (float)s_vk.bloomExtents[m].width;
+        vp.height = (float)s_vk.bloomExtents[m].height;
+        vp.minDepth = 0.0f; vp.maxDepth = 1.0f;
+        sc.offset.x = 0; sc.offset.y = 0; sc.extent = s_vk.bloomExtents[m];
+        qvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                           (m == 0) ? s_vk.bloomPrefilterPipeline : s_vk.bloomDownsamplePipeline);
+        qvkCmdSetViewport(cmd, 0, 1, &vp);
+        qvkCmdSetScissor(cmd, 0, 1, &sc);
+        qvkCmdPushConstants(cmd, s_vk.bloomLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(bpc), &bpc);
+        qvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.bloomLayout, 0, 1, &srcSet, 0, NULL);
+        qvkCmdDraw(cmd, 3, 1, 0, 0);
+        qvkCmdEndRenderPass(cmd);
+    }
+
+    for (m = VK_BLOOM_MIPS - 2; m >= 0; m--) {
+        VkRenderPassBeginInfo rpbi;
+        VkViewport vp;
+        VkRect2D sc;
+        VkDescriptorSet srcSet = s_vk.bloomDescSets[m + 1];
+        VkExtent2D srcExt      = s_vk.bloomExtents[m + 1];
+
+        bpc.invSrcSize[0] = 1.0f / (float)(srcExt.width > 0 ? srcExt.width : 1);
+        bpc.invSrcSize[1] = 1.0f / (float)(srcExt.height > 0 ? srcExt.height : 1);
+
+        memset(&rpbi, 0, sizeof(rpbi));
+        rpbi.sType             = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        rpbi.renderPass        = s_vk.bloomUpRenderPass;
+        rpbi.framebuffer       = s_vk.bloomFBs[m];
+        rpbi.renderArea.extent = s_vk.bloomExtents[m];
+        qvkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+
+        vp.x = 0.0f; vp.y = 0.0f;
+        vp.width = (float)s_vk.bloomExtents[m].width;
+        vp.height = (float)s_vk.bloomExtents[m].height;
+        vp.minDepth = 0.0f; vp.maxDepth = 1.0f;
+        sc.offset.x = 0; sc.offset.y = 0; sc.extent = s_vk.bloomExtents[m];
+        qvkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.bloomUpsamplePipeline);
+        qvkCmdSetViewport(cmd, 0, 1, &vp);
+        qvkCmdSetScissor(cmd, 0, 1, &sc);
+        qvkCmdPushConstants(cmd, s_vk.bloomLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(bpc), &bpc);
+        qvkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.bloomLayout, 0, 1, &srcSet, 0, NULL);
+        qvkCmdDraw(cmd, 3, 1, 0, 0);
+        qvkCmdEndRenderPass(cmd);
+    }
+    return qtrue;
+}
+
 static void VK_EnsureSwapPass(void) {
     vkFrameSync_t *f;
     VkRenderPassBeginInfo rpbi;
@@ -2254,6 +3211,123 @@ static void VK_EnsureSwapPass(void) {
     }
 
     if (!s_vk.inSwapPass) {
+        VkDescriptorSet aoFinalSet = VK_NULL_HANDLE;
+        qboolean aoRan    = VK_RecordAoPasses(f->cmd, &aoFinalSet);
+        qboolean bloomRan = VK_RecordBloomPasses(f->cmd);
+        uint32_t aaMode   = VK_SofiaTonemap_GetAAMode();
+        sofiaCasPC_t casPC;
+        qboolean casOn    = VK_SofiaTonemap_GetCasParams(&casPC);
+        qboolean multiPass = (s_vk.sceneDrawnThisFrame && (aaMode != SOFIA_AA_OFF || casOn) &&
+                              s_vk.compositeOffscreenPipeline && s_vk.casPipeline && s_vk.postLdrFB && s_vk.postLdrDescSet);
+        VkDescriptorSet finalPostSet = s_vk.postLdrDescSet;
+
+        if (multiPass) {
+            VkViewport pvp;
+            VkRect2D psc;
+            sofiaTonemapPC_t cpush;
+            VkDescriptorSet csets[3];
+            VkRenderPassBeginInfo prp;
+
+            pvp.x = 0.0f; pvp.y = 0.0f;
+            pvp.width = (float)s_vk.sceneExtent.width;
+            pvp.height = (float)s_vk.sceneExtent.height;
+            pvp.minDepth = 0.0f; pvp.maxDepth = 1.0f;
+            psc.offset.x = 0; psc.offset.y = 0; psc.extent = s_vk.sceneExtent;
+
+            /* Pass 3: Tonemap -> PostLDR (dither deferred to final CAS pass) */
+            csets[0] = s_vk.sceneDescSet;
+            csets[1] = (bloomRan && s_vk.bloomDescSets[0]) ? s_vk.bloomDescSets[0] : s_vk.sceneDescSet;
+            csets[2] = (aoRan && aoFinalSet) ? aoFinalSet : s_vk.sceneDescSet;
+            VK_SofiaTonemap_GetFramePushConstants(r_gamma ? r_gamma->value : 1.0f, &cpush);
+            if (!aoRan) { cpush.aoStrength = 0.0f; cpush.flags &= ~8u; }
+            cpush.flags &= ~2u;
+
+            memset(&prp, 0, sizeof(prp));
+            prp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+            prp.renderPass = s_vk.postLdrRenderPass;
+            prp.framebuffer = s_vk.postLdrFB;
+            prp.renderArea.extent = s_vk.sceneExtent;
+            qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
+            qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeOffscreenPipeline);
+            qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
+            qvkCmdSetScissor(f->cmd, 0, 1, &psc);
+            qvkCmdPushConstants(f->cmd, s_vk.compositeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(cpush), &cpush);
+            qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeLayout, 0, 3, csets, 0, NULL);
+            qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+            qvkCmdEndRenderPass(f->cmd);
+
+            /* Pass 4: FXAA or SMAA 1x -> PostAA */
+            if (aaMode == SOFIA_AA_FXAA && s_vk.fxaaPipeline && s_vk.postAaFB && s_vk.postAaDescSet) {
+                sofiaFxaaPC_t fpc;
+                VK_SofiaTonemap_GetFxaaParams(&fpc);
+                fpc.invSrcSize[0] = 1.0f / (float)s_vk.sceneExtent.width;
+                fpc.invSrcSize[1] = 1.0f / (float)s_vk.sceneExtent.height;
+                prp.framebuffer = s_vk.postAaFB;
+                qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
+                qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.fxaaPipeline);
+                qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
+                qvkCmdSetScissor(f->cmd, 0, 1, &psc);
+                qvkCmdPushConstants(f->cmd, s_vk.fxaaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(fpc), &fpc);
+                qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.fxaaLayout, 0, 1, &s_vk.postLdrDescSet, 0, NULL);
+                qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+                qvkCmdEndRenderPass(f->cmd);
+                finalPostSet = s_vk.postAaDescSet;
+            } else if (aaMode == SOFIA_AA_SMAA && s_vk.smaaEdgesPipeline && s_vk.smaaWeightsPipeline && s_vk.smaaBlendPipeline &&
+                       s_vk.smaaEdgesFB && s_vk.smaaBlendFB && s_vk.postAaFB && s_vk.smaaAreaDescSet && s_vk.smaaSearchDescSet) {
+                sofiaSmaaPC_t spc;
+                VkClearValue zclear;
+                VkDescriptorSet wsets[3] = { s_vk.smaaEdgesDescSet, s_vk.smaaAreaDescSet, s_vk.smaaSearchDescSet };
+                VkDescriptorSet bsets[2] = { s_vk.postLdrDescSet, s_vk.smaaBlendDescSet };
+                VK_SofiaTonemap_GetSmaaParams(&spc);
+                spc.rtMetrics[0] = 1.0f / (float)s_vk.sceneExtent.width;
+                spc.rtMetrics[1] = 1.0f / (float)s_vk.sceneExtent.height;
+                spc.rtMetrics[2] = (float)s_vk.sceneExtent.width;
+                spc.rtMetrics[3] = (float)s_vk.sceneExtent.height;
+                memset(&zclear, 0, sizeof(zclear));
+
+                /* 4a: Edge Detect */
+                prp.renderPass = s_vk.smaaEdgesRenderPass;
+                prp.framebuffer = s_vk.smaaEdgesFB;
+                prp.clearValueCount = 1;
+                prp.pClearValues = &zclear;
+                qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
+                qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaEdgesPipeline);
+                qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
+                qvkCmdSetScissor(f->cmd, 0, 1, &psc);
+                qvkCmdPushConstants(f->cmd, s_vk.smaaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(spc), &spc);
+                qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaLayout, 0, 1, &s_vk.postLdrDescSet, 0, NULL);
+                qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+                qvkCmdEndRenderPass(f->cmd);
+
+                /* 4b: Blend Weights */
+                prp.renderPass = s_vk.smaaBlendRenderPass;
+                prp.framebuffer = s_vk.smaaBlendFB;
+                qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
+                qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaWeightsPipeline);
+                qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
+                qvkCmdSetScissor(f->cmd, 0, 1, &psc);
+                qvkCmdPushConstants(f->cmd, s_vk.smaaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(spc), &spc);
+                qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaLayout, 0, 3, wsets, 0, NULL);
+                qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+                qvkCmdEndRenderPass(f->cmd);
+
+                /* 4c: Neighborhood Blend */
+                prp.renderPass = s_vk.postLdrRenderPass;
+                prp.framebuffer = s_vk.postAaFB;
+                prp.clearValueCount = 0;
+                prp.pClearValues = NULL;
+                qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
+                qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaBlendPipeline);
+                qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
+                qvkCmdSetScissor(f->cmd, 0, 1, &psc);
+                qvkCmdPushConstants(f->cmd, s_vk.smaaLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(spc), &spc);
+                qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaLayout, 0, 2, bsets, 0, NULL);
+                qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+                qvkCmdEndRenderPass(f->cmd);
+                finalPostSet = s_vk.postAaDescSet;
+            }
+        }
+
         memset(&clearVal, 0, sizeof(clearVal));
         clearVal.color.float32[3] = 1.0f;
 
@@ -2268,23 +3342,45 @@ static void VK_EnsureSwapPass(void) {
         qvkCmdBeginRenderPass(f->cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
         s_vk.inSwapPass = qtrue;
 
-        if (s_vk.sceneDrawnThisFrame && s_vk.compositePipeline && s_vk.sceneDescSet) {
+        if (multiPass) {
             VkViewport vp;
             VkRect2D sc;
-            vkCompositePush_t cpush;
             vp.x = 0.0f; vp.y = 0.0f;
             vp.width = (float)s_vk.swapExtent.width;
             vp.height = (float)s_vk.swapExtent.height;
             vp.minDepth = 0.0f; vp.maxDepth = 1.0f;
             sc.offset.x = 0; sc.offset.y = 0; sc.extent = s_vk.swapExtent;
-            cpush.invGamma = VK_GetCompositeInvGamma();
-            cpush.dither   = 1.0f;
+            casPC.invSrcSize[0] = 1.0f / (float)s_vk.sceneExtent.width;
+            casPC.invSrcSize[1] = 1.0f / (float)s_vk.sceneExtent.height;
+            if (!casOn) casPC.sharpness = 0.0f;
+
+            qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.casPipeline);
+            qvkCmdSetViewport(f->cmd, 0, 1, &vp);
+            qvkCmdSetScissor(f->cmd, 0, 1, &sc);
+            qvkCmdPushConstants(f->cmd, s_vk.casLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(casPC), &casPC);
+            qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.casLayout, 0, 1, &finalPostSet, 0, NULL);
+            qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+        } else if (s_vk.sceneDrawnThisFrame && s_vk.compositePipeline && s_vk.sceneDescSet) {
+            VkViewport vp;
+            VkRect2D sc;
+            sofiaTonemapPC_t cpush;
+            VkDescriptorSet csets[3];
+            csets[0] = s_vk.sceneDescSet;
+            csets[1] = (bloomRan && s_vk.bloomDescSets[0]) ? s_vk.bloomDescSets[0] : s_vk.sceneDescSet;
+            csets[2] = (aoRan && aoFinalSet) ? aoFinalSet : s_vk.sceneDescSet;
+            vp.x = 0.0f; vp.y = 0.0f;
+            vp.width = (float)s_vk.swapExtent.width;
+            vp.height = (float)s_vk.swapExtent.height;
+            vp.minDepth = 0.0f; vp.maxDepth = 1.0f;
+            sc.offset.x = 0; sc.offset.y = 0; sc.extent = s_vk.swapExtent;
+            VK_SofiaTonemap_GetFramePushConstants(r_gamma ? r_gamma->value : 1.0f, &cpush);
+            if (!aoRan) { cpush.aoStrength = 0.0f; cpush.flags &= ~8u; }
 
             qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositePipeline);
             qvkCmdSetViewport(f->cmd, 0, 1, &vp);
             qvkCmdSetScissor(f->cmd, 0, 1, &sc);
             qvkCmdPushConstants(f->cmd, s_vk.compositeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(cpush), &cpush);
-            qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeLayout, 0, 1, &s_vk.sceneDescSet, 0, NULL);
+            qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeLayout, 0, 3, csets, 0, NULL);
             qvkCmdDraw(f->cmd, 3, 1, 0, 0);
         }
     }
@@ -2964,6 +4060,10 @@ void VK_SetDepthRange(float minDepth, float maxDepth) {
 
 void VK_SetProjectionMatrix(const float m[16]) {
     memcpy(s_vk.projMatrix, m, sizeof(s_vk.projMatrix));
+    if (fabsf(m[15]) < 0.5f && fabsf(m[0]) > 1e-4f && fabsf(m[5]) > 1e-4f) {
+        s_vk.viewTanHalfFovX = 1.0f / fabsf(m[0]);
+        s_vk.viewTanHalfFovY = 1.0f / fabsf(m[5]);
+    }
 }
 
 void VK_SetModelViewMatrix(const float m[16]) {

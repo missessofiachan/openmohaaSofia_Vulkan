@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_map.c
 
 #include "tr_local.h"
+#include "../sofia/renderervk/vk_sofia_tonemap.h"
 #include "tr_vis.h"
 
 /*
@@ -2242,6 +2243,7 @@ Called directly from cgame
 =================
 */
 void RE_LoadWorldMap( const char *name ) {
+    VK_SofiaTonemap_OnMapLoaded(name);
     int			i;
     dheader_t	header;
     fileHandle_t	h;
