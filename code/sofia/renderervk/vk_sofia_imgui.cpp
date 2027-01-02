@@ -389,14 +389,20 @@ static int SofiaImgui_GetMapExpansion(const char *mapName)
     if (strncmp(mapName, "m1", 2) == 0 || strncmp(mapName, "m2", 2) == 0 ||
         strncmp(mapName, "m3", 2) == 0 || strncmp(mapName, "m4", 2) == 0 ||
         strncmp(mapName, "m5", 2) == 0 || strncmp(mapName, "m6", 2) == 0 ||
-        strncmp(mapName, "training", 8) == 0) {
+        strncmp(mapName, "training", 8) == 0 ||
+        strncmp(mapName, "briefing", 8) == 0 ||
+        strcmp(mapName, "credits") == 0) {
         return 0; /* Allied Assault */
     }
-    if (strncmp(mapName, "m1l", 3) != 0 &&
-        (strncmp(mapName, "ba", 2) == 0 || strncmp(mapName, "ar", 2) == 0 || strncmp(mapName, "be", 2) == 0)) {
+    if (strncmp(mapName, "t1", 2) == 0 || strncmp(mapName, "t2", 2) == 0 ||
+        strncmp(mapName, "t3", 2) == 0 ||
+        (strncmp(mapName, "m1l", 3) != 0 &&
+         (strncmp(mapName, "ba", 2) == 0 || strncmp(mapName, "ar", 2) == 0 || strncmp(mapName, "be", 2) == 0))) {
         return 1; /* Spearhead */
     }
-    if (strncmp(mapName, "tun", 3) == 0 || strncmp(mapName, "sic", 3) == 0 ||
+    if (strncmp(mapName, "e1", 2) == 0 || strncmp(mapName, "e2", 2) == 0 ||
+        strncmp(mapName, "e3", 2) == 0 ||
+        strncmp(mapName, "tun", 3) == 0 || strncmp(mapName, "sic", 3) == 0 ||
         strncmp(mapName, "ita", 3) == 0 || strncmp(mapName, "anz", 3) == 0 ||
         strncmp(mapName, "mon", 3) == 0) {
         return 2; /* Breakthrough */
@@ -426,6 +432,7 @@ static void SofiaImgui_FormatMapPath(const char *map, int isMp, char *out, size_
 
 static void SofiaImgui_DrawLevelLoaderTab(void)
 {
+    static bool expInit    = false;
     static int  expFilter  = 0;
     static char searchBuf[128] = "";
     static bool useDevmap  = false;
@@ -433,6 +440,14 @@ static void SofiaImgui_DrawLevelLoaderTab(void)
     const char *lastChapter = NULL;
     bool chapterOpen        = true;
     size_t i;
+
+    if (!expInit) {
+        cvar_t *tg = ri.Cvar_Get("com_target_game", "0", 0);
+        if (tg && tg->integer >= 0 && tg->integer <= 2) {
+            expFilter = tg->integer;
+        }
+        expInit = true;
+    }
 
     ImGui::SetNextItemWidth(220.0f);
     ImGui::Combo("Expansion", &expFilter, expNames, 4);
