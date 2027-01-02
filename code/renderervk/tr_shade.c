@@ -1654,8 +1654,7 @@ void RB_StageIteratorGeneric( void )
 			}
 
 			stateBits = pStage->stateBits | extraBits;
-			allowFog = ( !isSky && !tess.no_global_fog && !( ( stateBits & GLS_SRCBLEND_BITS ) == GLS_SRCBLEND_ONE &&
-			                          ( stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_ONE ) ) ? qtrue : qfalse;
+			allowFog = ( !isSky && !tess.no_global_fog && ( stateBits & GLS_DSTBLEND_BITS ) != GLS_DSTBLEND_ONE ) ? qtrue : qfalse;
 			{
 				unsigned int softMode = VK_IsSoftParticleEligible(
 					(r_sofiaSoftParticles && r_sofiaSoftParticles->integer) ? 1 : 0,
