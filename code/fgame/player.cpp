@@ -4119,6 +4119,7 @@ void Player::ClientMove(usercmd_t *ucmd)
             const float crouchEnd  = sv_runspeed->value * sv_crouchspeedmult->value;
             const float slideSpeed = crouchEnd + (slideStart - crouchEnd) * ease;
             client->ps.speed       = (int)slideSpeed;
+            client->ps.pm_flags |= PMF_DUCKED | PMF_NO_PREDICTION;
         } else {
             if (last_ucmd.buttons & BUTTON_RUN) {
                 client->ps.speed = GetRunSpeed();
@@ -4129,17 +4130,17 @@ void Player::ClientMove(usercmd_t *ucmd)
             if (m_iMovePosFlags & MPF_POSITION_CROUCHING) {
                 client->ps.speed = (float)client->ps.speed * sv_crouchspeedmult->value;
             }
-        }
 
-        pWeap = GetActiveWeapon(WEAPON_MAIN);
-        if (pWeap) {
-            //
-            // Also use the weapon movement speed
-            //
-            if (!IsZoomed()) {
-                client->ps.speed = (float)client->ps.speed * pWeap->GetMovementSpeed();
-            } else {
-                client->ps.speed = (float)client->ps.speed * pWeap->GetZoomMovement();
+            pWeap = GetActiveWeapon(WEAPON_MAIN);
+            if (pWeap) {
+                //
+                // Also use the weapon movement speed
+                //
+                if (!IsZoomed()) {
+                    client->ps.speed = (float)client->ps.speed * pWeap->GetMovementSpeed();
+                } else {
+                    client->ps.speed = (float)client->ps.speed * pWeap->GetZoomMovement();
+                }
             }
         }
     }
@@ -4164,6 +4165,8 @@ void Player::ClientMove(usercmd_t *ucmd)
         const bool applySlideVel = (g_sofiaSprint && g_sofiaSprint->integer && g_sofiaSlide && g_sofiaSlide->integer
                                     && m_fSofiaSlideTime > 0.0f && groundentity && movetype == MOVETYPE_WALK);
         float      slideTargetSpeed = 0.0f;
+        usercmd_t slideCmd;
+        usercmd_t *moveCmd = ucmd;
         if (applySlideVel) {
             const float slideDur =
                 (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
@@ -4179,9 +4182,14 @@ void Player::ClientMove(usercmd_t *ucmd)
             slideTargetSpeed       = crouchEnd + (slideStart - crouchEnd) * ease;
             velocity.x             = m_vSofiaSlideDir.x * slideTargetSpeed;
             velocity.y             = m_vSofiaSlideDir.y * slideTargetSpeed;
+            slideCmd               = *ucmd;
+            slideCmd.upmove        = 0;
+            slideCmd.forwardmove   = 127;
+            slideCmd.rightmove     = 0;
+            moveCmd                = &slideCmd;
         }
 
-        SetMoveInfo(&pm, ucmd);
+        SetMoveInfo(&pm, moveCmd);
         Pmove(&pm);
         GetMoveInfo(&pm);
 
@@ -12147,9 +12155,11 @@ void Player::TickSprint(float dt)
 
         // Trigger crouch-slide when pressing crouch during sprint (or brief post-sprint grace window)
         if (g_sofiaSlide && g_sofiaSlide->integer && m_fSofiaSlideTime <= 0.0f && m_fSofiaSlideCooldown <= 0.0f
-            && crouchPress && (m_bSofiaSprinting || m_fSofiaSlideSprintGrace > 0.0f) && onGround && !IsZoomed()
-            && movetype == MOVETYPE_WALK && !m_pVehicle && !m_pTurret && !deadflag && !m_bSofiaExhausted
-            && m_fSofiaStamina > 0.0f) {
+            && crouchPress
+            && (m_bSofiaSprinting || m_fSofiaSlideSprintGrace > 0.0f
+                || ((last_ucmd.buttons & BUTTON_SOFIA_SPRINT) && last_ucmd.forwardmove > 0))
+            && onGround && !IsZoomed() && movetype == MOVETYPE_WALK && !m_pVehicle && !m_pTurret && !deadflag
+            && !m_bSofiaExhausted && m_fSofiaStamina > 0.0f) {
             Vector slideDir(velocity.x, velocity.y, 0.0f);
             if (slideDir.length() <= 50.0f) {
                 const float yawRad = DEG2RAD(v_angle.y);
@@ -12199,7 +12209,7 @@ void Player::TickSprint(float dt)
         } else {
             m_bSofiaSprinting = want && !m_bSofiaExhausted && m_fSofiaStamina > 0.0f;
             if (m_bSofiaSprinting) {
-                m_fSofiaSlideSprintGrace = 0.15f;
+                m_fSofiaSlideSprintGrace = 0.25f;
                 m_fSofiaStamina -= (g_sofiaStaminaDrain ? g_sofiaStaminaDrain->value : 1.0f) * dt;
                 if (m_fSofiaStamina <= 0.0f) {
                     m_fSofiaStamina   = 0.0f;
