@@ -353,6 +353,10 @@ public:
     int    m_iNumRightArmShots;
 
     float m_fLastSprintTime;
+    float m_fSofiaStamina;
+    bool  m_bSofiaSprinting;
+    bool  m_bSofiaExhausted;
+    bool  m_bSofiaWasOnGround;
     bool  m_bHasJumped;
     float m_fLastInvulnerableTime;
     int   m_iInvulnerableTimeRemaining;

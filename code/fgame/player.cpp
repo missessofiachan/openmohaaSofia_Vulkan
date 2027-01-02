@@ -2184,7 +2184,11 @@ Player::Player()
 
     client->ps.pm_flags &= ~PMF_NO_HUD;
 
-    m_fLastSprintTime = 0;
+    m_fLastSprintTime   = 0;
+    m_fSofiaStamina     = g_sofiaStaminaMax ? g_sofiaStaminaMax->value : 20.0f;
+    m_bSofiaSprinting   = false;
+    m_bSofiaExhausted   = false;
+    m_bSofiaWasOnGround = true;
     m_bHasJumped      = false;
 
     m_fLastInvulnerableTime      = 0;
@@ -2477,6 +2481,12 @@ void Player::InitModel(void)
     UnattachFromLadder(NULL);
 
     gi.clearmodel(edict);
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         setModel("models/player/" + str(g_playermodel->string) + ".tik");
@@ -2780,6 +2790,12 @@ void Player::Obituary(Entity *attacker, Entity *inflictor, int meansofdeath, int
     str      s1;
     str      s2;
     qboolean bDispLocation;
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         return;
@@ -4274,6 +4290,12 @@ void Player::TurretMove(usercmd_t *ucmd)
 
 void Player::ClientInactivityTimer(void)
 {
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         return;
     }
@@ -4686,6 +4708,12 @@ void Player::Think(void)
         g_playermodel->modified = qfalse;
     }
 
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         m_bIsDisguised = false;
 
@@ -4725,6 +4753,12 @@ void Player::Think(void)
 
     oldvelocity = velocity;
     old_v_angle = v_angle;
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         if ((server_new_buttons & BUTTON_ATTACKLEFT) && (!GetActiveWeapon(WEAPON_MAIN)) && !IsDead()
@@ -4950,6 +4984,12 @@ void Player::Think(void)
         if (m_pWeaponCommand) {
             PostEvent(m_pWeaponCommand, 0);
         }
+    }
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
     }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
@@ -7333,9 +7373,15 @@ void Player::UpdateStats(void)
         }
     }
 
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         client->ps.stats[STAT_TEAM]              = TEAM_ALLIES;
-        client->ps.stats[STAT_KILLS]             = 0;
+        client->ps.stats[STAT_KILLS]             = m_iNumEnemiesKilled;
         client->ps.stats[STAT_DEATHS]            = 0;
         client->ps.stats[STAT_HIGHEST_SCORE]     = 0;
         client->ps.stats[STAT_ATTACKERCLIENT]    = -1;
@@ -8638,6 +8684,12 @@ str Player::GetCurrentDMWeaponType() const
 
 void Player::Score(Event *ev)
 {
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         // Of course useless in single-player mode
         return;
@@ -9543,6 +9595,12 @@ void Player::GetSpectateFollowOrientation(Player *pPlayer, Vector& vPos, Vector&
 
 void Player::Spectator(Event *ev)
 {
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         // Added in OPM
         //  No team in single player
@@ -9579,6 +9637,12 @@ void Player::Join_DM_Team(Event *ev)
     if (ev->isSubclassOf(ConsoleEvent) && disable_team_change) {
         // Added in OPM
         return;
+    }
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
     }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
@@ -9670,6 +9734,12 @@ void Player::Join_DM_Team(Event *ev)
 
 void Player::Auto_Join_DM_Team(Event *ev)
 {
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         // Added in OPM
         //  No team in single player
@@ -9857,6 +9927,12 @@ void Player::CallVote(Event *ev)
     str arg1;
     str arg2;
     int numVoters;
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         return;
@@ -10232,6 +10308,12 @@ void Player::EventPrimaryDMWeapon(Event *ev)
         // Added in OPM.
         //  Prevent the player from cheating by going into spectator
         return;
+    }
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
     }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
@@ -10779,6 +10861,12 @@ void Player::EventDMMessage(Event *ev)
     str              sAliasName;
     str              sRandomAlias;
     gentity_t       *ent;
+
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         return;
@@ -11967,21 +12055,86 @@ bool Player::HasVotedNo() const
 
 void Player::TickSprint()
 {
+    if (g_sofiaSprint && g_sofiaSprint->integer) {
+        const float maxSt    = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        const float dt       = level.frametime;
+        const bool  onGround = groundentity != NULL;
+        const bool  crouched = (m_iMovePosFlags & MPF_POSITION_CROUCHING) != 0;
+        const bool  moving   = last_ucmd.forwardmove || last_ucmd.rightmove;
+        const bool  want     = (last_ucmd.buttons & BUTTON_SOFIA_SPRINT) && last_ucmd.forwardmove > 0 && onGround
+                          && !crouched && !IsZoomed() && movetype == MOVETYPE_WALK && !m_pVehicle && !m_pTurret;
+
+        if (m_fSofiaStamina > maxSt) {
+            m_fSofiaStamina = maxSt;
+        }
+        if (m_fSofiaStamina < 0.0f) {
+            m_fSofiaStamina = 0.0f;
+        }
+        if (m_bSofiaExhausted && m_fSofiaStamina >= maxSt * 0.2f) {
+            m_bSofiaExhausted = false;
+        }
+
+        // jump cost: left the ground this frame while pressing jump and moving upward
+        if (m_bSofiaWasOnGround && !onGround && last_ucmd.upmove > 0 && velocity.z > 0.0f) {
+            m_fSofiaStamina -= g_sofiaStaminaJumpCost ? g_sofiaStaminaJumpCost->value : 2.0f;
+            if (m_fSofiaStamina <= 0.0f) {
+                m_fSofiaStamina   = 0.0f;
+                m_bSofiaExhausted = true;
+            }
+        }
+        m_bSofiaWasOnGround = onGround;
+
+        m_bSofiaSprinting = want && !m_bSofiaExhausted && m_fSofiaStamina > 0.0f;
+        if (m_bSofiaSprinting) {
+            m_fSofiaStamina -= (g_sofiaStaminaDrain ? g_sofiaStaminaDrain->value : 1.0f) * dt;
+            if (m_fSofiaStamina <= 0.0f) {
+                m_fSofiaStamina   = 0.0f;
+                m_bSofiaExhausted = true;
+                m_bSofiaSprinting = false;
+            }
+        } else {
+            float regen = (g_sofiaStaminaRegen ? g_sofiaStaminaRegen->value : 0.5f) * dt;
+            if (!moving || crouched) {
+                regen *= 1.5f;
+            }
+            m_fSofiaStamina += regen;
+            if (m_fSofiaStamina > maxSt) {
+                m_fSofiaStamina = maxSt;
+            }
+        }
+        m_fLastSprintTime = 0; // disable vanilla auto-sprint
+        return;
+    }
+    m_bSofiaSprinting = false;
+
     if (last_ucmd.buttons & BUTTON_RUN && last_ucmd.forwardmove) {
         if (!m_fLastSprintTime) {
             m_fLastSprintTime = level.time;
         }
     } else {
-        m_fLastSprintTime = 0;
+        m_fLastSprintTime   = 0;
+    m_fSofiaStamina     = g_sofiaStaminaMax ? g_sofiaStaminaMax->value : 20.0f;
+    m_bSofiaSprinting   = false;
+    m_bSofiaExhausted   = false;
+    m_bSofiaWasOnGround = true;
     }
 
     if (last_ucmd.rightmove || last_ucmd.upmove) {
-        m_fLastSprintTime = 0;
+        m_fLastSprintTime   = 0;
+    m_fSofiaStamina     = g_sofiaStaminaMax ? g_sofiaStaminaMax->value : 20.0f;
+    m_bSofiaSprinting   = false;
+    m_bSofiaExhausted   = false;
+    m_bSofiaWasOnGround = true;
     }
 }
 
 float Player::GetRunSpeed() const
 {
+    if (g_sofiaSprint && g_sofiaSprint->integer) {
+        return m_bSofiaSprinting ? sv_runspeed->value * (g_sofiaSprintMult ? g_sofiaSprintMult->value : 1.4f)
+                                 : sv_runspeed->value;
+    }
+
     float sprintTime;
     float sprintMult;
 
@@ -12240,6 +12393,12 @@ void Player::UserSelectWeapon(bool bWait)
 
 void Player::PickWeaponEvent(Event *ev)
 {
+    {
+        const float maxSt = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
+        int pct = (g_sofiaSprint && g_sofiaSprint->integer) ? (int)(m_fSofiaStamina / maxSt * 100.0f + 0.5f) : 100;
+        client->ps.stats[STAT_SOFIA_STAMINA] = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+    }
+
     if (g_gametype->integer == GT_SINGLE_PLAYER) {
         return;
     }

@@ -1544,6 +1544,7 @@ void CG_Draw2D(void)
 {
     CG_UpdateCountdown();
     CG_SofiaBlood_Draw2D();
+    CG_SofiaStamina_Draw2D();
     CG_SofiaOverlay_Draw();
     CG_DrawZoomOverlay();
     CG_DrawLagometer();

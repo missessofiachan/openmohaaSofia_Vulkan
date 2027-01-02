@@ -367,6 +367,17 @@ cvar_t *g_navigation_legacy;
 // Reopen door if blocked
 cvar_t *g_door_reopen_blocked;
 
+cvar_t *g_airespawn;
+cvar_t *g_airespawn_time;
+cvar_t *g_reinforce_mult;
+
+cvar_t *g_sofiaSprint;
+cvar_t *g_sofiaSprintMult;
+cvar_t *g_sofiaStaminaMax;
+cvar_t *g_sofiaStaminaDrain;
+cvar_t *g_sofiaStaminaRegen;
+cvar_t *g_sofiaStaminaJumpCost;
+
 void CVAR_Init(void)
 {
     int i;
@@ -809,6 +820,17 @@ void CVAR_Init(void)
     g_navigation_legacy = gi.Cvar_Get("g_navigation_legacy", "0", CVAR_LATCH);
 
     g_door_reopen_blocked = gi.Cvar_Get("g_door_reopen_blocked", "1", 0);
+
+    g_airespawn      = gi.Cvar_Get("g_airespawn", "0", CVAR_ARCHIVE);
+    g_airespawn_time = gi.Cvar_Get("g_airespawn_time", "15", CVAR_ARCHIVE);
+    g_reinforce_mult = gi.Cvar_Get("g_reinforce_mult", "1", CVAR_ARCHIVE);
+
+    g_sofiaSprint          = gi.Cvar_Get("g_sofiaSprint", "1", CVAR_ARCHIVE);
+    g_sofiaSprintMult      = gi.Cvar_Get("g_sofiaSprintMult", "1.4", CVAR_ARCHIVE);
+    g_sofiaStaminaMax      = gi.Cvar_Get("g_sofiaStaminaMax", "20", CVAR_ARCHIVE);
+    g_sofiaStaminaDrain    = gi.Cvar_Get("g_sofiaStaminaDrain", "1.0", CVAR_ARCHIVE);
+    g_sofiaStaminaRegen    = gi.Cvar_Get("g_sofiaStaminaRegen", "0.5", CVAR_ARCHIVE);
+    g_sofiaStaminaJumpCost = gi.Cvar_Get("g_sofiaStaminaJumpCost", "2.0", CVAR_ARCHIVE);
 
     cl_running = gi.Cvar_Get("cl_running", "", 0);
 }

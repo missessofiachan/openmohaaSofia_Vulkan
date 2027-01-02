@@ -776,16 +776,26 @@ static inline void SofiaDiscord_FormatPresence( const sofiaDiscordSnapshot_t *sn
 
         {
             char hpStr[32];
+            char killsStr[32];
             char coreState[128];
             if ( snap->use_emojis ) {
                 snprintf( hpStr, sizeof( hpStr ), "\xE2\x9D\xA4\xEF\xB8\x8F %d%%", hp );
             } else {
                 snprintf( hpStr, sizeof( hpStr ), "%d%% HP", hp );
             }
-            if ( roleBuf[0] ) {
-                snprintf( coreState, sizeof( coreState ), "%s \xC2\xB7 %s \xC2\xB7 %s", diff, hpStr, roleBuf );
+            if ( snap->kills > 0 ) {
+                if ( snap->use_emojis ) {
+                    snprintf( killsStr, sizeof( killsStr ), " \xC2\xB7 \xF0\x9F\x92\x80 %d", snap->kills );
+                } else {
+                    snprintf( killsStr, sizeof( killsStr ), " \xC2\xB7 %d Kills", snap->kills );
+                }
             } else {
-                snprintf( coreState, sizeof( coreState ), "%s \xC2\xB7 %s", diff, hpStr );
+                killsStr[0] = '\0';
+            }
+            if ( roleBuf[0] ) {
+                snprintf( coreState, sizeof( coreState ), "%s \xC2\xB7 %s \xC2\xB7 %s%s", diff, hpStr, roleBuf, killsStr );
+            } else {
+                snprintf( coreState, sizeof( coreState ), "%s \xC2\xB7 %s%s", diff, hpStr, killsStr );
             }
             if ( snap->is_paused ) {
                 char pausedPrefix[128];

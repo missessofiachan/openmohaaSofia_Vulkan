@@ -122,7 +122,12 @@ void CG_SofiaBloodDecals_SpawnImpact(
             if (shader) {
                 float finalRad = plan->floorDecalRadii[i] * rMult;
                 float roll     = CG_SofiaBlood_RandRange(&g_sofiaRngState, 0.0f, 360.0f);
-                CG_SofiaBlood_PushTerrainDecal(shader, tr.endpos, tr.plane.normal, finalRad, roll, 0.92f * aMult, worldLight);
+                CG_ImpactMark(
+                    shader, tr.endpos, tr.plane.normal, roll,
+                    finalRad, finalRad, 0.96f, 0.88f, 0.88f, 0.92f * aMult,
+                    (g_cg_sofiaBloodTime && g_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
+                    qfalse, qtrue, qfalse, 0.5f, 0.5f
+                );
             }
         }
     }
@@ -224,10 +229,12 @@ void CG_SofiaBloodDecals_StepAndRender(void)
                     qhandle_t shader = CG_SofiaBlood_PickPoolShader(SOFIA_BLOOD_POOL_SOAK, NULL);
                     if (shader) {
                         float sz = dripScale * CG_SofiaBlood_RandRange(&g_sofiaRngState, 0.30f, 0.55f) * rMult;
-                        CG_SofiaBlood_PushTerrainDecal(
-                            shader, tr.endpos, tr.plane.normal, sz,
+                        CG_ImpactMark(
+                            shader, tr.endpos, tr.plane.normal,
                             CG_SofiaBlood_RandRange(&g_sofiaRngState, 0.0f, 360.0f),
-                            0.90f * aMult, dripLight
+                            sz, sz, 0.96f, 0.88f, 0.88f, 0.90f * aMult,
+                            (g_cg_sofiaBloodTime && g_cg_sofiaBloodTime->value > 0.0f) ? qtrue : qfalse,
+                            qfalse, qtrue, qfalse, 0.5f, 0.5f
                         );
                     }
                 }
