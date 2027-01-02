@@ -1,5 +1,8 @@
 #pragma once
 
+#include "ai_sofia_belief.h"
+#include "g_sofia_ai_math.h"
+
 enum class SofiaTeam : int {
     Allies = 0,
     Axis = 1
@@ -30,6 +33,18 @@ public:
     bool ReadThreat(const float agentPos[3], int nowMs,
                     int& outEntNum, float outPos[3]) const;
 
+    void UpdateBeliefContact(const float pos[3], const float vel[3], int nowMs);
+    void ExpandBelief(int nowMs, float maxRadius, float speedEstimate);
+    void MarkSectorCleared(const float observerPos[3]);
+    int PickUnclearedSector(int preferredSeed) const;
+    void SectorTarget(int sector, float outPos[3]) const;
+    const sofiaSquadBelief_t& Belief() const { return m_belief; }
+
+    void BeginSquadSlots(int squadSize);
+    bool TryClaimAdvanceSlot();
+    bool TryClaimFlankSlot();
+    bool TryClaimGrenadeSlot();
+
 private:
     int m_claimAgent[kMaxClaims];
     float m_claimPos[kMaxClaims][3];
@@ -42,4 +57,6 @@ private:
     int m_threatAvailableMs;
     int m_threatExpiresMs;
     float m_threatShareRadius;
+    sofiaSquadBelief_t m_belief;
+    sofiaSquadSlots_t m_slots;
 };

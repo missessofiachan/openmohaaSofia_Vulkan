@@ -27,6 +27,16 @@ int main() {
         std::puts("[FAIL] delayed threat sharing failed");
         return 1;
     }
-    std::puts("[PASS] test_sofia_ai_blackboard (4/4 suites passed)");
+    board.ExpandBelief(5000, 900.0f, 180.0f);
+    if (board.Belief().beliefRadius <= 64.0f) {
+        std::puts("[FAIL] belief expansion failed");
+        return 1;
+    }
+    board.BeginSquadSlots(2);
+    if (!board.TryClaimAdvanceSlot() || board.TryClaimAdvanceSlot()) {
+        std::puts("[FAIL] squad slot cap failed");
+        return 1;
+    }
+    std::puts("[PASS] test_sofia_ai_blackboard (6/6 suites passed)");
     return 0;
 }

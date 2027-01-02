@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #if USE_SOFIA_AI
 #include <cmath>
 #include "../sofia/ai/sofia_ai_tactics.h"
+#include "../sofia/ai/g_sofia_ai.h"
 #endif
 
 // We assume that we have limited access to the server-side
@@ -1072,8 +1073,11 @@ void BotController::State_Attack(void)
         m_sofiaSensory.UpdateVision(
             m_pEnemy->entnum, true, targetPos, targetVel, bCanSee,
             level.inttime, fovAngle,
-            g_sofiaAiReactionMs ? static_cast<float>(g_sofiaAiReactionMs->integer) : 220.0f,
+            (g_sofiaAiReactionMs ? static_cast<float>(g_sofiaAiReactionMs->integer) : 220.0f) *
+                G_SofiaAI_GetReactionScale(controlledEnt->entnum),
             1.5f);
+        G_SofiaAI_OnSightUpdate(controlledEnt->entnum, m_pEnemy->entnum,
+                                bCanSee ? qtrue : qfalse);
     }
     if (!bCanSee && g_sofiaAiMP && g_sofiaAiMP->integer &&
         g_sofiaAiPerception && g_sofiaAiPerception->integer &&
@@ -1117,8 +1121,10 @@ void BotController::State_Attack(void)
                                                    selectedEnt, selectedPos) &&
                  selectedEnt == m_pEnemy->entnum);
             const bool aimReady =
-                !(g_sofiaAiAim && g_sofiaAiAim->integer) ||
-                rotation.IsSofiaAimReadyToFire();
+                !G_SofiaAI_IsPinned(controlledEnt->entnum) &&
+                !G_SofiaAI_IsReacting(controlledEnt->entnum) &&
+                (!(g_sofiaAiAim && g_sofiaAiAim->integer) ||
+                 rotation.IsSofiaAimReadyToFire());
             if (!perceptionReady || !aimReady) {
                 bCanAttack = false;
             }

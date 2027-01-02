@@ -38,6 +38,11 @@ public:
                                 float outPos[3]) const;
     bool SelectInvestigateSoundTarget(int nowMs, float outPos[3]) const;
 
+    void ApplyFlinchDelay(int nowMs, float reactionMult);
+    bool SelectExtrapolatedTarget(int nowMs, float maxMemoryMs,
+                                  float lookaheadSec, float maxDist,
+                                  float outPos[3]) const;
+
 private:
     SofiaSensoryRecord m_records[kMaxRecords];
     float m_damageOrigin[3];

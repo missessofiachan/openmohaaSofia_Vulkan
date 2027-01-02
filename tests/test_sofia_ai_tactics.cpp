@@ -19,6 +19,14 @@ int main() {
         std::puts("[FAIL] friendly-fire check did not hold fire");
         return 1;
     }
-    std::puts("[PASS] test_sofia_ai_tactics (3/3 suites passed)");
+    if (SofiaAiTactics::ArchetypeFromWeaponName("models/weapons/KAR98sniper.tik") != SofiaWeaponArchetype::Sniper ||
+        SofiaAiTactics::ArchetypeFromWeaponName("models/weapons/mp44.tik") != SofiaWeaponArchetype::AssaultLMG ||
+        SofiaAiTactics::ArchetypeFromWeaponName("models/weapons/It_W_Moschetto.tik") != SofiaWeaponArchetype::SMG ||
+        SofiaAiTactics::ArchetypeFromWeaponName("models/weapons/It_W_Carcano.tik") != SofiaWeaponArchetype::BoltRifle ||
+        SofiaAiTactics::PreferredDistance(SofiaWeaponArchetype::Sniper) <= SofiaAiTactics::PreferredDistance(SofiaWeaponArchetype::SMG)) {
+        std::puts("[FAIL] weapon registry archetype mapping failed");
+        return 1;
+    }
+    std::puts("[PASS] test_sofia_ai_tactics (4/4 suites passed)");
     return 0;
 }

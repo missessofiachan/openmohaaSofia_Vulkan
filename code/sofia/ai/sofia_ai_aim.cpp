@@ -1,6 +1,7 @@
 // Sofia AI Aim System Implementation
 // Handles aim request arbitration, angle computation, micro-sway, and smooth angle slewing.
 #include "sofia_ai_aim.h"
+#include "g_sofia_ai_math.h"
 
 #include <climits>
 #include <cmath>
@@ -34,6 +35,10 @@ void SofiaAiAim::Reset() {
         m_slots[i] = AimRequest();
         m_slots[i].priority = static_cast<AimPriority>(i);
     }
+    m_trackInit = false;
+    m_trackPos[0] = m_trackPos[1] = m_trackPos[2] = 0.0f;
+    m_trackVel[0] = m_trackVel[1] = m_trackVel[2] = 0.0f;
+    m_burstTightness = 0.0f;
 }
 
 bool SofiaAiAim::Submit(AimPriority prio,
@@ -384,4 +389,29 @@ float SofiaAiAim::AngularErrorDeg(const float anglesA[3],
     const float dp = NormalizeAngle180(anglesB[0] - anglesA[0]);
     const float dy = NormalizeAngle180(anglesB[1] - anglesA[1]);
     return std::sqrt(dp * dp + dy * dy);
+}
+
+void SofiaAiAim::StepSmoothTarget(const float target[3], float dtSec, float outPos[3]) {
+    if (target == nullptr || outPos == nullptr) {
+        return;
+    }
+    if (!m_trackInit) {
+        m_trackPos[0] = target[0];
+        m_trackPos[1] = target[1];
+        m_trackPos[2] = target[2];
+        m_trackVel[0] = m_trackVel[1] = m_trackVel[2] = 0.0f;
+        m_trackInit = true;
+    } else {
+        SofiaAI_StepAimTrack(m_trackPos, m_trackVel, target, dtSec, 36.0f, 10.5f, 96.0f);
+        m_burstTightness = SofiaAI_BurstTighten(m_burstTightness, dtSec, 1);
+    }
+    outPos[0] = m_trackPos[0];
+    outPos[1] = m_trackPos[1];
+    outPos[2] = m_trackPos[2];
+}
+
+void SofiaAiAim::ApplyFlinchImpulse(float impulseX, float impulseY) {
+    m_trackVel[0] += impulseX;
+    m_trackVel[1] += impulseY;
+    m_burstTightness = 0.0f;
 }

@@ -1,4 +1,5 @@
 #include "sofia_ai_tactics.h"
+#include "../qcommon/sofia_weapon_registry.h"
 
 #include <cmath>
 #include <cctype>
@@ -25,42 +26,96 @@ bool ContainsInsensitive(const char* text, const char* needle) {
 
 SofiaWeaponArchetype SofiaAiTactics::ArchetypeFromWeaponName(const char* weaponName) {
     if (weaponName == nullptr) return SofiaWeaponArchetype::Pistol;
+
+    switch (SofiaWeaponRegistry_ResolveId(weaponName)) {
+        case SOFIA_WEAPON_SPRINGFIELD:
+        case SOFIA_WEAPON_KAR98K_SNIPER:
+        case SOFIA_WEAPON_ENFIELD_SNIPER:
+            return SofiaWeaponArchetype::Sniper;
+        case SOFIA_WEAPON_M1_GARAND:
+        case SOFIA_WEAPON_G43:
+        case SOFIA_WEAPON_SVT40:
+            return SofiaWeaponArchetype::SemiRifle;
+        case SOFIA_WEAPON_KAR98K:
+        case SOFIA_WEAPON_LEE_ENFIELD:
+        case SOFIA_WEAPON_MOSIN:
+        case SOFIA_WEAPON_CARCANO:
+        case SOFIA_WEAPON_DELISLE:
+            return SofiaWeaponArchetype::BoltRifle;
+        case SOFIA_WEAPON_THOMPSON:
+        case SOFIA_WEAPON_STEN:
+        case SOFIA_WEAPON_MP40:
+        case SOFIA_WEAPON_MOSCHETTO:
+        case SOFIA_WEAPON_PPSH41:
+            return SofiaWeaponArchetype::SMG;
+        case SOFIA_WEAPON_BAR:
+        case SOFIA_WEAPON_STG44:
+        case SOFIA_WEAPON_FG42:
+        case SOFIA_WEAPON_VICKERS_BERTHIER:
+        case SOFIA_WEAPON_BREDA30:
+        case SOFIA_WEAPON_MG42:
+        case SOFIA_WEAPON_BREDA38:
+        case SOFIA_WEAPON_M1919_30CAL:
+        case SOFIA_WEAPON_DTM:
+        case SOFIA_WEAPON_FLAK_20MM:
+        case SOFIA_WEAPON_PZB41:
+            return SofiaWeaponArchetype::AssaultLMG;
+        case SOFIA_WEAPON_TRENCHGUN:
+            return SofiaWeaponArchetype::Shotgun;
+        case SOFIA_WEAPON_WEBLEY:
+        case SOFIA_WEAPON_COLT45:
+        case SOFIA_WEAPON_NAGANT_REVOLVER:
+        case SOFIA_WEAPON_BERETTA_M1934:
+        case SOFIA_WEAPON_HISTANDARD_HDM:
+        case SOFIA_WEAPON_WALTHER_P38:
+            return SofiaWeaponArchetype::Pistol;
+        case SOFIA_WEAPON_NONE:
+        default:
+            break;
+    }
+
     if (ContainsInsensitive(weaponName, "bazooka") ||
         ContainsInsensitive(weaponName, "panzerschreck") ||
         ContainsInsensitive(weaponName, "piat") ||
         ContainsInsensitive(weaponName, "rocket"))
         return SofiaWeaponArchetype::RocketAT;
-    if (ContainsInsensitive(weaponName, "kar98") ||
-        ContainsInsensitive(weaponName, "springfield") ||
-        ContainsInsensitive(weaponName, "enfield") ||
-        ContainsInsensitive(weaponName, "mosin") ||
-        ContainsInsensitive(weaponName, "bolt"))
+    if (ContainsInsensitive(weaponName, "grenade"))
+        return SofiaWeaponArchetype::Grenade;
+    if (ContainsInsensitive(weaponName, "sniper"))
+        return SofiaWeaponArchetype::Sniper;
+    if (ContainsInsensitive(weaponName, "bolt"))
         return SofiaWeaponArchetype::BoltRifle;
-    if (ContainsInsensitive(weaponName, "garand") ||
-        ContainsInsensitive(weaponName, "g43") ||
-        ContainsInsensitive(weaponName, "svt") ||
-    ContainsInsensitive(weaponName, "semi") ||
-    ContainsInsensitive(weaponName, "rifle"))
+    if (ContainsInsensitive(weaponName, "semi") ||
+        ContainsInsensitive(weaponName, "rifle"))
         return SofiaWeaponArchetype::SemiRifle;
-    if (ContainsInsensitive(weaponName, "thompson") ||
-        ContainsInsensitive(weaponName, "mp40") ||
-        ContainsInsensitive(weaponName, "sten") ||
-        ContainsInsensitive(weaponName, "ppsh") ||
-        ContainsInsensitive(weaponName, "smg"))
+    if (ContainsInsensitive(weaponName, "smg"))
         return SofiaWeaponArchetype::SMG;
-    if (ContainsInsensitive(weaponName, "bar") ||
-        ContainsInsensitive(weaponName, "stg44") ||
-        ContainsInsensitive(weaponName, "fg42") ||
-        ContainsInsensitive(weaponName, "bren") ||
-        ContainsInsensitive(weaponName, "lmg"))
+    if (ContainsInsensitive(weaponName, "lmg"))
         return SofiaWeaponArchetype::AssaultLMG;
     if (ContainsInsensitive(weaponName, "shotgun"))
         return SofiaWeaponArchetype::Shotgun;
-    if (ContainsInsensitive(weaponName, "sniper"))
-        return SofiaWeaponArchetype::Sniper;
-    if (ContainsInsensitive(weaponName, "grenade"))
-        return SofiaWeaponArchetype::Grenade;
     return SofiaWeaponArchetype::Pistol;
+}
+
+float SofiaAiTactics::PreferredDistance(SofiaWeaponArchetype weapon) {
+    switch (weapon) {
+        case SofiaWeaponArchetype::BoltRifle:
+        case SofiaWeaponArchetype::Sniper:
+            return 1200.0f;
+        case SofiaWeaponArchetype::SMG:
+        case SofiaWeaponArchetype::Shotgun:
+            return 350.0f;
+        case SofiaWeaponArchetype::AssaultLMG:
+        case SofiaWeaponArchetype::SemiRifle:
+            return 750.0f;
+        case SofiaWeaponArchetype::RocketAT:
+            return 850.0f;
+        case SofiaWeaponArchetype::Grenade:
+            return 550.0f;
+        case SofiaWeaponArchetype::Pistol:
+        default:
+            return 300.0f;
+    }
 }
 
 SofiaTacticsOutput SofiaAiTactics::EvaluateCombatTactics(const SofiaTacticsInput& in) {

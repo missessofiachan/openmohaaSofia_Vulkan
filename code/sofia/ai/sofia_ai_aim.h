@@ -107,7 +107,15 @@ public:
 
     static float NormalizeAngle180(float deg);
 
+    void StepSmoothTarget(const float target[3], float dtSec, float outPos[3]);
+    void ApplyFlinchImpulse(float impulseX, float impulseY);
+    float BurstTightness() const { return m_burstTightness; }
+
 private:
     AimRequest m_slots[kMaxSlots];
+    bool m_trackInit = false;
+    float m_trackPos[3] = {0.0f, 0.0f, 0.0f};
+    float m_trackVel[3] = {0.0f, 0.0f, 0.0f};
+    float m_burstTightness = 0.0f;
 };
 

@@ -38,6 +38,7 @@ struct SofiaTacticsOutput {
 class SofiaAiTactics {
 public:
     static SofiaWeaponArchetype ArchetypeFromWeaponName(const char* weaponName);
+    static float PreferredDistance(SofiaWeaponArchetype weapon);
     static SofiaTacticsOutput EvaluateCombatTactics(const SofiaTacticsInput& in);
     static SofiaTacticAction CheckRocketClearance(float targetDistance,
                                                   float forwardClearance);

@@ -44,6 +44,13 @@ int main() {
         std::puts("[FAIL] damage reflex target not selected after reaction");
         return 1;
     }
-    std::puts("[PASS] test_sofia_ai_sensory (4/4 suites passed)");
+    float extPos[3] = {};
+    if (!sensory.SelectExtrapolatedTarget(2500, 4500.0f, 0.5f, 160.0f, extPos) ||
+        extPos[0] <= pos[0]) {
+        std::puts("[FAIL] extrapolated LKP target failed");
+        return 1;
+    }
+    sensory.ApplyFlinchDelay(2600, 1.0f);
+    std::puts("[PASS] test_sofia_ai_sensory (5/5 suites passed)");
     return 0;
 }

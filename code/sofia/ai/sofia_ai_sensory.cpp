@@ -1,4 +1,5 @@
 #include "sofia_ai_sensory.h"
+#include "g_sofia_ai_math.h"
 
 #include <climits>
 #include <cmath>
@@ -177,5 +178,39 @@ bool SofiaAiSensory::SelectInvestigateSoundTarget(int nowMs, float outPos[3]) co
     outPos[0] = m_latestSoundPos[0];
     outPos[1] = m_latestSoundPos[1];
     outPos[2] = m_latestSoundPos[2];
+    return true;
+}
+
+void SofiaAiSensory::ApplyFlinchDelay(int nowMs, float reactionMult) {
+    const int flinchMs = SofiaAI_FlinchFloorMs(reactionMult);
+    const int readyAt = nowMs + flinchMs;
+    for (int i = 0; i < kMaxRecords; ++i) {
+        if (m_records[i].entNum >= 0 && m_records[i].isEnemy &&
+            m_records[i].reactionReadyMs < readyAt) {
+            m_records[i].reactionReadyMs = readyAt;
+        }
+    }
+}
+
+bool SofiaAiSensory::SelectExtrapolatedTarget(int nowMs, float maxMemoryMs,
+                                              float lookaheadSec, float maxDist,
+                                              float outPos[3]) const {
+    if (outPos == nullptr) return false;
+    int best = -1;
+    int bestSeen = -1;
+    for (int i = 0; i < kMaxRecords; ++i) {
+        const SofiaSensoryRecord& r = m_records[i];
+        if (!r.isEnemy || r.entNum < 0 || !r.hasSeen ||
+            r.currentlyVisible) continue;
+        if (nowMs - r.lastSeenMs > static_cast<int>(maxMemoryMs)) continue;
+        if (r.lastSeenMs > bestSeen) {
+            bestSeen = r.lastSeenMs;
+            best = i;
+        }
+    }
+    if (best < 0) return false;
+    SofiaAI_ExtrapolateLKP(m_records[best].lastKnownPos,
+                           m_records[best].lastKnownVel,
+                           lookaheadSec, maxDist, outPos);
     return true;
 }

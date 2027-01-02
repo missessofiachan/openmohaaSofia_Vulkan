@@ -17,6 +17,8 @@ void SofiaAiBlackboard::Reset() {
     m_threatAvailableMs = 0;
     m_threatExpiresMs = 0;
     m_threatShareRadius = 0.0f;
+    SofiaBelief_Reset(&m_belief, nullptr, nullptr, 0);
+    SofiaAI_InitSquadSlots(&m_slots, 0);
     for (int i = 0; i < kMaxClaims; ++i) {
         m_claimAgent[i] = -1;
         m_claimPos[i][0] = m_claimPos[i][1] = m_claimPos[i][2] = 0.0f;
@@ -121,6 +123,7 @@ void SofiaAiBlackboard::PublishThreat(int entNum, const float pos[3],
     m_threatAvailableMs = nowMs + 400;
     m_threatExpiresMs = nowMs + 3500;
     m_threatShareRadius = shareRadius;
+    SofiaBelief_Reset(&m_belief, pos, nullptr, nowMs);
 }
 
 bool SofiaAiBlackboard::ReadThreat(const float agentPos[3], int nowMs,
@@ -141,4 +144,40 @@ bool SofiaAiBlackboard::ReadThreat(const float agentPos[3], int nowMs,
     outPos[1] = m_threatPos[1];
     outPos[2] = m_threatPos[2];
     return true;
+}
+
+void SofiaAiBlackboard::UpdateBeliefContact(const float pos[3], const float vel[3], int nowMs) {
+    SofiaBelief_Reset(&m_belief, pos, vel, nowMs);
+}
+
+void SofiaAiBlackboard::ExpandBelief(int nowMs, float maxRadius, float speedEstimate) {
+    SofiaBelief_Expand(&m_belief, nowMs, maxRadius, speedEstimate);
+}
+
+void SofiaAiBlackboard::MarkSectorCleared(const float observerPos[3]) {
+    SofiaBelief_MarkSectorCleared(&m_belief, observerPos);
+}
+
+int SofiaAiBlackboard::PickUnclearedSector(int preferredSeed) const {
+    return SofiaBelief_PickUnclearedSector(&m_belief, preferredSeed);
+}
+
+void SofiaAiBlackboard::SectorTarget(int sector, float outPos[3]) const {
+    SofiaBelief_SectorTarget(&m_belief, sector, outPos);
+}
+
+void SofiaAiBlackboard::BeginSquadSlots(int squadSize) {
+    SofiaAI_InitSquadSlots(&m_slots, squadSize);
+}
+
+bool SofiaAiBlackboard::TryClaimAdvanceSlot() {
+    return SofiaAI_TryClaimAdvance(&m_slots) != 0;
+}
+
+bool SofiaAiBlackboard::TryClaimFlankSlot() {
+    return SofiaAI_TryClaimFlank(&m_slots) != 0;
+}
+
+bool SofiaAiBlackboard::TryClaimGrenadeSlot() {
+    return SofiaAI_TryClaimGrenade(&m_slots) != 0;
 }
