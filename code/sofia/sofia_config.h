@@ -38,4 +38,12 @@
 #define USE_SOFIA_AI 1
 #endif
 
+#ifndef USE_SOFIA_STEALTH
+#define USE_SOFIA_STEALTH 1
+#endif
+
+#ifndef USE_SOFIA_IMGUI
+#define USE_SOFIA_IMGUI 1
+#endif
+
 #endif /* SOFIA_CONFIG_H */

@@ -129,6 +129,15 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaAiGrenadeFlush", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI grenade coordination" },
     { "g_sofiaAiBallisticLead", "1", CVAR_ARCHIVE, "0/1: Enable Sofia AI ballistic lead" },
     { "g_sofiaAiDebug", "0", CVAR_ARCHIVE, "0/1: Enable Sofia AI debug output" },
+    { "g_sofiaAiHardcore", "0", CVAR_ARCHIVE, "0-4: Sofia AI difficulty/hardcore scaling profile" },
+    { "g_sofiaDynamicScripting", "1", CVAR_ARCHIVE, "0/1: Enable adaptive AI playbook weighting" },
+    { "g_sofiaDirector", "1", CVAR_ARCHIVE, "0/1: Enable AI Director combat pacing state machine" },
+    { "g_sofiaMorale", "1", CVAR_ARCHIVE, "0/1: Enable AI morale, shock, and casualty reactions" },
+    { "g_sofiaRoomPlanner", "1", CVAR_ARCHIVE, "0/1: Enable doorway/portal graph tactical room planner" },
+    { "g_sofiaAiTelemetry", "0", CVAR_ARCHIVE, "0/1: Enable AI telemetry ring buffer and periodic JSONL snapshots" },
+#endif
+#if USE_SOFIA_STEALTH
+    { "g_sofiaStealth", "1", CVAR_ARCHIVE, "0/1: Enable Sofia stealth vision, suspicion, and acoustic hearing" },
 #endif
 };
 

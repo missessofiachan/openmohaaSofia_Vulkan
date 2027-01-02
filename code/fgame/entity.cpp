@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 
 #include "entity.h"
+#include "../sofia/game/g_sofia_stealth.h"
 #include "scriptmaster.h"
 #include "sentient.h"
 #include "misc.h"
@@ -4088,6 +4089,10 @@ void Entity::BroadcastAIEvent(int iType, float rad)
         return;
     }
 
+    {
+        const float pos[3] = {centroid.x, centroid.y, centroid.z};
+        rad = G_SofiaStealth_ScaleAudibleRange(entnum, pos, iType, rad);
+    }
     G_BroadcastAIEvent(this, centroid, iType, rad);
 }
 

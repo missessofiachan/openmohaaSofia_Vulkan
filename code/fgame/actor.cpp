@@ -53,6 +53,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../sofia/ai/sofia_ai_aim.h"
 #include "../sofia/ai/sofia_ai_sp_bridge.h"
 #include "../sofia/ai/sofia_ai_tactics.h"
+#include "../sofia/ai/g_sofia_ai.h"
+#include "../sofia/game/g_sofia_stealth.h"
 #endif
 
 #include <cmath>
@@ -3878,6 +3880,9 @@ Returns true if actor cansee entity through fov and vision_distance.
 bool Actor::CanSee(Entity *e1, float fov, float vision_distance, bool bNoEnts)
 {
     bool bCanSee = Sentient::CanSee(e1, fov, vision_distance, false);
+    if (bCanSee && e1) {
+        bCanSee = (G_SofiaStealth_FilterSight(entnum, e1->entnum, qtrue) != qfalse);
+    }
     if (e1 == m_Enemy) {
         m_iEnemyVisibleCheckTime = level.inttime;
         // Added in 2.0.
@@ -5130,6 +5135,8 @@ void Actor::HandlePain(Event *ev)
             botManager.GetSofiaBlackboard(m_Team).PublishThreat(
                 attacker->entnum, damageOrigin, level.inttime, 1024.0f);
         }
+        G_SofiaAI_OnDamaged(entnum, attacker->entnum);
+        G_SofiaAI_QueueRadioAlert(entnum, damageOrigin);
     }
 #endif
 
@@ -7698,10 +7705,12 @@ void Actor::PostThink(bool bDontFaceWall)
                 m_sofiaSensory.UpdateVision(
                     m_Enemy->entnum, true, targetPos, targetVel,
                     m_bEnemyVisible, level.inttime, fovAngle,
-                    g_sofiaAiReactionMs
+                    (g_sofiaAiReactionMs
                         ? static_cast<float>(g_sofiaAiReactionMs->integer)
-                        : 220.0f,
+                        : 220.0f) * G_SofiaAI_GetReactionScale(entnum),
                     1.5f);
+                G_SofiaAI_OnSightUpdate(entnum, m_Enemy->entnum,
+                                        m_bEnemyVisible ? qtrue : qfalse);
 
                 int selectedEnt = -1;
                 float selectedPos[3] = {};
@@ -7709,6 +7718,7 @@ void Actor::PostThink(bool bDontFaceWall)
                     ? static_cast<float>(g_sofiaAiMemoryMs->integer)
                     : 4500.0f;
                 perceptionReady =
+                    !G_SofiaAI_IsReacting(entnum) &&
                     m_sofiaSensory.SelectCombatTarget(
                         level.inttime, memoryMs, selectedEnt, selectedPos) &&
                     selectedEnt == m_Enemy->entnum;
@@ -7817,6 +7827,19 @@ void Actor::PostThink(bool bDontFaceWall)
         }
     } else {
         m_sofiaStuck.Reset();
+    }
+    if (activeCombatPath &&
+        stuckAction != SofiaStuckAction::StrafeLeft &&
+        stuckAction != SofiaStuckAction::StrafeRight &&
+        stuckAction != SofiaStuckAction::ReverseAndRepath) {
+        float aiMoveDir[3] = {0.0f, 0.0f, 0.0f};
+        float aiMoveSpeed  = 0.0f;
+        G_SofiaAI_ApplyMoveInput(entnum, aiMoveDir, &aiMoveSpeed);
+        if (aiMoveSpeed > 0.0f) {
+            const float step = aiMoveSpeed * level.frametime * 0.35f;
+            frame_delta.x += aiMoveDir[0] * step;
+            frame_delta.y += aiMoveDir[1] * step;
+        }
     }
     bool flankRole = false;
     if (activeCombatPath && g_sofiaAiSquad && g_sofiaAiSquad->integer) {

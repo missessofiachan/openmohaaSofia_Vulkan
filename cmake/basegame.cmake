@@ -30,12 +30,14 @@ set(CGAME_QVM_SOURCES)
 file(GLOB_RECURSE GAME_SOURCES
     ${SOURCE_DIR}/fgame/*.c ${SOURCE_DIR}/fgame/*.cpp
     ${SOURCE_DIR}/sofia/game/g_sofia_ballistics.cpp
+    ${SOURCE_DIR}/sofia/game/g_sofia_stealth.cpp
     ${SOURCE_DIR}/script/*.c ${SOURCE_DIR}/script/*.cpp
 	${SOURCE_DIR}/parser/parsetree.cpp
 )
 
 if(USE_SOFIA_AI)
     list(APPEND GAME_SOURCES
+        ${SOURCE_DIR}/sofia/ai/g_sofia_ai.cpp
         ${SOURCE_DIR}/sofia/ai/sofia_ai_aim.cpp
         ${SOURCE_DIR}/sofia/ai/sofia_ai_sensory.cpp
         ${SOURCE_DIR}/sofia/ai/sofia_ai_tactics.cpp

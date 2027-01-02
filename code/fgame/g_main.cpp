@@ -24,6 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "g_local.h"
 #include "../sofia/game/g_sofia_ballistics.h"
+#include "../sofia/game/g_sofia_stealth.h"
+#include "../sofia/ai/g_sofia_ai.h"
 #include "g_spawn.h"
 #include "g_phys.h"
 #include "debuglines.h"
@@ -280,6 +282,8 @@ void G_InitGame(int levelTime, int randomSeed)
     Actor::Init();
     G_BotInit();
     G_SofiaBallistics_Init();
+    G_SofiaStealth_Init();
+    G_SofiaAI_Init();
 
     sv_numtraces   = 0;
     sv_numpmtraces = 0;
@@ -320,6 +324,8 @@ G_SpawnEntities
 void G_SpawnEntities(char *entities, int svsTime)
 {
     G_SofiaBallistics_Reset();
+    G_SofiaStealth_Reset();
+    G_SofiaAI_Reset();
     level.SpawnEntities(entities, svsTime);
 }
 
@@ -598,6 +604,8 @@ void G_RunFrame(int levelTime, int frameTime)
 
         G_BotFrame();
         G_SofiaBallistics_Tick();
+        G_SofiaStealth_Tick();
+        G_SofiaAI_Tick();
 
         for (edict = active_edicts.next; edict != &active_edicts; edict = edict->next) {
             for (num = edict->s.parent; num != ENTITYNUM_NONE; num = g_entities[num].s.parent) {
@@ -1624,6 +1632,8 @@ No clients are connected yet.
 qboolean G_ReadLevel(const char *filename, byte **savedCgameState, size_t *savedCgameStateSize)
 {
     G_SofiaBallistics_Reset();
+    G_SofiaStealth_Reset();
+    G_SofiaAI_Reset();
     qboolean status;
 
     status = G_ArchiveLevel(filename, savedCgameState, savedCgameStateSize, qfalse, qtrue);

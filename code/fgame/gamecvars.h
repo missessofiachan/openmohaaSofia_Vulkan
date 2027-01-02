@@ -359,6 +359,13 @@ extern cvar_t *g_sofiaAiSuppression;
 extern cvar_t *g_sofiaAiGrenadeFlush;
 extern cvar_t *g_sofiaAiBallisticLead;
 extern cvar_t *g_sofiaAiDebug;
+extern cvar_t *g_sofiaAiHardcore;
+extern cvar_t *g_sofiaDynamicScripting;
+extern cvar_t *g_sofiaDirector;
+extern cvar_t *g_sofiaMorale;
+extern cvar_t *g_sofiaRoomPlanner;
+extern cvar_t *g_sofiaAiTelemetry;
+extern cvar_t *g_sofiaStealth;
 #endif
 
 extern cvar_t *g_rankedserver;

@@ -3,6 +3,8 @@
 #if USE_SOFIA_BALLISTICS
 
 #include "g_sofia_ballistics.h"
+#include "g_sofia_stealth.h"
+#include "../ai/g_sofia_ai.h"
 #include "../../fgame/g_local.h"
 #include "../../fgame/gamecvars.h"
 #include "../../fgame/weaputils.h"
@@ -274,6 +276,9 @@ qboolean G_SofiaBallistics_FireBullet(
         spreadRad = SofiaBallistics_ComputeSpreadRad(
             &prof, bloom01, horizSpeed, isCrouched, isZoomed, isAirborne, isTurret
         );
+        if (!owner || !owner->IsSubclassOfPlayer()) {
+            spreadRad *= G_SofiaAI_GetSpreadMult(ownerNum);
+        }
     } else {
         float avgSpread = (spread.x + spread.y) * 0.5f;
         spreadRad       = (range > 1.0f) ? (avgSpread / range) : 0.004f;
@@ -356,6 +361,12 @@ qboolean G_SofiaBallistics_FireBullet(
         b->isTracer         = isTracer;
         b->tracerSpeed      = tracerspeed;
         b->expireTime       = level.inttime + (int)(prof.maxLifeSec * 1000.0f);
+    }
+
+    if (owner && owner->IsSubclassOfPlayer()) {
+        const float muzzlePos[3] = {start.x, start.y, start.z};
+        G_SofiaStealth_OnPlayerFire((int)wid);
+        G_SofiaStealth_OnGunfire(ownerNum, muzzlePos, (int)wid);
     }
 
     if (g_gametype->integer == GT_SINGLE_PLAYER && weap) {
@@ -451,6 +462,9 @@ void G_SofiaBallistics_Tick(void)
                     gi.MSG_EndCGM();
                 }
                 b->distTraveled += stepDist;
+                if (b->owner && b->owner->IsSubclassOfPlayer()) {
+                    G_SofiaAI_OnBulletTrace(b->ownerNum, b->pos, nextPos);
+                }
                 b->pos[0] = nextPos[0];
                 b->pos[1] = nextPos[1];
                 b->pos[2] = nextPos[2];

@@ -104,9 +104,20 @@ int main(void)
     assert(strstr(contents, "// --- Sofia AI ---\nseta g_sofiaAiMP \"0\"") != NULL);
     assert(strstr(contents, "seta g_sofiaAiSP \"1\"") != NULL);
     assert(strstr(contents, "seta g_sofiaAiGrenadeFlush \"1\"") != NULL);
+    assert(strstr(contents, "seta g_sofiaAiHardcore \"0\"") != NULL);
+    assert(strstr(contents, "seta g_sofiaDynamicScripting \"1\"") != NULL);
+    assert(strstr(contents, "seta g_sofiaDirector \"1\"") != NULL);
+    assert(strstr(contents, "seta g_sofiaMorale \"1\"") != NULL);
+    assert(strstr(contents, "seta g_sofiaRoomPlanner \"1\"") != NULL);
+    assert(strstr(contents, "seta g_sofiaAiTelemetry \"0\"") != NULL);
 #else
     assert(strstr(contents, "// --- Sofia AI ---") == NULL);
     assert(strstr(contents, "seta g_sofiaAiMP ") == NULL);
+#endif
+#if USE_SOFIA_STEALTH
+    assert(strstr(contents, "seta g_sofiaStealth \"1\"") != NULL);
+#else
+    assert(strstr(contents, "seta g_sofiaStealth ") == NULL);
 #endif
     presetArgument = "wolfenstein";
     Cvar_SofiaHealthPreset_f();

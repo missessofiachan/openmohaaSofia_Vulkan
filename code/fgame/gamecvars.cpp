@@ -40,6 +40,13 @@ cvar_t *g_sofiaAiSuppression;
 cvar_t *g_sofiaAiGrenadeFlush;
 cvar_t *g_sofiaAiBallisticLead;
 cvar_t *g_sofiaAiDebug;
+cvar_t *g_sofiaAiHardcore;
+cvar_t *g_sofiaDynamicScripting;
+cvar_t *g_sofiaDirector;
+cvar_t *g_sofiaMorale;
+cvar_t *g_sofiaRoomPlanner;
+cvar_t *g_sofiaAiTelemetry;
+cvar_t *g_sofiaStealth;
 #endif
 
 cvar_t *developer;
@@ -788,6 +795,13 @@ void CVAR_Init(void)
     g_sofiaAiGrenadeFlush   = gi.Cvar_Get("g_sofiaAiGrenadeFlush", "1", 0);
     g_sofiaAiBallisticLead  = gi.Cvar_Get("g_sofiaAiBallisticLead", "1", 0);
     g_sofiaAiDebug          = gi.Cvar_Get("g_sofiaAiDebug", "0", 0);
+    g_sofiaAiHardcore       = gi.Cvar_Get("g_sofiaAiHardcore", "0", 0);
+    g_sofiaDynamicScripting = gi.Cvar_Get("g_sofiaDynamicScripting", "1", 0);
+    g_sofiaDirector         = gi.Cvar_Get("g_sofiaDirector", "1", 0);
+    g_sofiaMorale           = gi.Cvar_Get("g_sofiaMorale", "1", 0);
+    g_sofiaRoomPlanner      = gi.Cvar_Get("g_sofiaRoomPlanner", "1", 0);
+    g_sofiaAiTelemetry      = gi.Cvar_Get("g_sofiaAiTelemetry", "0", 0);
+    g_sofiaStealth          = gi.Cvar_Get("g_sofiaStealth", "1", 0);
 #endif
 
     g_teambalance = gi.Cvar_Get("g_teambalance", "0", 0);
