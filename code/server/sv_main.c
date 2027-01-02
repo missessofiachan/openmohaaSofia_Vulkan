@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "server.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include "../gamespy/sv_gamespy.h"
 #include "../gamespy/sv_gqueryreporting.h"
 
@@ -1132,7 +1133,9 @@ void SV_Frame( int msec ) {
 			const char *err;
 
 			// let everything in the world think and move
+			SOFIA_PROF_BEGIN( SOFIA_PROF_SV_GAME );
 			ge->RunFrame( svs.time, frameMsec );
+			SOFIA_PROF_END( SOFIA_PROF_SV_GAME );
 
 			err = ge->errorMessage;
 			if( err )
@@ -1151,7 +1154,9 @@ void SV_Frame( int msec ) {
 	SV_CheckTimeouts();
 
 	// send messages back to the clients
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SV_NET );
 	SV_SendClientMessages();
+	SOFIA_PROF_END( SOFIA_PROF_SV_NET );
 
 	// send a heartbeat to the master if needed
 	SV_MasterHeartbeat();

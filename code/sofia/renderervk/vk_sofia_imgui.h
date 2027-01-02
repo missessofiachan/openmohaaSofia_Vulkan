@@ -10,6 +10,48 @@
 extern "C" {
 #endif
 
+typedef enum {
+    VK_GPU_PASS_TOTAL = 0,
+    VK_GPU_PASS_SCENE_3D,
+    VK_GPU_PASS_AUTO_EXPOSURE,
+    VK_GPU_PASS_AO_SSGI,
+    VK_GPU_PASS_BLOOM,
+    VK_GPU_PASS_GODRAYS,
+    VK_GPU_PASS_SHADOWS,
+    VK_GPU_PASS_TONEMAP,
+    VK_GPU_PASS_AA,
+    VK_GPU_PASS_FSR_EASU,
+    VK_GPU_PASS_FINAL_CAS,
+    VK_GPU_PASS_HUD_2D,
+    VK_GPU_PASS_COUNT
+} vkGpuPass_t;
+
+typedef struct {
+    const char *name;
+    float       lastMs;
+    float       avgMs;
+    float       maxMs;
+    qboolean    active;
+} vkGpuPassTiming_t;
+
+typedef struct {
+    qboolean          timestampsSupported;
+    uint32_t          sceneWidth;
+    uint32_t          sceneHeight;
+    uint32_t          swapWidth;
+    uint32_t          swapHeight;
+    uint32_t          numShadowDraws;
+    uint32_t          numShadowEntities;
+    float             gpuTotalMs;
+    float             postTotalMs;
+    vkGpuPassTiming_t passes[VK_GPU_PASS_COUNT];
+    int               histCount;
+    float             histMs[128];
+} vkGpuDiag_t;
+
+void VK_GetGpuDiagnostics(vkGpuDiag_t *out);
+void VK_ResetGpuDiagnostics(void);
+
 #if USE_SOFIA_IMGUI
 void     VK_SofiaImgui_Init(
     void                     *sdlWindow,

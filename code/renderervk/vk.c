@@ -199,6 +199,7 @@ typedef struct vkFrameSync_s {
 
     VkQueryPool     queryPool;
     qboolean        queriesWritten;
+    uint32_t        passWrittenMask;
 } vkFrameSync_t;
 
 #define VK_MAX_SHADOW_DRAWS    4096
@@ -535,6 +536,14 @@ static struct {
     float                 gpuTotalMs;
     float                 gpu3DMs;
     float                 gpu2DMs;
+
+    float                 gpuPassLastMs[VK_GPU_PASS_COUNT];
+    float                 gpuPassAvgMs[VK_GPU_PASS_COUNT];
+    float                 gpuPassMaxMs[VK_GPU_PASS_COUNT];
+    qboolean              gpuPassActive[VK_GPU_PASS_COUNT];
+    float                 gpuHistMs[128];
+    int                   gpuHistHead;
+    int                   gpuHistCount;
 
     VkCommandPool    cmdPool;
     VkCommandBuffer  uploadCmd;
@@ -2648,7 +2657,7 @@ qboolean VK_Init(
             memset(&qpci, 0, sizeof(qpci));
             qpci.sType      = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
             qpci.queryType  = VK_QUERY_TYPE_TIMESTAMP;
-            qpci.queryCount = 4;
+            qpci.queryCount = VK_GPU_PASS_COUNT * 2;
             qvkCreateQueryPool(s_vk.device, &qpci, NULL, &f->queryPool);
         }
     }
@@ -3953,6 +3962,19 @@ static float VK_GetCompositeInvGamma(void) {
     return 1.0f / g;
 }
 
+static void VK_GpuTimerBegin(vkFrameSync_t *f, vkGpuPass_t pass) {
+    if (f && f->queryPool && pass >= 0 && pass < VK_GPU_PASS_COUNT) {
+        qvkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f->queryPool, (uint32_t)pass * 2u);
+    }
+}
+
+static void VK_GpuTimerEnd(vkFrameSync_t *f, vkGpuPass_t pass) {
+    if (f && f->queryPool && pass >= 0 && pass < VK_GPU_PASS_COUNT) {
+        qvkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f->queryPool, (uint32_t)pass * 2u + 1u);
+        f->passWrittenMask |= (1u << (uint32_t)pass);
+    }
+}
+
 static void VK_EnsureScenePass(void) {
     vkFrameSync_t *f;
     VkRenderPassBeginInfo rpbi;
@@ -3963,9 +3985,7 @@ static void VK_EnsureScenePass(void) {
     }
 
     f = &s_vk.frames[s_vk.frameIndex];
-    if (f->queryPool) {
-        qvkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f->queryPool, 1);
-    }
+    VK_GpuTimerBegin(f, VK_GPU_PASS_SCENE_3D);
 
     memset(clearVals, 0, sizeof(clearVals));
     clearVals[0].color.float32[3]     = 1.0f;
@@ -4742,9 +4762,7 @@ static void VK_EnsureSwapPass(void) {
     f = &s_vk.frames[s_vk.frameIndex];
     if (s_vk.inScenePass) {
         qvkCmdEndRenderPass(f->cmd);
-        if (f->queryPool) {
-            qvkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f->queryPool, 2);
-        }
+        VK_GpuTimerEnd(f, VK_GPU_PASS_SCENE_3D);
         s_vk.inScenePass = qfalse;
     }
 
@@ -4758,9 +4776,21 @@ static void VK_EnsureSwapPass(void) {
         VkImageView atmoGodrayView = s_vk.sceneColorView;
         VkImageView atmoShadowView = s_vk.sceneColorView;
         qboolean shActive = (VK_SofiaTonemap_GetShadowMode() != SOFIA_SHADOW_OFF);
-        qboolean aeRan    = VK_RecordAutoExposurePasses(f->cmd);
-        qboolean aoRan    = VK_RecordAoPasses(f->cmd, &aoFinalSet, &giFinalSet);
-        qboolean bloomRan = VK_RecordBloomPasses(f->cmd);
+        qboolean aeRan;
+        qboolean aoRan;
+        qboolean bloomRan;
+
+        VK_GpuTimerBegin(f, VK_GPU_PASS_AUTO_EXPOSURE);
+        aeRan = VK_RecordAutoExposurePasses(f->cmd);
+        if (aeRan) VK_GpuTimerEnd(f, VK_GPU_PASS_AUTO_EXPOSURE);
+
+        VK_GpuTimerBegin(f, VK_GPU_PASS_AO_SSGI);
+        aoRan = VK_RecordAoPasses(f->cmd, &aoFinalSet, &giFinalSet);
+        if (aoRan) VK_GpuTimerEnd(f, VK_GPU_PASS_AO_SSGI);
+
+        VK_GpuTimerBegin(f, VK_GPU_PASS_BLOOM);
+        bloomRan = VK_RecordBloomPasses(f->cmd);
+        if (bloomRan) VK_GpuTimerEnd(f, VK_GPU_PASS_BLOOM);
 
         VK_SofiaTonemap_UpdateCameraState(
             s_vk.camOrigin, s_vk.camForward, s_vk.camRight, s_vk.camUp,
@@ -4799,8 +4829,10 @@ static void VK_EnsureSwapPass(void) {
             }
             if (grActive) {
                 VkImageView grv = VK_NULL_HANDLE;
+                VK_GpuTimerBegin(f, VK_GPU_PASS_GODRAYS);
                 if (VK_RecordGodrayPasses(f->cmd, depthSet, atmoIsLinearZ, &grv) && grv) {
                     atmoGodrayView = grv;
+                    VK_GpuTimerEnd(f, VK_GPU_PASS_GODRAYS);
                 }
             }
         }
@@ -4818,8 +4850,10 @@ static void VK_EnsureSwapPass(void) {
             }
             if (atmoNeedDepth && shActive) {
                 VkImageView sv = VK_NULL_HANDLE;
+                VK_GpuTimerBegin(f, VK_GPU_PASS_SHADOWS);
                 if (VK_RecordShadowPasses(f->cmd, atmoDepthView, atmoIsLinearZ, &sv) && sv) {
                     atmoShadowView = sv;
+                    VK_GpuTimerEnd(f, VK_GPU_PASS_SHADOWS);
                 } else {
                     ubo->shadowTintAndIntensity[3] = 0.0f;
                     ubo->shadowParams[1] = 0.0f;
@@ -4896,6 +4930,7 @@ static void VK_EnsureSwapPass(void) {
             prp.renderPass = s_vk.postLdrRenderPass;
             prp.framebuffer = s_vk.postLdrFB;
             prp.renderArea.extent = s_vk.sceneExtent;
+            VK_GpuTimerBegin(f, VK_GPU_PASS_TONEMAP);
             qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
             qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeOffscreenPipeline);
             qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
@@ -4904,6 +4939,7 @@ static void VK_EnsureSwapPass(void) {
             qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeLayout, 0, 6, csets, 0, NULL);
             qvkCmdDraw(f->cmd, 3, 1, 0, 0);
             qvkCmdEndRenderPass(f->cmd);
+            VK_GpuTimerEnd(f, VK_GPU_PASS_TONEMAP);
 
             /* Pass 4: FXAA or SMAA 1x -> PostAA */
             if (aaMode == SOFIA_AA_FXAA && s_vk.fxaaPipeline && s_vk.postAaFB && s_vk.postAaDescSet) {
@@ -4912,6 +4948,7 @@ static void VK_EnsureSwapPass(void) {
                 fpc.invSrcSize[0] = 1.0f / (float)s_vk.sceneExtent.width;
                 fpc.invSrcSize[1] = 1.0f / (float)s_vk.sceneExtent.height;
                 prp.framebuffer = s_vk.postAaFB;
+                VK_GpuTimerBegin(f, VK_GPU_PASS_AA);
                 qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
                 qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.fxaaPipeline);
                 qvkCmdSetViewport(f->cmd, 0, 1, &pvp);
@@ -4920,6 +4957,7 @@ static void VK_EnsureSwapPass(void) {
                 qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.fxaaLayout, 0, 1, &s_vk.postLdrDescSet, 0, NULL);
                 qvkCmdDraw(f->cmd, 3, 1, 0, 0);
                 qvkCmdEndRenderPass(f->cmd);
+                VK_GpuTimerEnd(f, VK_GPU_PASS_AA);
                 finalPostSet = s_vk.postAaDescSet;
             } else if (aaMode == SOFIA_AA_SMAA && s_vk.smaaEdgesPipeline && s_vk.smaaWeightsPipeline && s_vk.smaaBlendPipeline &&
                        s_vk.smaaEdgesFB && s_vk.smaaBlendFB && s_vk.postAaFB && s_vk.smaaAreaDescSet && s_vk.smaaSearchDescSet) {
@@ -4934,6 +4972,7 @@ static void VK_EnsureSwapPass(void) {
                 spc.rtMetrics[3] = (float)s_vk.sceneExtent.height;
                 memset(&zclear, 0, sizeof(zclear));
 
+                VK_GpuTimerBegin(f, VK_GPU_PASS_AA);
                 /* 4a: Edge Detect */
                 prp.renderPass = s_vk.smaaEdgesRenderPass;
                 prp.framebuffer = s_vk.smaaEdgesFB;
@@ -4973,6 +5012,7 @@ static void VK_EnsureSwapPass(void) {
                 qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.smaaLayout, 0, 2, bsets, 0, NULL);
                 qvkCmdDraw(f->cmd, 3, 1, 0, 0);
                 qvkCmdEndRenderPass(f->cmd);
+                VK_GpuTimerEnd(f, VK_GPU_PASS_AA);
                 finalPostSet = s_vk.postAaDescSet;
             }
 
@@ -4993,6 +5033,7 @@ static void VK_EnsureSwapPass(void) {
                 prp.renderArea.extent = s_vk.swapExtent;
                 prp.clearValueCount = 0;
                 prp.pClearValues = NULL;
+                VK_GpuTimerBegin(f, VK_GPU_PASS_FSR_EASU);
                 qvkCmdBeginRenderPass(f->cmd, &prp, VK_SUBPASS_CONTENTS_INLINE);
                 qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.fsrEasuPipeline);
                 qvkCmdSetViewport(f->cmd, 0, 1, &evp);
@@ -5001,6 +5042,7 @@ static void VK_EnsureSwapPass(void) {
                 qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.fsrEasuLayout, 0, 1, &finalPostSet, 0, NULL);
                 qvkCmdDraw(f->cmd, 3, 1, 0, 0);
                 qvkCmdEndRenderPass(f->cmd);
+                VK_GpuTimerEnd(f, VK_GPU_PASS_FSR_EASU);
                 finalPostSet = s_vk.postUpscaledDescSet;
                 finalSrcExt  = s_vk.swapExtent;
             }
@@ -5033,12 +5075,14 @@ static void VK_EnsureSwapPass(void) {
             casPC.frameSeed     = fmodf((float)(++s_vk.postFrameCounter) * 0.61803399f, 1.0f);
             if (!casOn) { casPC.casSharpness = 0.0f; casPC.sharpenMode = SOFIA_SHARPEN_OFF; }
 
+            VK_GpuTimerBegin(f, VK_GPU_PASS_FINAL_CAS);
             qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.casPipeline);
             qvkCmdSetViewport(f->cmd, 0, 1, &vp);
             qvkCmdSetScissor(f->cmd, 0, 1, &sc);
             qvkCmdPushConstants(f->cmd, s_vk.casLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(casPC), &casPC);
             qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.casLayout, 0, 1, &finalPostSet, 0, NULL);
             qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+            VK_GpuTimerEnd(f, VK_GPU_PASS_FINAL_CAS);
         } else if (s_vk.sceneDrawnThisFrame && s_vk.compositePipeline && s_vk.sceneDescSet &&
                    s_vk.autoExpDescSet && s_vk.atmoDescSets[s_vk.frameIndex]) {
             VkViewport vp;
@@ -5061,13 +5105,16 @@ static void VK_EnsureSwapPass(void) {
             if (!aoRan || !giFinalSet) { cpush.ssgiStrength = 0.0f; cpush.flags &= ~32u; }
             if (!aeRan || !s_vk.autoExpDescSet) { cpush.flags &= ~16u; }
 
+            VK_GpuTimerBegin(f, VK_GPU_PASS_TONEMAP);
             qvkCmdBindPipeline(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositePipeline);
             qvkCmdSetViewport(f->cmd, 0, 1, &vp);
             qvkCmdSetScissor(f->cmd, 0, 1, &sc);
             qvkCmdPushConstants(f->cmd, s_vk.compositeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(cpush), &cpush);
             qvkCmdBindDescriptorSets(f->cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s_vk.compositeLayout, 0, 6, csets, 0, NULL);
             qvkCmdDraw(f->cmd, 3, 1, 0, 0);
+            VK_GpuTimerEnd(f, VK_GPU_PASS_TONEMAP);
         }
+        VK_GpuTimerBegin(f, VK_GPU_PASS_HUD_2D);
 
         if (atmoNeedDepth) {
             VkImageAspectFlags aspectMask =
@@ -5123,19 +5170,52 @@ void VK_BeginFrame(void) {
     qvkWaitForFences(s_vk.device, 1, &f->inFlight, VK_TRUE, UINT64_MAX);
 
     if (f->queryPool && f->queriesWritten) {
-        uint64_t ts[4] = { 0, 0, 0, 0 };
-        if (qvkGetQueryPoolResults(s_vk.device, f->queryPool, 0, 4, sizeof(ts), ts, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+        uint64_t ts[VK_GPU_PASS_COUNT * 4];
+        VkResult qres;
+        memset(ts, 0, sizeof(ts));
+        qres = qvkGetQueryPoolResults(
+                s_vk.device, f->queryPool, 0, VK_GPU_PASS_COUNT * 2, sizeof(ts), ts,
+                sizeof(uint64_t) * 2, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+        if (qres == VK_SUCCESS || qres == VK_NOT_READY) {
             double nsPerTick = (double)s_vk.timestampPeriod;
-            if (ts[3] > ts[0]) s_vk.gpuTotalMs = (float)((double)(ts[3] - ts[0]) * nsPerTick * 1e-6);
-            if (ts[2] > ts[1]) s_vk.gpu3DMs    = (float)((double)(ts[2] - ts[1]) * nsPerTick * 1e-6);
-            s_vk.gpu2DMs = s_vk.gpuTotalMs - s_vk.gpu3DMs;
-            if (s_vk.gpuTotalMs > 0.0f && ri.SofiaProfiler_RecordGpuNs) {
-                ri.SofiaProfiler_RecordGpuNs((int64_t)((double)s_vk.gpuTotalMs * 1000000.0));
+            int p;
+            for (p = 0; p < VK_GPU_PASS_COUNT; p++) {
+                uint32_t q0 = (uint32_t)p * 2u;
+                uint32_t q1 = q0 + 1u;
+                qboolean written = ((f->passWrittenMask & (1u << (uint32_t)p)) != 0u);
+                if (written && ts[q0 * 2u + 1u] && ts[q1 * 2u + 1u] && ts[q1 * 2u] > ts[q0 * 2u]) {
+                    float ms = (float)((double)(ts[q1 * 2u] - ts[q0 * 2u]) * nsPerTick * 1e-6);
+                    s_vk.gpuPassLastMs[p] = ms;
+                    s_vk.gpuPassAvgMs[p]  = (s_vk.gpuPassAvgMs[p] > 0.0f) ? (s_vk.gpuPassAvgMs[p] * 0.90f + ms * 0.10f) : ms;
+                    if (ms > s_vk.gpuPassMaxMs[p]) {
+                        s_vk.gpuPassMaxMs[p] = ms;
+                    }
+                    s_vk.gpuPassActive[p] = qtrue;
+                } else {
+                    s_vk.gpuPassLastMs[p] = 0.0f;
+                    s_vk.gpuPassActive[p] = qfalse;
+                }
             }
-            if (s_vk.gpu2DMs < 0.0f) s_vk.gpu2DMs = 0.0f;
+            s_vk.gpuTotalMs = s_vk.gpuPassLastMs[VK_GPU_PASS_TOTAL];
+            s_vk.gpu3DMs    = s_vk.gpuPassLastMs[VK_GPU_PASS_SCENE_3D];
+            s_vk.gpu2DMs    = s_vk.gpuTotalMs - s_vk.gpu3DMs;
+            if (s_vk.gpu2DMs < 0.0f) {
+                s_vk.gpu2DMs = 0.0f;
+            }
+            if (s_vk.gpuTotalMs > 0.0f) {
+                s_vk.gpuHistMs[s_vk.gpuHistHead] = s_vk.gpuTotalMs;
+                s_vk.gpuHistHead = (s_vk.gpuHistHead + 1) % 128;
+                if (s_vk.gpuHistCount < 128) {
+                    s_vk.gpuHistCount++;
+                }
+                if (ri.SofiaProfiler_RecordGpuNs) {
+                    ri.SofiaProfiler_RecordGpuNs((int64_t)((double)s_vk.gpuTotalMs * 1000000.0));
+                }
+            }
         }
         f->queriesWritten = qfalse;
     }
+    f->passWrittenMask = 0u;
 
     res = qvkAcquireNextImageKHR(s_vk.device, s_vk.swapchain, UINT64_MAX, f->imageAvailable, VK_NULL_HANDLE, &s_vk.currentImageIndex);
     if (res == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -5157,8 +5237,8 @@ void VK_BeginFrame(void) {
     qvkBeginCommandBuffer(f->cmd, &cbbi);
 
     if (f->queryPool) {
-        qvkCmdResetQueryPool(f->cmd, f->queryPool, 0, 4);
-        qvkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, f->queryPool, 0);
+        qvkCmdResetQueryPool(f->cmd, f->queryPool, 0, VK_GPU_PASS_COUNT * 2);
+        VK_GpuTimerBegin(f, VK_GPU_PASS_TOTAL);
     }
 
     s_vk.viewport.x        = 0.0f;
@@ -5202,8 +5282,9 @@ void VK_EndFrame(void) {
     qvkCmdEndRenderPass(f->cmd);
     s_vk.inSwapPass = qfalse;
 
+    VK_GpuTimerEnd(f, VK_GPU_PASS_HUD_2D);
     if (f->queryPool) {
-        qvkCmdWriteTimestamp(f->cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, f->queryPool, 3);
+        VK_GpuTimerEnd(f, VK_GPU_PASS_TOTAL);
         f->queriesWritten = qtrue;
     }
     qvkEndCommandBuffer(f->cmd);
@@ -6306,4 +6387,56 @@ void VK_GetGpuTimings(float *outTotalMs, float *out3DMs, float *out2DMs) {
     if (outTotalMs) *outTotalMs = s_vk.gpuTotalMs;
     if (out3DMs)    *out3DMs    = s_vk.gpu3DMs;
     if (out2DMs)    *out2DMs    = s_vk.gpu2DMs;
+}
+
+void VK_GetGpuDiagnostics(vkGpuDiag_t *out) {
+    static const char *s_passNames[VK_GPU_PASS_COUNT] = {
+        "Total GPU Frame",
+        "3D Scene (BSP/Models)",
+        "Auto-Exposure (Compute)",
+        "GTAO / SSGI + Denoise",
+        "Dual-Filter Bloom",
+        "God Rays (Volumetric)",
+        "Shadows (CSM/Atlas/SSCS)",
+        "Tonemap + Atmo Composite",
+        "Anti-Aliasing (FXAA/SMAA)",
+        "AMD FSR 1.0 EASU",
+        "Final CAS / CA / Grain",
+        "2D HUD / Console / ImGui"
+    };
+    int i, n, start;
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    out->timestampsSupported = (s_vk.timestampValidBits > 0 && s_vk.timestampPeriod > 0.0f) ? qtrue : qfalse;
+    out->sceneWidth          = s_vk.sceneExtent.width;
+    out->sceneHeight         = s_vk.sceneExtent.height;
+    out->swapWidth           = s_vk.swapExtent.width;
+    out->swapHeight          = s_vk.swapExtent.height;
+    out->numShadowDraws      = s_vk.numShadowDraws;
+    out->numShadowEntities   = s_vk.numShadowEntities;
+    out->gpuTotalMs          = s_vk.gpuTotalMs;
+    for (i = 0; i < VK_GPU_PASS_COUNT; i++) {
+        out->passes[i].name   = s_passNames[i];
+        out->passes[i].lastMs = s_vk.gpuPassLastMs[i];
+        out->passes[i].avgMs  = s_vk.gpuPassAvgMs[i];
+        out->passes[i].maxMs  = s_vk.gpuPassMaxMs[i];
+        out->passes[i].active = s_vk.gpuPassActive[i];
+        if (i >= VK_GPU_PASS_AUTO_EXPOSURE && i <= VK_GPU_PASS_FINAL_CAS && s_vk.gpuPassActive[i]) {
+            out->postTotalMs += s_vk.gpuPassAvgMs[i];
+        }
+    }
+    n = s_vk.gpuHistCount;
+    if (n > 128) n = 128;
+    start = (s_vk.gpuHistHead - n + 128) % 128;
+    out->histCount = n;
+    for (i = 0; i < n; i++) {
+        out->histMs[i] = s_vk.gpuHistMs[(start + i) % 128];
+    }
+}
+
+void VK_ResetGpuDiagnostics(void) {
+    memset(s_vk.gpuPassAvgMs, 0, sizeof(s_vk.gpuPassAvgMs));
+    memset(s_vk.gpuPassMaxMs, 0, sizeof(s_vk.gpuPassMaxMs));
+    s_vk.gpuHistHead  = 0;
+    s_vk.gpuHistCount = 0;
 }

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "q_shared.h"
 #include "qcommon.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include "unzip.h"
 #include "../sofia/sofia_config.h"
 #if USE_SOFIA_PK3CACHE
@@ -2129,6 +2130,7 @@ long FS_ReadFileEx( const char *qpath, void **buffer, qboolean quiet ) {
 	}
 
 	// look for it in the filesystem or pack files
+	int64_t ioStartNs = (buffer && Com_SofiaProfiler_IsEnabled()) ? Com_SofiaProfiler_NowNs() : 0;
 	len = FS_FOpenFileRead( qpath, &h, qfalse, qtrue );
 	if ( h == 0 ) {
 		if ( buffer ) {
@@ -2160,11 +2162,21 @@ long FS_ReadFileEx( const char *qpath, void **buffer, qboolean quiet ) {
 	buf = (byte*)Hunk_AllocateTempMemory(len+1);
 	*buffer = buf;
 
+	qboolean fromPk3 = fsh[h].zipFile;
 	FS_Read (buf, len, h);
 
 	// guarantee that it will have a trailing 0 for string operations
 	buf[len] = 0;
 	FS_FCloseFile( h );
+
+	if ( ioStartNs > 0 && len > 0 ) {
+		int64_t elapsedNs = Com_SofiaProfiler_NowNs() - ioStartNs;
+		Com_SofiaProfiler_RecordStorageRead(
+			elapsedNs > 0 ? (uint32_t)( elapsedNs / 1000LL ) : 1u,
+			(uint32_t)len,
+			fromPk3,
+			qpath );
+	}
 
 	// if we are journalling and it is a config file, write it to the journal file
 	if ( isConfig && com_journal && com_journal->integer == 1 ) {

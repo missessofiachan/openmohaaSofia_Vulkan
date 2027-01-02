@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cl_scrn.c -- master for refresh, status bar, console, chat, notify, etc
 
 #include "client.h"
+#include "../sofia/qcommon/com_sofia_profiler.h"
 #include "cl_ui.h"
 
 qboolean	scr_initialized;		// ready to draw
@@ -503,12 +504,14 @@ void SCR_SimpleUpdateScreen( void ) {
 		UpdateStereoSide( STEREO_CENTER );
 	}
 
+	SOFIA_PROF_BEGIN( SOFIA_PROF_RENDER_ENDFRAME );
 	if( com_speeds->integer ) {
 		re.EndFrame( &time_frontend, &time_backend );
 	}
 	else {
 		re.EndFrame( NULL, NULL );
 	}
+	SOFIA_PROF_END( SOFIA_PROF_RENDER_ENDFRAME );
 }
 
 /*

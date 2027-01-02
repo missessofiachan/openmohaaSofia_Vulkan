@@ -8,6 +8,7 @@
 #include <time.h>
 #ifdef __linux__
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 static cvar_t *sofia_profiler = NULL;
@@ -383,13 +384,26 @@ void Com_SofiaProfiler_EndFrame( int frameNumber ) {
 			s_prevMajFlt = ru.ru_majflt;
 			s_havePrevRusage = qtrue;
 			if ( ru.ru_maxrss > 0 ) {
+				hunkRemainingKb = (int32_t)ru.ru_maxrss;
 				rssKb = (uint32_t)ru.ru_maxrss;
+			}
+		}
+		{
+			FILE *sm = fopen( "/proc/self/statm", "r" );
+			if ( sm ) {
+				unsigned long vmPages = 0, rssPages = 0;
+				if ( fscanf( sm, "%lu %lu", &vmPages, &rssPages ) == 2 ) {
+					long pgSz = sysconf( _SC_PAGESIZE );
+					if ( pgSz > 0 ) {
+						rssKb = (uint32_t)( ( rssPages * (unsigned long)pgSz ) / 1024UL );
+					}
+				}
+				fclose( sm );
 			}
 		}
 	}
 #endif
 
-	hunkRemainingKb = 0;
 	SofiaProf_RecordMemory( &s_profState, minFltDelta, majFltDelta, rssKb, hunkRemainingKb );
 
 	mapName = Cvar_VariableString( "mapname" );
@@ -549,6 +563,114 @@ void Com_SofiaProfiler_RecordStorageRead( uint32_t durationUs, uint32_t bytes, q
 		bytes,
 		fromPk3 ? 1 : 0,
 		filename );
+}
+
+qboolean Com_SofiaProfiler_GetSnapshot( void *outSnap, int snapSize ) {
+	sofiaProfSnapshot_t *dst = (sofiaProfSnapshot_t *)outSnap;
+	sofiaProfZoneStats_t frameStats;
+	sofiaProfSystemStats_t sysStats;
+	int i, n, start;
+
+	if ( !dst || snapSize != (int)sizeof( sofiaProfSnapshot_t ) ) {
+		return qfalse;
+	}
+	memset( dst, 0, sizeof( *dst ) );
+	dst->enabled          = Com_SofiaProfiler_IsEnabled() ? 1 : 0;
+	dst->historyCount     = s_profState.historyCount;
+	dst->zoneCount        = SOFIA_PROF_ZONE_COUNT;
+	dst->totalStalls      = s_profState.totalStalls;
+	dst->totalFileEvents  = s_profState.totalFileEvents;
+	dst->audioDrops       = s_audioDropCounter ? s_audioDropCounter() : 0;
+	dst->stallThresholdMs = sofia_profiler_stall_ms ? sofia_profiler_stall_ms->value : 16.6f;
+
+	if ( s_profState.historyCount <= 0 ) {
+		for ( i = 0; i < SOFIA_PROF_ZONE_COUNT; i++ ) {
+			dst->zones[i].name = SofiaProf_ZoneName( i );
+		}
+		return qtrue;
+	}
+
+	SofiaProf_ComputeZoneStats( &s_profState, SOFIA_PROF_FRAME, &frameStats );
+	SofiaProf_ComputeSystemStats( &s_profState, &sysStats );
+
+	dst->avgFps           = (float)sysStats.avgFps;
+	dst->low1Fps          = (float)sysStats.low1Fps;
+	dst->low01Fps         = (float)sysStats.low01Fps;
+	dst->wallAvgMs        = (float)sysStats.wallAvgMs;
+	dst->wallP99Ms        = (float)sysStats.wallP99Ms;
+	dst->wallMaxMs        = (float)sysStats.wallMaxMs;
+	dst->gpuAvgMs         = (float)sysStats.gpuAvgMs;
+	dst->gpuP95Ms         = (float)sysStats.gpuP95Ms;
+	dst->gpuP99Ms         = (float)sysStats.gpuP99Ms;
+	dst->gpuMaxMs         = (float)sysStats.gpuMaxMs;
+	dst->latestRssMb      = (float)sysStats.latestRssMb;
+	dst->latestHunkFreeMb = (float)sysStats.latestHunkFreeMb;
+	dst->minFltAvg        = (float)sysStats.minFltAvg;
+	dst->majFltTotal      = sysStats.majFltTotal;
+	dst->ioAvgKb          = (float)sysStats.ioAvgKb;
+	dst->ioMaxKb          = (float)sysStats.ioMaxKb;
+	dst->ioAvgCalls       = (float)sysStats.ioAvgCalls;
+
+	for ( i = 0; i < SOFIA_PROF_ZONE_COUNT; i++ ) {
+		sofiaProfZoneStats_t st;
+		SofiaProf_ComputeZoneStats( &s_profState, i, &st );
+		dst->zones[i].name     = SofiaProf_ZoneName( i );
+		dst->zones[i].avgMs    = (float)st.avgMs;
+		dst->zones[i].p95Ms    = (float)st.p95Ms;
+		dst->zones[i].p99Ms    = (float)st.p99Ms;
+		dst->zones[i].maxMs    = (float)st.maxMs;
+		dst->zones[i].avgCalls = (float)st.avgCalls;
+		dst->zones[i].pctFrame = ( frameStats.avgMs > 0.0 )
+			? (float)( ( st.avgMs / frameStats.avgMs ) * 100.0 )
+			: 0.0f;
+	}
+
+	n = s_profState.historyCount;
+	if ( n > SOFIA_PROF_SNAPSHOT_HIST ) {
+		n = SOFIA_PROF_SNAPSHOT_HIST;
+	}
+	start = ( s_profState.historyHead - n + SOFIA_PROF_HISTORY_FRAMES ) % SOFIA_PROF_HISTORY_FRAMES;
+	dst->frameHistCount = n;
+	for ( i = 0; i < n; i++ ) {
+		int idx = ( start + i ) % SOFIA_PROF_HISTORY_FRAMES;
+		dst->frameHistMs[i] = (float)s_profState.history[idx].wallUs * 0.001f;
+	}
+
+	n = s_profState.stallCount;
+	if ( n > SOFIA_PROF_SNAPSHOT_STALLS ) {
+		n = SOFIA_PROF_SNAPSHOT_STALLS;
+	}
+	dst->stallCount = n;
+	for ( i = 0; i < n; i++ ) {
+		int idx = ( s_profState.stallHead - 1 - i + SOFIA_PROF_MAX_STALLS ) % SOFIA_PROF_MAX_STALLS;
+		const sofiaProfStallRecord_t *rec = &s_profState.stallRing[idx];
+		dst->stalls[i].frameNumber   = rec->frameNumber;
+		dst->stalls[i].totalMs       = (float)rec->totalUs * 0.001f;
+		dst->stalls[i].gpuMs         = (float)rec->sample.gpuUs * 0.001f;
+		dst->stalls[i].ioKb          = (float)rec->sample.storageReadBytes / 1024.0f;
+		dst->stalls[i].slowestFileMs = (float)rec->sample.slowestFileUs * 0.001f;
+		dst->stalls[i].majFlt        = rec->sample.pageFaultsMajor;
+		dst->stalls[i].cause         = SofiaProf_ClassifyStall( rec );
+		Q_strncpyz( dst->stalls[i].mapName, rec->mapName, sizeof( dst->stalls[i].mapName ) );
+		Q_strncpyz( dst->stalls[i].slowestFile, rec->sample.slowestFile, sizeof( dst->stalls[i].slowestFile ) );
+	}
+
+	n = s_profState.fileEventCount;
+	if ( n > SOFIA_PROF_SNAPSHOT_FILES ) {
+		n = SOFIA_PROF_SNAPSHOT_FILES;
+	}
+	dst->fileEventCount = n;
+	for ( i = 0; i < n; i++ ) {
+		int idx = ( s_profState.fileEventHead - 1 - i + SOFIA_PROF_MAX_FILE_EVENTS ) % SOFIA_PROF_MAX_FILE_EVENTS;
+		const sofiaProfFileEvent_t *ev = &s_profState.fileEvents[idx];
+		dst->fileEvents[i].frameNumber = ev->frameNumber;
+		dst->fileEvents[i].durationMs  = (float)ev->durationUs * 0.001f;
+		dst->fileEvents[i].sizeKb      = (float)ev->bytes / 1024.0f;
+		dst->fileEvents[i].fromPk3     = ev->fromPk3;
+		Q_strncpyz( dst->fileEvents[i].filename, ev->filename, sizeof( dst->fileEvents[i].filename ) );
+	}
+
+	return qtrue;
 }
 
 #else

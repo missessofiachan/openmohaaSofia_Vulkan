@@ -293,6 +293,7 @@ typedef struct {
     void        (*CG_EndTiki)(dtiki_t* tiki);
     void        (*SetPerformanceCounters)(int totalTris, int totalVerts, int totalTexels, int worldTris, int worldVerts, int characterLights);
     void        (*SofiaProfiler_RecordGpuNs)(int64_t gpuNs);
+    qboolean    (*SofiaProfiler_GetSnapshot)(void *outSnap, int snapSize);
 
     debugline_t** DebugLines;
     int* numDebugLines;

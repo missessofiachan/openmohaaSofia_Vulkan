@@ -2818,7 +2818,9 @@ void CL_Frame ( int msec ) {
 	CL_CheckTimeout();
 
 	// send intentions now
+	SOFIA_PROF_BEGIN( SOFIA_PROF_CL_SENDCMD );
 	CL_SendCmd();
+	SOFIA_PROF_END( SOFIA_PROF_CL_SENDCMD );
 
 	// resend a connection request if necessary
 	CL_CheckForResend();
@@ -2840,10 +2842,14 @@ void CL_Frame ( int msec ) {
     CL_UpdateMouse();
 
 	// update the screen
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SCR_UPDATE );
 	SCR_UpdateScreen();
+	SOFIA_PROF_END( SOFIA_PROF_SCR_UPDATE );
 
 	// update audio
+	SOFIA_PROF_BEGIN( SOFIA_PROF_AUDIO );
 	S_Update();
+	SOFIA_PROF_END( SOFIA_PROF_AUDIO );
 
 	// advance local effects for next frame
 	SCR_RunCinematic();
@@ -3282,6 +3288,7 @@ void CL_InitRef( void ) {
 	ri.CG_EndTiki = CL_CG_EndTiki;
 	ri.SetPerformanceCounters = CL_RefSetPerformanceCounters;
 	ri.SofiaProfiler_RecordGpuNs = Com_SofiaProfiler_RecordGpuNs;
+	ri.SofiaProfiler_GetSnapshot = Com_SofiaProfiler_GetSnapshot;
 
     ri.DebugLines = &DebugLines;
     ri.numDebugLines = &numDebugLines;

@@ -2418,7 +2418,9 @@ void Com_Frame( void ) {
     IN_Frame();
 
     lastTime = com_frameTime;
+    SOFIA_PROF_BEGIN( SOFIA_PROF_EVENTS );
     com_frameTime = Com_EventLoop();
+    SOFIA_PROF_END( SOFIA_PROF_EVENTS );
 
     msec = com_frameTime - lastTime;
 
@@ -2451,7 +2453,9 @@ void Com_Frame( void ) {
         timeBeforeServer = Sys_Milliseconds();
     }
 
+	SOFIA_PROF_BEGIN( SOFIA_PROF_SV_FRAME );
 	SV_Frame( msec );
+	SOFIA_PROF_END( SOFIA_PROF_SV_FRAME );
 
 	// if "dedicated" has been modified, start up
 	// or shut down the client system.
@@ -2483,7 +2487,9 @@ void Com_Frame( void ) {
 	if ( com_speeds->integer ) {
 		timeBeforeEvents = Sys_Milliseconds ();
 	}
+	SOFIA_PROF_BEGIN( SOFIA_PROF_EVENTS );
 	Com_EventLoop();
+	SOFIA_PROF_END( SOFIA_PROF_EVENTS );
 	if (CL_FinishedIntro()) {
 		Cbuf_Execute(msec);
 	}
@@ -2496,7 +2502,9 @@ void Com_Frame( void ) {
 		timeBeforeClient = Sys_Milliseconds ();
 	}
 
+	SOFIA_PROF_BEGIN( SOFIA_PROF_CL_FRAME );
 	CL_Frame( msec );
+	SOFIA_PROF_END( SOFIA_PROF_CL_FRAME );
 
 	if ( com_speeds->integer ) {
 		timeAfter = Sys_Milliseconds ();
@@ -2510,7 +2518,9 @@ void Com_Frame( void ) {
 #endif
 
 
+	SOFIA_PROF_BEGIN( SOFIA_PROF_NET_FLUSH );
 	NET_FlushPacketQueue();
+	SOFIA_PROF_END( SOFIA_PROF_NET_FLUSH );
 
 	//
 	// report timing information
