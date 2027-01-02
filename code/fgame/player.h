@@ -362,6 +362,7 @@ public:
     float m_fSofiaSlideSprintGrace;
     bool  m_bSofiaWasCrouching;
     Vector m_vSofiaSlideDir;
+    float  m_fSofiaSlideStartSpeed;
     bool  m_bHasJumped;
     float m_fLastInvulnerableTime;
     int   m_iInvulnerableTimeRemaining;

@@ -2194,6 +2194,7 @@ Player::Player()
     m_fSofiaSlideSprintGrace = 0.0f;
     m_bSofiaWasCrouching    = false;
     m_vSofiaSlideDir         = vec_zero;
+    m_fSofiaSlideStartSpeed  = 0.0f;
     m_bHasJumped      = false;
 
     m_fLastInvulnerableTime      = 0;
@@ -4104,22 +4105,40 @@ void Player::ClientMove(usercmd_t *ucmd)
         Weapon *pWeap;
         const bool isSliding = (g_sofiaSprint && g_sofiaSprint->integer && g_sofiaSlide && g_sofiaSlide->integer
                                 && m_fSofiaSlideTime > 0.0f && movetype == MOVETYPE_WALK);
+        float slideTargetSpeed = 0.0f;
 
         if (isSliding) {
             const float slideDur =
                 (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
-            float t = 1.0f - (m_fSofiaSlideTime / slideDur);
-            if (t < 0.0f) {
-                t = 0.0f;
-            } else if (t > 1.0f) {
+            float elapsed = slideDur - m_fSofiaSlideTime;
+            if (elapsed < 0.0f) {
+                elapsed = 0.0f;
+            }
+            float rampIn = elapsed / 0.08f;
+            if (rampIn > 1.0f) {
+                rampIn = 1.0f;
+            }
+            const float rampEase  = rampIn * rampIn * (3.0f - 2.0f * rampIn);
+            float       t         = elapsed / slideDur;
+            if (t > 1.0f) {
                 t = 1.0f;
             }
-            const float ease       = 1.0f - t * t;
+            const float decayEase  = 0.5f * (1.0f + cosf((float)M_PI * t));
             const float slideStart = sv_runspeed->value * (g_sofiaSlideSpeedMult ? g_sofiaSlideSpeedMult->value : 1.75f);
             const float crouchEnd  = sv_runspeed->value * sv_crouchspeedmult->value;
-            const float slideSpeed = crouchEnd + (slideStart - crouchEnd) * ease;
-            client->ps.speed       = (int)slideSpeed;
-            client->ps.pm_flags |= PMF_DUCKED | PMF_NO_PREDICTION;
+            const float curveSpeed = crouchEnd + (slideStart - crouchEnd) * decayEase;
+            slideTargetSpeed       = m_fSofiaSlideStartSpeed + (curveSpeed - m_fSofiaSlideStartSpeed) * rampEase;
+
+            float cmdScaleComp = 1.0f;
+            if (ucmd->upmove < 0) {
+                const float horizSq = (float)(ucmd->forwardmove * ucmd->forwardmove + ucmd->rightmove * ucmd->rightmove);
+                if (horizSq > 0.0f) {
+                    const float totalSq = horizSq + (float)(ucmd->upmove * ucmd->upmove);
+                    cmdScaleComp        = sqrtf(totalSq / horizSq);
+                }
+            }
+            client->ps.speed = (int)(slideTargetSpeed * cmdScaleComp);
+            client->ps.pm_flags |= PMF_DUCKED;
         } else {
             if (last_ucmd.buttons & BUTTON_RUN) {
                 client->ps.speed = GetRunSpeed();
@@ -4164,39 +4183,48 @@ void Player::ClientMove(usercmd_t *ucmd)
 
         const bool applySlideVel = (g_sofiaSprint && g_sofiaSprint->integer && g_sofiaSlide && g_sofiaSlide->integer
                                     && m_fSofiaSlideTime > 0.0f && groundentity && movetype == MOVETYPE_WALK);
-        float      slideTargetSpeed = 0.0f;
-        usercmd_t slideCmd;
-        usercmd_t *moveCmd = ucmd;
+        float      slideVelTarget = 0.0f;
         if (applySlideVel) {
             const float slideDur =
                 (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
-            float t = 1.0f - (m_fSofiaSlideTime / slideDur);
-            if (t < 0.0f) {
-                t = 0.0f;
-            } else if (t > 1.0f) {
+            float elapsed = slideDur - m_fSofiaSlideTime;
+            if (elapsed < 0.0f) {
+                elapsed = 0.0f;
+            }
+            float rampIn = elapsed / 0.08f;
+            if (rampIn > 1.0f) {
+                rampIn = 1.0f;
+            }
+            const float rampEase  = rampIn * rampIn * (3.0f - 2.0f * rampIn);
+            float       t         = elapsed / slideDur;
+            if (t > 1.0f) {
                 t = 1.0f;
             }
-            const float ease       = 1.0f - t * t;
+            const float decayEase  = 0.5f * (1.0f + cosf((float)M_PI * t));
             const float slideStart = sv_runspeed->value * (g_sofiaSlideSpeedMult ? g_sofiaSlideSpeedMult->value : 1.75f);
             const float crouchEnd  = sv_runspeed->value * sv_crouchspeedmult->value;
-            slideTargetSpeed       = crouchEnd + (slideStart - crouchEnd) * ease;
-            velocity.x             = m_vSofiaSlideDir.x * slideTargetSpeed;
-            velocity.y             = m_vSofiaSlideDir.y * slideTargetSpeed;
-            slideCmd               = *ucmd;
-            slideCmd.upmove        = 0;
-            slideCmd.forwardmove   = 127;
-            slideCmd.rightmove     = 0;
-            moveCmd                = &slideCmd;
+            const float curveSpeed = crouchEnd + (slideStart - crouchEnd) * decayEase;
+            slideVelTarget         = m_fSofiaSlideStartSpeed + (curveSpeed - m_fSofiaSlideStartSpeed) * rampEase;
+
+            int slideMsec = ucmd->serverTime - client->ps.commandTime;
+            if (slideMsec < 1) {
+                slideMsec = 1;
+            } else if (slideMsec > 200) {
+                slideMsec = 200;
+            }
+            const float blend = 1.0f - expf(-((float)slideMsec * 0.001f) * 14.0f);
+            velocity.x += (m_vSofiaSlideDir.x * slideVelTarget - velocity.x) * blend;
+            velocity.y += (m_vSofiaSlideDir.y * slideVelTarget - velocity.y) * blend;
         }
 
-        SetMoveInfo(&pm, moveCmd);
+        SetMoveInfo(&pm, ucmd);
         Pmove(&pm);
         GetMoveInfo(&pm);
 
         if (applySlideVel) {
             const float slideDur =
                 (g_sofiaSlideDuration && g_sofiaSlideDuration->value > 0.1f) ? g_sofiaSlideDuration->value : 0.75f;
-            if ((slideDur - m_fSofiaSlideTime) > 0.08f && velocity.lengthXY() < slideTargetSpeed * 0.35f) {
+            if ((slideDur - m_fSofiaSlideTime) > 0.08f && velocity.lengthXY() < slideVelTarget * 0.35f) {
                 m_fSofiaSlideTime = 0.0f;
             }
         }
@@ -12167,6 +12195,10 @@ void Player::TickSprint(float dt)
             }
             slideDir.normalize();
             m_vSofiaSlideDir         = slideDir;
+            m_fSofiaSlideStartSpeed  = velocity.lengthXY();
+            if (m_fSofiaSlideStartSpeed < sv_runspeed->value) {
+                m_fSofiaSlideStartSpeed = sv_runspeed->value;
+            }
             m_fSofiaSlideTime        = slideDur;
             m_fSofiaSlideCooldown    = (g_sofiaSlideCooldown && g_sofiaSlideCooldown->value >= 0.0f) ? g_sofiaSlideCooldown->value : 0.6f;
             m_fSofiaSlideSprintGrace = 0.0f;
@@ -12186,6 +12218,17 @@ void Player::TickSprint(float dt)
                 || deadflag || (!crouchDown && elapsed >= 0.15f)) {
                 m_fSofiaSlideTime = 0.0f;
             } else {
+                const float  yawRad = DEG2RAD(v_angle.y);
+                const Vector lookDir(cosf(yawRad), sinf(yawRad), 0.0f);
+                float        steer = dt * 2.5f;
+                if (steer > 1.0f) {
+                    steer = 1.0f;
+                }
+                m_vSofiaSlideDir = m_vSofiaSlideDir * (1.0f - steer) + lookDir * steer;
+                if (m_vSofiaSlideDir.length() > 0.001f) {
+                    m_vSofiaSlideDir.normalize();
+                }
+
                 m_fSofiaSlideTime -= dt;
                 if (m_fSofiaSlideTime < 0.0f) {
                     m_fSofiaSlideTime = 0.0f;
@@ -12251,6 +12294,7 @@ void Player::TickSprint(float dt)
     m_fSofiaSlideSprintGrace = 0.0f;
     m_bSofiaWasCrouching    = false;
     m_vSofiaSlideDir         = vec_zero;
+    m_fSofiaSlideStartSpeed  = 0.0f;
     }
 
     if (last_ucmd.rightmove || last_ucmd.upmove) {
@@ -12264,6 +12308,7 @@ void Player::TickSprint(float dt)
     m_fSofiaSlideSprintGrace = 0.0f;
     m_bSofiaWasCrouching    = false;
     m_vSofiaSlideDir         = vec_zero;
+    m_fSofiaSlideStartSpeed  = 0.0f;
     }
 }
 
