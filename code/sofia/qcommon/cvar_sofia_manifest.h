@@ -21,6 +21,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "cl_renderer",          "vulkan", CVAR_ARCHIVE | CVAR_LATCH, "Renderer backend (vulkan / opengl1)" },
 #if USE_SOFIA_QOL
     { "com_microFramePacing", "1", CVAR_ARCHIVE, "0/1: Microsecond hybrid frame pacing" },
+    { "com_maxfps",           "85", CVAR_ARCHIVE, "0=uncapped, 1-1000: FPS limit (e.g. 142 for 144Hz G-Sync)" },
 #endif
 #if USE_SOFIA_PROFILER
     { "sofia_profiler",       "1", CVAR_ARCHIVE, "0/1: Lightweight frame/GPU/stall profiler (sofia_prof, sofia_stalls, sofia_prof_dump)" },

@@ -324,6 +324,30 @@ static void SofiaImgui_DrawSettingsTab(void)
                 snprintf(buf, sizeof(buf), "%d", v);
                 ri.Cvar_Set(e->name, buf);
             }
+        } else if (!strcmp(e->name, "com_maxfps")) {
+            cvar_t *cv = ri.Cvar_Get(e->name, e->defaultValue, 0);
+            int fpsVal = cv ? cv->integer : 85;
+            if (fpsVal < 0) fpsVal = 0;
+            if (fpsVal > 1000) fpsVal = 1000;
+            ImGui::SetNextItemWidth(220.0f);
+            if (ImGui::SliderInt("com_maxfps", &fpsVal, 0, 1000, fpsVal == 0 ? "Uncapped (0)" : "%d FPS")) {
+                char buf[16];
+                snprintf(buf, sizeof(buf), "%d", fpsVal);
+                ri.Cvar_Set(e->name, buf);
+            }
+            ImGui::Indent(12.0f);
+            if (ImGui::SmallButton("Uncapped")) { ri.Cvar_Set(e->name, "0"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("60")) { ri.Cvar_Set(e->name, "60"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("120")) { ri.Cvar_Set(e->name, "120"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("142 (G-Sync)")) { ri.Cvar_Set(e->name, "142"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("237")) { ri.Cvar_Set(e->name, "237"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("1000")) { ri.Cvar_Set(e->name, "1000"); }
+            ImGui::Unindent(12.0f);
         } else if (!strcmp(e->name, "g_sofiaReloadCancel")) {
             cvar_t *cv = ri.Cvar_Get(e->name, e->defaultValue, 0);
             int val = cv ? cv->integer : 1;
