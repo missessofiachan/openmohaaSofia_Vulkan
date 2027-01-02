@@ -70,6 +70,7 @@ All post-processing, lighting, and shadow passes are written in **Slang** (`code
 - **Discord Rich Presence (`cl_sofiaDiscordRPC 1`):** Off-thread IPC showing expansion (`Allied Assault` / `Spearhead` / `Breakthrough`), mission name, difficulty, and HP %.
 - **World-Space Overlay (`cg_sofiaObjectiveOverlay 1`, `cg_sofiaNavOverlay 1`):** Projects active objectives (using exact localized HUD names from `CS_OBJECTIVES`) and `ENTRY`/`EXIT` navigation markers into 2D screen space with distance, scale, alpha, focus-only, offscreen dots, and optional LOS filtering (`cg_sofiaOverlayMaxDist`, `cg_sofiaOverlayScale`, `cg_sofiaOverlayAlpha`, `cg_sofiaOverlayFocusOnly`, `cg_sofiaOverlayShowDist`, `cg_sofiaOverlayOffscreen`, `cg_sofiaOverlayLOS`).
 - **Configurable Health:** Optional full or segmented regeneration (`g_sofiaHealthRegen`) and 200% pickup overheal (`g_sofiaOverheal`), with independent `g_sofiaHealthSP` / `g_sofiaHealthMP` switches, tuning, optional feedback, and `sofia_health_preset` profiles. Regeneration and overheal default off; see [health settings](docs/SOFIA_CVARS.md#health).
+- **Sofia Sprint & Stamina (`g_sofiaSprint 1`, `cl_sofiaShiftSprint 1`):** Replaces vanilla auto-sprint with Shift-to-sprint (`g_sofiaSprintMult 1.4`), a `20 s` stamina pool (`g_sofiaStaminaMax`), configurable sprint/jump drain (`g_sofiaStaminaDrain 1.0`, `g_sofiaStaminaJumpCost 2.0`), `0.5/s` regen (`1.5×` when still or crouching, `g_sofiaStaminaRegen`), and an auto-hiding HUD stamina bar (`cg_sofiaStaminaBar 1`).
 - **Historical WWII Weapon Names:** The HUD and Discord share recognizable historical designations (e.g. `Maschinenpistole 40 (MP 40)` and `Sturmgewehr 44 (StG 44)`) across Allied Assault, Spearhead, and Breakthrough without changing `CS_WEAPONS`. Unrecognized HUD names retain their original game text.
 
 ### Sofia AI (Single-Player & Multiplayer)
@@ -90,6 +91,8 @@ Sofia AI adds aim smoothing, perception and memory, weapon tactics, stuck recove
 | `g_sofiaDynamicScripting` / `g_sofiaDirector` | `1` / `1` | Adaptive 4-playbook weighting and combat pacing (`BUILD_UP` / `PEAK` / `RELAX`). |
 | `g_sofiaMorale` / `g_sofiaRoomPlanner` | `1` / `1` | Morale/shock hysteresis and doorway/portal tactical room planner. |
 | `g_sofiaAiTelemetry` | `0` | Ring buffer and periodic JSONL AI telemetry snapshots. |
+| `g_airespawn` / `g_airespawn_time` | `0` / `15` | Enemy respawn count (`0` off, `N` times, `-1` infinite) and delay in seconds. |
+| `g_reinforce_mult` | `1` | Enemy spawn multiplier (`1` normal, `2` double, `3` triple, max `+6` clones). |
 
 `g_sofiaAiReactionMs` and `g_sofiaAiMemoryMs` tune reaction delay and memory. Grenade use is conditional: for example, MP bots need a suitable grenade and target, safe distance, and a clear enough friendly-fire path; enabling the CVar does not give them grenades or guarantee a throw.
 
