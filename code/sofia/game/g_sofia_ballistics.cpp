@@ -25,6 +25,9 @@ typedef struct {
     float           muzzleSpeed;
     float           gravityScale;
     float           dragCoeff;
+    float           distTraveled;
+    float           falloffStartDist;
+    float           falloffEndDist;
     float           minDamageRatio;
     float           penetrationPower;
     float           damage;
@@ -337,6 +340,9 @@ qboolean G_SofiaBallistics_FireBullet(
         b->muzzleSpeed      = prof.muzzleSpeed;
         b->gravityScale     = prof.gravityScale;
         b->dragCoeff        = prof.dragCoeff;
+        b->distTraveled     = 0.0f;
+        b->falloffStartDist = prof.falloffStartDist;
+        b->falloffEndDist   = prof.falloffEndDist;
         b->minDamageRatio   = prof.minDamageRatio;
         b->penetrationPower = prof.penetrationPower;
         b->damage           = damage;
@@ -396,6 +402,7 @@ void G_SofiaBallistics_Tick(void)
         for (i = 0; i < SOFIA_MAX_BULLETS; i++) {
             sofiaBullet_t *b = &s_bullets[i];
             float          nextPos[3];
+            float          stepDx, stepDy, stepDz, stepDist, hitDist;
             trace_t        tr;
             Entity        *skipEnt;
             Entity        *ownerEnt;
@@ -412,6 +419,11 @@ void G_SofiaBallistics_Tick(void)
             SofiaBallistics_Step(
                 b->pos, b->vel, stepDt, grav, b->gravityScale, b->dragCoeff, nextPos
             );
+
+            stepDx   = nextPos[0] - b->pos[0];
+            stepDy   = nextPos[1] - b->pos[1];
+            stepDz   = nextPos[2] - b->pos[2];
+            stepDist = sqrtf(stepDx * stepDx + stepDy * stepDy + stepDz * stepDz);
 
             skipEnt = (b->skipEntNum >= 0 && b->skipEntNum < MAX_GENTITIES) ? G_GetEntity(b->skipEntNum) : NULL;
             tr      = G_Trace(
@@ -438,19 +450,22 @@ void G_SofiaBallistics_Tick(void)
                     }
                     gi.MSG_EndCGM();
                 }
+                b->distTraveled += stepDist;
                 b->pos[0] = nextPos[0];
                 b->pos[1] = nextPos[1];
                 b->pos[2] = nextPos[2];
                 continue;
             }
 
+            hitDist  = b->distTraveled + stepDist * tr.fraction;
             ownerEnt = b->owner ? (Entity *)b->owner : world;
             hitEnt   = tr.ent ? tr.ent->entity : NULL;
 
             if (hitEnt && hitEnt != world && hitEnt != ownerEnt) {
                 const int hitEntNum = hitEnt->entnum;
-                float curSpeed = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
-                float dmgScale = SofiaBallistics_DamageScale(curSpeed, b->muzzleSpeed, b->minDamageRatio);
+                float dmgScale = SofiaBallistics_DistanceDamageScale(
+                    hitDist, b->falloffStartDist, b->falloffEndDist, b->minDamageRatio
+                );
                 float hitDmg   = b->damage * dmgScale;
                 Vector shotDir(b->vel[0], b->vel[1], b->vel[2]);
                 shotDir.normalize();
@@ -467,8 +482,9 @@ void G_SofiaBallistics_Tick(void)
                 }
 
                 G_SofiaBallistics_EmitImpactCGM(&tr, hitEnt, b->bulletlarge, bulletbits);
-                if (SofiaBallistics_ContinuePastShootableTrigger(tr.contents, tr.endpos, b->vel, b->pos)) {
-                    b->skipEntNum = hitEntNum;
+                if (SofiaBallistics_ContinuePastThinHit(tr.contents, tr.surfaceFlags, tr.endpos, b->vel, b->pos)) {
+                    b->distTraveled = hitDist + 4.0f;
+                    b->skipEntNum   = hitEntNum;
                     continue;
                 }
                 b->active = qfalse;
@@ -476,6 +492,7 @@ void G_SofiaBallistics_Tick(void)
             }
 
             /* World / brush impact: check shallow-angle ricochet & material penetration */
+            b->distTraveled = hitDist;
             {
                 float curSpeed = sqrtf(b->vel[0] * b->vel[0] + b->vel[1] * b->vel[1] + b->vel[2] * b->vel[2]);
                 float shotDir[3];
@@ -507,35 +524,58 @@ void G_SofiaBallistics_Tick(void)
                         b->vel[0] = reflDir[0] * newSpeed;
                         b->vel[1] = reflDir[1] * newSpeed;
                         b->vel[2] = reflDir[2] * newSpeed;
-                        b->damage *= 0.65f;
+                        b->damage *= 0.70f;
                         continue;
                     }
                 }
 
-                if (penEnabled && b->penetrationsLeft > 0) {
-                    float maxDepth, speedMult, dmgMult;
-                    if (SofiaBallistics_EvalPenetration(
-                            tr.surfaceFlags, b->penetrationPower, curSpeed, &maxDepth, &speedMult, &dmgMult)) {
-                        float probeEnd[3];
-                        trace_t exitTr;
-                        probeEnd[0] = tr.endpos[0] + shotDir[0] * (maxDepth + 2.0f);
-                        probeEnd[1] = tr.endpos[1] + shotDir[1] * (maxDepth + 2.0f);
-                        probeEnd[2] = tr.endpos[2] + shotDir[2] * (maxDepth + 2.0f);
-                        exitTr      = G_Trace(
-                            Vector(probeEnd), vec_zero, vec_zero, Vector(tr.endpos),
-                            skipEnt, MASK_SHOT, false, "SofiaBallisticsPen", true
-                        );
-                        if (!exitTr.allsolid && exitTr.fraction < 1.0f) {
-                            G_SofiaBallistics_EmitImpactCGM(&exitTr, NULL, b->bulletlarge, bulletbits);
-                            b->penetrationsLeft--;
-                            b->pos[0] = exitTr.endpos[0] + shotDir[0] * 2.0f;
-                            b->pos[1] = exitTr.endpos[1] + shotDir[1] * 2.0f;
-                            b->pos[2] = exitTr.endpos[2] + shotDir[2] * 2.0f;
-                            b->vel[0] *= speedMult;
-                            b->vel[1] *= speedMult;
-                            b->vel[2] *= speedMult;
-                            b->damage *= dmgMult;
-                            continue;
+                {
+                    int isThinPass = (tr.surfaceFlags & (SURF_GLASS | SURF_FOLIAGE | SURF_PAPER | SURF_PUDDLE)) ? 1 : 0;
+                    int isGrill    = (tr.surfaceFlags & SURF_GRILL) ? 1 : 0;
+                    if (penEnabled && (b->penetrationsLeft > 0 || isThinPass)) {
+                        float maxDepth, speedMult, dmgMult;
+                        if (SofiaBallistics_EvalPenetration(
+                                tr.surfaceFlags, b->penetrationPower, curSpeed, &maxDepth, &speedMult, &dmgMult)) {
+                            float probeEnd[3];
+                            trace_t exitTr;
+                            probeEnd[0] = tr.endpos[0] + shotDir[0] * (maxDepth + 2.0f);
+                            probeEnd[1] = tr.endpos[1] + shotDir[1] * (maxDepth + 2.0f);
+                            probeEnd[2] = tr.endpos[2] + shotDir[2] * (maxDepth + 2.0f);
+                            exitTr      = G_Trace(
+                                Vector(probeEnd), vec_zero, vec_zero, Vector(tr.endpos),
+                                skipEnt, MASK_SHOT, false, "SofiaBallisticsPen", true
+                            );
+                            if (!exitTr.allsolid && exitTr.fraction < 1.0f) {
+                                float penDx = exitTr.endpos[0] - tr.endpos[0];
+                                float penDy = exitTr.endpos[1] - tr.endpos[1];
+                                float penDz = exitTr.endpos[2] - tr.endpos[2];
+                                G_SofiaBallistics_EmitImpactCGM(&exitTr, NULL, b->bulletlarge, bulletbits);
+                                if (!isThinPass) {
+                                    b->penetrationsLeft--;
+                                }
+                                b->distTraveled += sqrtf(penDx * penDx + penDy * penDy + penDz * penDz) + 2.0f;
+                                b->pos[0] = exitTr.endpos[0] + shotDir[0] * 2.0f;
+                                b->pos[1] = exitTr.endpos[1] + shotDir[1] * 2.0f;
+                                b->pos[2] = exitTr.endpos[2] + shotDir[2] * 2.0f;
+                                b->vel[0] *= speedMult;
+                                b->vel[1] *= speedMult;
+                                b->vel[2] *= speedMult;
+                                b->damage *= dmgMult;
+                                continue;
+                            } else if ((isThinPass || isGrill) && !exitTr.allsolid) {
+                                if (!isThinPass) {
+                                    b->penetrationsLeft--;
+                                }
+                                b->distTraveled += 4.0f;
+                                b->pos[0] = tr.endpos[0] + shotDir[0] * 4.0f;
+                                b->pos[1] = tr.endpos[1] + shotDir[1] * 4.0f;
+                                b->pos[2] = tr.endpos[2] + shotDir[2] * 4.0f;
+                                b->vel[0] *= speedMult;
+                                b->vel[1] *= speedMult;
+                                b->vel[2] *= speedMult;
+                                b->damage *= dmgMult;
+                                continue;
+                            }
                         }
                     }
                 }

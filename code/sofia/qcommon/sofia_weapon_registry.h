@@ -171,7 +171,10 @@ static inline sofiaWeaponId_t SofiaWeaponRegistry_ResolveId(const char *rawName)
         return SOFIA_WEAPON_NONE;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "kar98sniper") ||
-        SofiaWeaponRegistry_ContainsCI(rawName, "kar98 - sniper")) {
+        SofiaWeaponRegistry_ContainsCI(rawName, "kar98 - sniper") ||
+        ((SofiaWeaponRegistry_ContainsCI(rawName, "kar98") ||
+          SofiaWeaponRegistry_ContainsCI(rawName, "kar 98")) &&
+         SofiaWeaponRegistry_ContainsCI(rawName, "sniper"))) {
         return SOFIA_WEAPON_KAR98K_SNIPER;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "kar98_mortar") ||
@@ -180,8 +183,16 @@ static inline sofiaWeaponId_t SofiaWeaponRegistry_ResolveId(const char *rawName)
         return SOFIA_WEAPON_KAR98K;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "l42a1") ||
-        SofiaWeaponRegistry_ContainsCI(rawName, "no. 4 (t)")) {
+        SofiaWeaponRegistry_ContainsCI(rawName, "no. 4 (t)") ||
+        SofiaWeaponRegistry_ContainsCI(rawName, "no. 4(t)") ||
+        (SofiaWeaponRegistry_ContainsCI(rawName, "enfield") &&
+         SofiaWeaponRegistry_ContainsCI(rawName, "sniper"))) {
         return SOFIA_WEAPON_ENFIELD_SNIPER;
+    }
+    if (SofiaWeaponRegistry_ContainsCI(rawName, "beretta m38") ||
+        SofiaWeaponRegistry_ContainsCI(rawName, "beretta 38") ||
+        SofiaWeaponRegistry_ContainsCI(rawName, "beretta model 38")) {
+        return SOFIA_WEAPON_MOSCHETTO;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "mp44") ||
         SofiaWeaponRegistry_ContainsCI(rawName, "stg44") ||
@@ -236,8 +247,10 @@ static inline sofiaWeaponId_t SofiaWeaponRegistry_ResolveId(const char *rawName)
         return SOFIA_WEAPON_BERETTA_M1934;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "silencedpistol") ||
+        SofiaWeaponRegistry_ContainsCI(rawName, "silenced pistol") ||
         SofiaWeaponRegistry_ContainsCI(rawName, "histandard") ||
-        SofiaWeaponRegistry_ContainsCI(rawName, "hi-standard")) {
+        SofiaWeaponRegistry_ContainsCI(rawName, "hi-standard") ||
+        SofiaWeaponRegistry_ContainsCI(rawName, "high standard")) {
         return SOFIA_WEAPON_HISTANDARD_HDM;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "p38") ||
@@ -252,7 +265,8 @@ static inline sofiaWeaponId_t SofiaWeaponRegistry_ResolveId(const char *rawName)
     if (SofiaWeaponRegistry_ContainsCI(rawName, "sten")) {
         return SOFIA_WEAPON_STEN;
     }
-    if (SofiaWeaponRegistry_ContainsCI(rawName, "mp40")) {
+    if (SofiaWeaponRegistry_ContainsCI(rawName, "mp40") ||
+        SofiaWeaponRegistry_ContainsCI(rawName, "mp41")) {
         return SOFIA_WEAPON_MP40;
     }
     if (SofiaWeaponRegistry_ContainsCI(rawName, "moschetto")) {
@@ -294,7 +308,8 @@ static inline sofiaWeaponId_t SofiaWeaponRegistry_ResolveId(const char *rawName)
     if (SofiaWeaponRegistry_ContainsCI(rawName, "breda")) {
         return SOFIA_WEAPON_BREDA30;
     }
-    if (SofiaWeaponRegistry_ContainsCI(rawName, "vickers")) {
+    if (SofiaWeaponRegistry_ContainsCI(rawName, "vickers") ||
+        SofiaWeaponRegistry_ContainsTokenCI(rawName, "bren")) {
         return SOFIA_WEAPON_VICKERS_BERTHIER;
     }
     if (SofiaWeaponRegistry_ContainsTokenCI(rawName, "bar")) {

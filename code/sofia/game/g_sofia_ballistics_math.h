@@ -48,6 +48,9 @@ extern "C" {
 #ifndef SURF_PAPER
 #define SURF_PAPER 0x2000
 #endif
+#ifndef CONTENTS_WATER
+#define CONTENTS_WATER 0x0020
+#endif
 #ifndef CONTENTS_CLAYPIDGEON
 #define CONTENTS_CLAYPIDGEON 0x0080
 #endif
@@ -57,6 +60,24 @@ static inline int SofiaBallistics_ContinuePastShootableTrigger(
 {
     float speed;
     if (!(contents & CONTENTS_CLAYPIDGEON)) {
+        return 0;
+    }
+    speed = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
+    if (!(speed > 0.0f)) {
+        return 0;
+    }
+    nextPos[0] = impact[0] + velocity[0] * (4.0f / speed);
+    nextPos[1] = impact[1] + velocity[1] * (4.0f / speed);
+    nextPos[2] = impact[2] + velocity[2] * (4.0f / speed);
+    return 1;
+}
+
+static inline int SofiaBallistics_ContinuePastThinHit(
+    int contents, int surfaceFlags, const float impact[3], const float velocity[3], float nextPos[3])
+{
+    float speed;
+    if (!(contents & (CONTENTS_CLAYPIDGEON | CONTENTS_WATER)) &&
+        !(surfaceFlags & (SURF_GLASS | SURF_FOLIAGE | SURF_PAPER | SURF_PUDDLE))) {
         return 0;
     }
     speed = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
@@ -79,6 +100,8 @@ typedef struct {
     int   isSubsonic;
     int   pelletCount;
     float spreadScale;
+    float falloffStartDist;
+    float falloffEndDist;
     float minDamageRatio;
     float penetrationPower;
     float baseMoaRad;
@@ -98,6 +121,8 @@ static inline sofiaBallisticProfile_t SofiaBallistics_MakeProfile(
     int   isSubsonic,
     int   pelletCount,
     float spreadScale,
+    float falloffStartDist,
+    float falloffEndDist,
     float minDamageRatio,
     float penetrationPower,
     float baseMoaRad,
@@ -116,6 +141,8 @@ static inline sofiaBallisticProfile_t SofiaBallistics_MakeProfile(
     p.isSubsonic        = isSubsonic;
     p.pelletCount       = pelletCount;
     p.spreadScale       = spreadScale;
+    p.falloffStartDist  = falloffStartDist;
+    p.falloffEndDist    = falloffEndDist;
     p.minDamageRatio    = minDamageRatio;
     p.penetrationPower  = penetrationPower;
     p.baseMoaRad        = baseMoaRad;
@@ -131,88 +158,88 @@ static inline sofiaBallisticProfile_t SofiaBallistics_GetWeaponProfile(sofiaWeap
     switch (id) {
     /* --- Pistols & Revolvers --- */
     case SOFIA_WEAPON_WEBLEY:
-        return SofiaBallistics_MakeProfile(1, 3350.0f, 0.92f, 0.270f, 0.85f, 400.0f, 1, 1, 1.00f, 0.48f, 0.28f, 0.0045f, 0.32f, 0.022f, 3.8f, 0);
+        return SofiaBallistics_MakeProfile(1, 4200.0f, 0.68f, 0.200f, 1.05f, 550.0f, 1, 1, 1.00f, 750.0f, 2500.0f, 0.50f, 0.28f, 0.0045f, 0.32f, 0.022f, 3.8f, 0);
     case SOFIA_WEAPON_COLT45:
-        return SofiaBallistics_MakeProfile(1, 4450.0f, 0.85f, 0.250f, 0.90f, 450.0f, 1, 1, 1.00f, 0.50f, 0.32f, 0.0040f, 0.30f, 0.020f, 4.0f, 0);
+        return SofiaBallistics_MakeProfile(1, 4800.0f, 0.64f, 0.190f, 1.10f, 600.0f, 1, 1, 1.00f, 850.0f, 2700.0f, 0.52f, 0.32f, 0.0040f, 0.30f, 0.020f, 4.0f, 0);
     case SOFIA_WEAPON_NAGANT_REVOLVER:
-        return SofiaBallistics_MakeProfile(1, 4750.0f, 0.84f, 0.255f, 0.90f, 450.0f, 1, 1, 1.00f, 0.48f, 0.30f, 0.0040f, 0.28f, 0.019f, 4.0f, 0);
+        return SofiaBallistics_MakeProfile(1, 5000.0f, 0.62f, 0.190f, 1.10f, 600.0f, 1, 1, 1.00f, 850.0f, 2700.0f, 0.50f, 0.30f, 0.0040f, 0.28f, 0.019f, 4.0f, 0);
     case SOFIA_WEAPON_BERETTA_M1934:
-        return SofiaBallistics_MakeProfile(1, 5050.0f, 0.82f, 0.265f, 0.85f, 400.0f, 1, 1, 1.00f, 0.45f, 0.25f, 0.0042f, 0.26f, 0.018f, 4.2f, 0);
+        return SofiaBallistics_MakeProfile(1, 5200.0f, 0.62f, 0.200f, 1.05f, 550.0f, 1, 1, 1.00f, 750.0f, 2400.0f, 0.48f, 0.25f, 0.0042f, 0.26f, 0.018f, 4.2f, 0);
     case SOFIA_WEAPON_HISTANDARD_HDM:
-        return SofiaBallistics_MakeProfile(1, 5100.0f, 0.82f, 0.280f, 0.85f, 450.0f, 1, 1, 0.90f, 0.40f, 0.20f, 0.0030f, 0.20f, 0.014f, 4.5f, 0);
+        return SofiaBallistics_MakeProfile(1, 5400.0f, 0.55f, 0.180f, 1.15f, 700.0f, 1, 1, 0.90f, 950.0f, 2800.0f, 0.55f, 0.24f, 0.0030f, 0.20f, 0.014f, 4.5f, 0);
     case SOFIA_WEAPON_WALTHER_P38:
-        return SofiaBallistics_MakeProfile(1, 6100.0f, 0.72f, 0.230f, 0.95f, 450.0f, 0, 1, 1.00f, 0.48f, 0.34f, 0.0038f, 0.28f, 0.019f, 4.2f, 0);
+        return SofiaBallistics_MakeProfile(1, 6200.0f, 0.56f, 0.175f, 1.15f, 650.0f, 0, 1, 1.00f, 900.0f, 2800.0f, 0.52f, 0.34f, 0.0038f, 0.28f, 0.019f, 4.2f, 0);
 
     /* --- Submachine Guns --- */
     case SOFIA_WEAPON_THOMPSON:
-        return SofiaBallistics_MakeProfile(1, 5000.0f, 0.80f, 0.240f, 0.95f, 550.0f, 1, 1, 1.00f, 0.50f, 0.36f, 0.0045f, 0.16f, 0.026f, 3.6f, 0);
+        return SofiaBallistics_MakeProfile(1, 5600.0f, 0.58f, 0.180f, 1.20f, 700.0f, 1, 1, 1.00f, 1050.0f, 3200.0f, 0.54f, 0.36f, 0.0045f, 0.16f, 0.026f, 3.6f, 0);
     case SOFIA_WEAPON_STEN:
-        return SofiaBallistics_MakeProfile(1, 6400.0f, 0.70f, 0.225f, 1.00f, 600.0f, 0, 1, 1.00f, 0.48f, 0.36f, 0.0048f, 0.16f, 0.026f, 3.6f, 0);
+        return SofiaBallistics_MakeProfile(1, 6400.0f, 0.52f, 0.170f, 1.20f, 750.0f, 0, 1, 1.00f, 1100.0f, 3400.0f, 0.52f, 0.36f, 0.0048f, 0.16f, 0.026f, 3.6f, 0);
     case SOFIA_WEAPON_MP40:
-        return SofiaBallistics_MakeProfile(1, 7000.0f, 0.68f, 0.220f, 1.00f, 650.0f, 0, 1, 1.00f, 0.48f, 0.38f, 0.0044f, 0.15f, 0.024f, 3.8f, 0);
+        return SofiaBallistics_MakeProfile(1, 7200.0f, 0.50f, 0.165f, 1.25f, 800.0f, 0, 1, 1.00f, 1200.0f, 3600.0f, 0.54f, 0.38f, 0.0044f, 0.15f, 0.024f, 3.8f, 0);
     case SOFIA_WEAPON_MOSCHETTO:
-        return SofiaBallistics_MakeProfile(1, 7350.0f, 0.65f, 0.205f, 1.05f, 650.0f, 0, 1, 0.95f, 0.50f, 0.40f, 0.0038f, 0.14f, 0.022f, 3.9f, 0);
+        return SofiaBallistics_MakeProfile(1, 7600.0f, 0.48f, 0.155f, 1.30f, 850.0f, 0, 1, 0.95f, 1300.0f, 3800.0f, 0.55f, 0.40f, 0.0038f, 0.14f, 0.022f, 3.9f, 0);
     case SOFIA_WEAPON_PPSH41:
-        return SofiaBallistics_MakeProfile(1, 8550.0f, 0.58f, 0.180f, 1.10f, 700.0f, 0, 1, 1.00f, 0.50f, 0.42f, 0.0046f, 0.12f, 0.028f, 3.5f, 0);
+        return SofiaBallistics_MakeProfile(1, 8800.0f, 0.44f, 0.145f, 1.35f, 900.0f, 0, 1, 1.00f, 1400.0f, 4000.0f, 0.55f, 0.42f, 0.0046f, 0.12f, 0.028f, 3.5f, 0);
 
     /* --- Rifles, Carbines & Sniper Rifles --- */
     case SOFIA_WEAPON_DELISLE:
-        return SofiaBallistics_MakeProfile(1, 4400.0f, 0.85f, 0.220f, 1.20f, 600.0f, 1, 1, 0.90f, 0.55f, 0.35f, 0.0020f, 0.15f, 0.012f, 4.5f, 0);
+        return SofiaBallistics_MakeProfile(1, 4400.0f, 0.55f, 0.160f, 1.40f, 800.0f, 1, 1, 0.90f, 1100.0f, 3200.0f, 0.60f, 0.36f, 0.0020f, 0.15f, 0.012f, 4.5f, 0);
     case SOFIA_WEAPON_CARCANO:
-        return SofiaBallistics_MakeProfile(1, 12500.0f, 0.38f, 0.078f, 1.70f, 1100.0f, 0, 1, 1.00f, 0.66f, 0.78f, 0.0014f, 0.12f, 0.012f, 4.5f, 5);
+        return SofiaBallistics_MakeProfile(1, 14000.0f, 0.28f, 0.060f, 2.00f, 1600.0f, 0, 1, 1.00f, 2800.0f, 6800.0f, 0.78f, 0.80f, 0.0014f, 0.12f, 0.012f, 4.5f, 5);
     case SOFIA_WEAPON_LEE_ENFIELD:
-        return SofiaBallistics_MakeProfile(1, 13000.0f, 0.36f, 0.074f, 1.80f, 1200.0f, 0, 1, 1.00f, 0.70f, 0.84f, 0.0013f, 0.12f, 0.012f, 4.5f, 5);
+        return SofiaBallistics_MakeProfile(1, 14800.0f, 0.26f, 0.056f, 2.10f, 1800.0f, 0, 1, 1.00f, 3100.0f, 7200.0f, 0.80f, 0.84f, 0.0013f, 0.12f, 0.012f, 4.5f, 5);
     case SOFIA_WEAPON_ENFIELD_SNIPER:
-        return SofiaBallistics_MakeProfile(1, 13050.0f, 0.35f, 0.070f, 1.90f, 1400.0f, 0, 1, 1.00f, 0.72f, 0.88f, 0.0008f, 0.10f, 0.010f, 4.8f, 0);
+        return SofiaBallistics_MakeProfile(1, 18000.0f, 0.20f, 0.044f, 2.50f, 2500.0f, 0, 1, 1.00f, 4800.0f, 9200.0f, 0.88f, 0.90f, 0.0008f, 0.10f, 0.010f, 4.8f, 0);
     case SOFIA_WEAPON_G43:
-        return SofiaBallistics_MakeProfile(1, 13000.0f, 0.36f, 0.075f, 1.75f, 1300.0f, 0, 1, 1.00f, 0.68f, 0.84f, 0.0014f, 0.22f, 0.018f, 3.6f, 5);
+        return SofiaBallistics_MakeProfile(1, 16200.0f, 0.23f, 0.050f, 2.25f, 2200.0f, 0, 1, 1.00f, 4000.0f, 8500.0f, 0.85f, 0.86f, 0.0014f, 0.22f, 0.018f, 3.6f, 5);
     case SOFIA_WEAPON_KAR98K:
-        return SofiaBallistics_MakeProfile(1, 13300.0f, 0.35f, 0.070f, 1.80f, 1200.0f, 0, 1, 1.00f, 0.70f, 0.86f, 0.0012f, 0.12f, 0.012f, 4.5f, 5);
+        return SofiaBallistics_MakeProfile(1, 15200.0f, 0.26f, 0.054f, 2.10f, 1800.0f, 0, 1, 1.00f, 3200.0f, 7500.0f, 0.80f, 0.86f, 0.0012f, 0.12f, 0.012f, 4.5f, 5);
     case SOFIA_WEAPON_KAR98K_SNIPER:
-        return SofiaBallistics_MakeProfile(1, 13300.0f, 0.35f, 0.068f, 1.90f, 1400.0f, 0, 1, 1.00f, 0.72f, 0.90f, 0.0008f, 0.10f, 0.010f, 4.8f, 0);
+        return SofiaBallistics_MakeProfile(1, 18500.0f, 0.19f, 0.042f, 2.50f, 2600.0f, 0, 1, 1.00f, 5000.0f, 9500.0f, 0.88f, 0.92f, 0.0008f, 0.10f, 0.010f, 4.8f, 0);
     case SOFIA_WEAPON_SVT40:
-        return SofiaBallistics_MakeProfile(1, 14500.0f, 0.33f, 0.068f, 1.85f, 1300.0f, 0, 1, 1.00f, 0.70f, 0.86f, 0.0012f, 0.22f, 0.018f, 3.6f, 0);
+        return SofiaBallistics_MakeProfile(1, 16800.0f, 0.22f, 0.048f, 2.25f, 2200.0f, 0, 1, 1.00f, 4200.0f, 8800.0f, 0.86f, 0.88f, 0.0012f, 0.22f, 0.018f, 3.6f, 0);
     case SOFIA_WEAPON_M1_GARAND:
-        return SofiaBallistics_MakeProfile(1, 14850.0f, 0.33f, 0.068f, 1.80f, 1200.0f, 0, 1, 1.00f, 0.70f, 0.86f, 0.0014f, 0.24f, 0.020f, 3.6f, 5);
+        return SofiaBallistics_MakeProfile(1, 16000.0f, 0.25f, 0.052f, 2.10f, 1800.0f, 0, 1, 1.00f, 3300.0f, 7600.0f, 0.80f, 0.86f, 0.0014f, 0.24f, 0.020f, 3.6f, 5);
     case SOFIA_WEAPON_SPRINGFIELD:
-        return SofiaBallistics_MakeProfile(1, 14950.0f, 0.32f, 0.065f, 1.95f, 1400.0f, 0, 1, 1.00f, 0.74f, 0.92f, 0.0007f, 0.10f, 0.010f, 4.8f, 0);
+        return SofiaBallistics_MakeProfile(1, 19500.0f, 0.18f, 0.040f, 2.50f, 2800.0f, 0, 1, 1.00f, 5200.0f, 10000.0f, 0.90f, 0.95f, 0.0007f, 0.10f, 0.010f, 4.8f, 0);
     case SOFIA_WEAPON_MOSIN:
-        return SofiaBallistics_MakeProfile(1, 15100.0f, 0.32f, 0.065f, 1.85f, 1200.0f, 0, 1, 1.00f, 0.72f, 0.88f, 0.0012f, 0.12f, 0.012f, 4.5f, 5);
+        return SofiaBallistics_MakeProfile(1, 16200.0f, 0.25f, 0.052f, 2.15f, 1800.0f, 0, 1, 1.00f, 3400.0f, 7800.0f, 0.82f, 0.88f, 0.0012f, 0.12f, 0.012f, 4.5f, 5);
 
     /* --- Assault Rifles & Light Machine Guns --- */
     case SOFIA_WEAPON_BREDA30:
-        return SofiaBallistics_MakeProfile(1, 11000.0f, 0.44f, 0.088f, 1.60f, 1000.0f, 0, 1, 1.00f, 0.64f, 0.76f, 0.0032f, 0.18f, 0.032f, 3.0f, 4);
+        return SofiaBallistics_MakeProfile(1, 12500.0f, 0.34f, 0.075f, 1.80f, 1200.0f, 0, 1, 1.00f, 2100.0f, 5500.0f, 0.68f, 0.76f, 0.0032f, 0.18f, 0.032f, 3.0f, 4);
     case SOFIA_WEAPON_STG44:
-        return SofiaBallistics_MakeProfile(1, 12000.0f, 0.42f, 0.110f, 1.50f, 900.0f, 0, 1, 1.00f, 0.60f, 0.68f, 0.0030f, 0.16f, 0.026f, 3.5f, 5);
+        return SofiaBallistics_MakeProfile(1, 12500.0f, 0.34f, 0.085f, 1.70f, 1200.0f, 0, 1, 1.00f, 1900.0f, 5000.0f, 0.68f, 0.70f, 0.0030f, 0.16f, 0.026f, 3.5f, 5);
     case SOFIA_WEAPON_FG42:
-        return SofiaBallistics_MakeProfile(1, 12950.0f, 0.36f, 0.076f, 1.60f, 1200.0f, 0, 1, 1.00f, 0.68f, 0.84f, 0.0028f, 0.18f, 0.030f, 3.2f, 4);
+        return SofiaBallistics_MakeProfile(1, 14500.0f, 0.28f, 0.062f, 1.90f, 1500.0f, 0, 1, 1.00f, 2400.0f, 6200.0f, 0.72f, 0.84f, 0.0028f, 0.18f, 0.030f, 3.2f, 4);
     case SOFIA_WEAPON_VICKERS_BERTHIER:
-        return SofiaBallistics_MakeProfile(1, 13050.0f, 0.36f, 0.074f, 1.70f, 1200.0f, 0, 1, 1.00f, 0.68f, 0.84f, 0.0030f, 0.17f, 0.030f, 3.1f, 4);
+        return SofiaBallistics_MakeProfile(1, 14200.0f, 0.30f, 0.064f, 1.90f, 1400.0f, 0, 1, 1.00f, 2400.0f, 6200.0f, 0.72f, 0.84f, 0.0030f, 0.17f, 0.030f, 3.1f, 4);
     case SOFIA_WEAPON_BAR:
-        return SofiaBallistics_MakeProfile(1, 14400.0f, 0.35f, 0.072f, 1.65f, 1200.0f, 0, 1, 1.00f, 0.68f, 0.86f, 0.0030f, 0.18f, 0.032f, 3.0f, 4);
+        return SofiaBallistics_MakeProfile(1, 15200.0f, 0.28f, 0.060f, 1.90f, 1500.0f, 0, 1, 1.00f, 2500.0f, 6500.0f, 0.74f, 0.86f, 0.0030f, 0.18f, 0.032f, 3.0f, 4);
 
     /* --- Shotgun (12-Gauge 00 Buckshot) --- */
     case SOFIA_WEAPON_TRENCHGUN:
-        return SofiaBallistics_MakeProfile(1, 7200.0f, 0.70f, 0.450f, 0.65f, 0.0f, 0, 8, 1.00f, 0.35f, 0.25f, 0.0120f, 0.15f, 0.018f, 3.5f, 0);
+        return SofiaBallistics_MakeProfile(1, 7800.0f, 0.55f, 0.280f, 0.80f, 0.0f, 0, 8, 1.00f, 500.0f, 1800.0f, 0.40f, 0.25f, 0.0120f, 0.15f, 0.018f, 3.5f, 0);
 
     /* --- Mounted / Vehicle MGs & Autocannons --- */
     case SOFIA_WEAPON_MG42:
-        return SofiaBallistics_MakeProfile(1, 13100.0f, 0.36f, 0.075f, 1.80f, 1200.0f, 0, 1, 1.00f, 0.68f, 0.88f, 0.0026f, 0.08f, 0.020f, 3.8f, 3);
+        return SofiaBallistics_MakeProfile(1, 15500.0f, 0.26f, 0.055f, 2.20f, 1800.0f, 0, 1, 1.00f, 3400.0f, 8000.0f, 0.78f, 0.88f, 0.0026f, 0.08f, 0.020f, 3.8f, 3);
     case SOFIA_WEAPON_BREDA38:
-        return SofiaBallistics_MakeProfile(1, 13650.0f, 0.35f, 0.072f, 1.80f, 1200.0f, 0, 1, 1.00f, 0.68f, 0.88f, 0.0024f, 0.08f, 0.018f, 3.8f, 3);
+        return SofiaBallistics_MakeProfile(1, 15500.0f, 0.26f, 0.055f, 2.20f, 1800.0f, 0, 1, 1.00f, 3400.0f, 8000.0f, 0.78f, 0.88f, 0.0024f, 0.08f, 0.018f, 3.8f, 3);
     case SOFIA_WEAPON_M1919_30CAL:
-        return SofiaBallistics_MakeProfile(1, 14850.0f, 0.34f, 0.070f, 1.85f, 1200.0f, 0, 1, 1.00f, 0.70f, 0.90f, 0.0024f, 0.08f, 0.018f, 3.8f, 3);
+        return SofiaBallistics_MakeProfile(1, 16200.0f, 0.25f, 0.052f, 2.25f, 1800.0f, 0, 1, 1.00f, 3600.0f, 8200.0f, 0.80f, 0.90f, 0.0024f, 0.08f, 0.018f, 3.8f, 3);
     case SOFIA_WEAPON_DTM:
-        return SofiaBallistics_MakeProfile(1, 14800.0f, 0.34f, 0.070f, 1.85f, 1200.0f, 0, 1, 1.00f, 0.70f, 0.90f, 0.0025f, 0.08f, 0.018f, 3.8f, 3);
+        return SofiaBallistics_MakeProfile(1, 16000.0f, 0.25f, 0.052f, 2.25f, 1800.0f, 0, 1, 1.00f, 3500.0f, 8200.0f, 0.80f, 0.90f, 0.0025f, 0.08f, 0.018f, 3.8f, 3);
     case SOFIA_WEAPON_FLAK_20MM:
-        return SofiaBallistics_MakeProfile(1, 15750.0f, 0.30f, 0.055f, 2.20f, 1500.0f, 0, 1, 1.00f, 0.75f, 0.96f, 0.0022f, 0.06f, 0.016f, 4.0f, 2);
+        return SofiaBallistics_MakeProfile(1, 18000.0f, 0.22f, 0.042f, 2.60f, 2200.0f, 0, 1, 1.00f, 4800.0f, 10000.0f, 0.85f, 0.96f, 0.0022f, 0.06f, 0.016f, 4.0f, 2);
     case SOFIA_WEAPON_PZB41:
-        return SofiaBallistics_MakeProfile(1, 18000.0f, 0.26f, 0.045f, 2.40f, 1600.0f, 0, 1, 1.00f, 0.80f, 1.00f, 0.0012f, 0.08f, 0.010f, 4.5f, 2);
+        return SofiaBallistics_MakeProfile(1, 21000.0f, 0.18f, 0.035f, 2.80f, 2500.0f, 0, 1, 1.00f, 5500.0f, 11000.0f, 0.90f, 1.00f, 0.0012f, 0.08f, 0.010f, 4.5f, 2);
 
     /* --- Non-Hitscan Fallback for Unrecognized/Custom Bullet Weapons --- */
     case SOFIA_WEAPON_NONE:
     default:
-        return SofiaBallistics_MakeProfile(1, 11500.0f, 0.45f, 0.100f, 1.50f, 900.0f, 0, 1, 1.00f, 0.60f, 0.60f, 0.0030f, 0.15f, 0.022f, 3.5f, 4);
+        return SofiaBallistics_MakeProfile(1, 14000.0f, 0.30f, 0.065f, 2.00f, 1500.0f, 0, 1, 1.00f, 2600.0f, 6500.0f, 0.75f, 0.75f, 0.0030f, 0.15f, 0.022f, 3.5f, 4);
     }
 }
 
@@ -276,6 +303,30 @@ static inline float SofiaBallistics_DamageScale(float currentSpeed, float muzzle
     }
     energyScale = 0.5f * ratio + 0.5f * (ratio * ratio);
     return (energyScale < minDamageRatio) ? minDamageRatio : energyScale;
+}
+
+static inline float SofiaBallistics_DistanceDamageScale(
+    float distTraveled,
+    float falloffStartDist,
+    float falloffEndDist,
+    float minDamageRatio)
+{
+    float t, smooth;
+    if (minDamageRatio < 0.1f) {
+        minDamageRatio = 0.1f;
+    }
+    if (minDamageRatio > 1.0f) {
+        minDamageRatio = 1.0f;
+    }
+    if (!(distTraveled > 0.0f) || distTraveled <= falloffStartDist || !(falloffEndDist > falloffStartDist)) {
+        return 1.0f;
+    }
+    if (distTraveled >= falloffEndDist) {
+        return minDamageRatio;
+    }
+    t      = (distTraveled - falloffStartDist) / (falloffEndDist - falloffStartDist);
+    smooth = t * t * (3.0f - 2.0f * t);
+    return 1.0f - smooth * (1.0f - minDamageRatio);
 }
 
 static inline float SofiaBallistics_CalcZeroOffsetZ(
@@ -458,9 +509,19 @@ static inline int SofiaBallistics_EvalPenetration(
     }
 
     if (surfaceFlags & (SURF_GLASS | SURF_FOLIAGE | SURF_PAPER | SURF_PUDDLE)) {
-        if (outMaxDepth)  *outMaxDepth  = 32.0f;
-        if (outSpeedMult) *outSpeedMult = 0.88f;
-        if (outDmgMult)   *outDmgMult   = 0.88f;
+        if (outMaxDepth)  *outMaxDepth  = 48.0f;
+        if (outSpeedMult) *outSpeedMult = 0.98f;
+        if (outDmgMult)   *outDmgMult   = 0.96f;
+        return 1;
+    }
+
+    if (surfaceFlags & SURF_GRILL) {
+        if (penetrationPower < 0.20f) {
+            return 0;
+        }
+        if (outMaxDepth)  *outMaxDepth  = 16.0f;
+        if (outSpeedMult) *outSpeedMult = 0.95f;
+        if (outDmgMult)   *outDmgMult   = 0.90f;
         return 1;
     }
 
@@ -468,9 +529,9 @@ static inline int SofiaBallistics_EvalPenetration(
         if (penetrationPower < 0.35f) {
             return 0;
         }
-        if (outMaxDepth)  *outMaxDepth  = 6.0f + 22.0f * penetrationPower;
-        if (outSpeedMult) *outSpeedMult = 0.68f + 0.14f * penetrationPower;
-        if (outDmgMult)   *outDmgMult   = 0.65f + 0.15f * penetrationPower;
+        if (outMaxDepth)  *outMaxDepth  = 8.0f + 24.0f * penetrationPower;
+        if (outSpeedMult) *outSpeedMult = 0.80f + 0.12f * penetrationPower;
+        if (outDmgMult)   *outDmgMult   = 0.75f + 0.15f * penetrationPower;
         return 1;
     }
 
@@ -479,18 +540,18 @@ static inline int SofiaBallistics_EvalPenetration(
             return 0;
         }
         if (outMaxDepth)  *outMaxDepth  = 12.0f * penetrationPower;
-        if (outSpeedMult) *outSpeedMult = 0.65f;
-        if (outDmgMult)   *outDmgMult   = 0.60f;
+        if (outSpeedMult) *outSpeedMult = 0.75f;
+        if (outDmgMult)   *outDmgMult   = 0.72f;
         return 1;
     }
 
-    if (surfaceFlags & (SURF_METAL | SURF_GRILL)) {
+    if (surfaceFlags & SURF_METAL) {
         if (penetrationPower < 0.80f) {
             return 0;
         }
-        if (outMaxDepth)  *outMaxDepth  = 4.0f + 6.0f * penetrationPower;
-        if (outSpeedMult) *outSpeedMult = 0.55f;
-        if (outDmgMult)   *outDmgMult   = 0.50f;
+        if (outMaxDepth)  *outMaxDepth  = 4.0f + 8.0f * penetrationPower;
+        if (outSpeedMult) *outSpeedMult = 0.72f;
+        if (outDmgMult)   *outDmgMult   = 0.68f;
         return 1;
     }
 
