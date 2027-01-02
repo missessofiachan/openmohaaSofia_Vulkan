@@ -12,7 +12,7 @@ The badges above refer to the upstream OpenMoHAA project, not this fork.
 
 ## Sofia Edition Enhancements & Build Pipeline
 
-A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, SDL3 input, OpenAL Soft spatial acoustics, and a containerized PGO build pipeline. See [docs/SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for the full CVar reference.
+A modernized Linux-first fork of OpenMoHAA featuring a native Vulkan renderer, SDL3 input, OpenAL Soft spatial acoustics, and a containerized PGO build pipeline. See [docs/SOFIA_CVARS.md](docs/SOFIA_CVARS.md) for the full CVar reference. **Sister project:** [RealRTCW Sofia Edition (Vulkan)](https://github.com/missessofiachan/RealRTCWSofiaEdition_Vulkan).
 
 ### View-Distance & Pop-In Comparison
 
