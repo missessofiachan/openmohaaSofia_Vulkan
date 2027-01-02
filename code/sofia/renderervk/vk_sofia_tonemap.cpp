@@ -1433,7 +1433,7 @@ void VK_SofiaTonemap_DrawImGuiTab(void)
             s_tm.active.anamorphicTint[2]        = 1.25f;
         }
         ImGui::SameLine();
-        if (ImGui::Button("RTCW Paranormal")) {
+        if (ImGui::Button("Paranormal")) {
             s_tm.active.anamorphicStrength       = 0.65f;
             s_tm.active.anamorphicStretch        = 5.0f;
             s_tm.active.anamorphicVertTightness  = 0.35f;

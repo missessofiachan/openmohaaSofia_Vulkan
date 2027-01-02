@@ -237,7 +237,7 @@ static void SofiaImgui_DrawSettingsTab(void)
     static char searchBuf[128] = "";
     static int  presetIdx      = 0;
     static const char *presets[] = {
-        "rtcw", "powertrip", "casual", "balanced", "tough", "hardcore", "wolfenstein", "quake", "cod"
+        "powertrip", "casual", "balanced", "tough", "hardcore", "wolfenstein", "quake", "cod"
     };
     const char *currentSection = "Engine";
     bool sectionOpen           = true;

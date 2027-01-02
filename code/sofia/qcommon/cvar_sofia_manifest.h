@@ -106,7 +106,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaHealthDelay", "2.5", CVAR_ARCHIVE, "0-30: Seconds after damage before regeneration" },
     { "g_sofiaHealthCap", "100", CVAR_ARCHIVE, "1-100: Full-mode regeneration cap as percent of maximum health" },
     { "g_sofiaHealthSegment", "20", CVAR_ARCHIVE, "1-100: Segment size as percent of maximum health" },
-    { "g_sofiaHealthRate", "0", CVAR_ARCHIVE, "0=RealRTCW tiered rate; 1-100=percent of maximum health per second" },
+    { "g_sofiaHealthRate", "0", CVAR_ARCHIVE, "0=tiered rate; 1-100=percent of maximum health per second" },
     { "g_sofiaHealthOnlyStill", "0", CVAR_ARCHIVE, "0/1: Regenerate only while standing still" },
     { "g_sofiaHealthStillMult", "1", CVAR_ARCHIVE, "0-5: Regeneration multiplier while standing still" },
     { "g_sofiaHealthCrouchMult", "1", CVAR_ARCHIVE, "0-5: Regeneration multiplier while crouched or prone" },

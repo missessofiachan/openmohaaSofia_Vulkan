@@ -84,7 +84,7 @@ These server-side settings apply across all three games and can be changed witho
 | `g_sofiaHealthDelay` | `2.5` | Delay after damage, in seconds (`0`–`30`); applied on damage or reset. |
 | `g_sofiaHealthCap` | `100` | Full-mode cap as a percentage of maximum health (`1`–`100`). |
 | `g_sofiaHealthSegment` | `20` | Segment size as a percentage of maximum health (`1`–`100`). |
-| `g_sofiaHealthRate` | `0` | `0` = RealRTCW-style tiered rates; otherwise percentage of maximum health per second (`1`–`100`). |
+| `g_sofiaHealthRate` | `0` | `0` = tiered rates; otherwise percentage of maximum health per second (`1`–`100`). |
 | `g_sofiaHealthOnlyStill` | `0` | `1` requires horizontal speed under 5 game units/second. |
 | `g_sofiaHealthStillMult` | `1` | Regeneration rate multiplier while still (`0`–`5`). |
 | `g_sofiaHealthCrouchMult` | `1` | Regeneration rate multiplier while crouched or prone (`0`–`5`); stacks with the stillness multiplier. |
