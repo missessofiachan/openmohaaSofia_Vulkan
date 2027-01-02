@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // tr_init.c -- functions that are not called every frame
 
 #include "tr_local.h"
+#include "../sofia/renderervk/vk_sofia_imgui.h"
 
 glconfig_t	glConfig;
 qboolean	textureFilterAnisotropic = qfalse;
@@ -1957,6 +1958,8 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.TIKI_Orientation = RE_TIKI_Orientation;
 	re.TIKI_IsOnGround = RE_TIKI_IsOnGround;
 	re.SetFrameNumber = RE_SetFrameNumber;
+	re.ProcessOverlayEvent = VK_SofiaImgui_ProcessSDLEvent;
+	re.IsOverlayOpen = VK_SofiaImgui_IsOpen;
 
 	re.ImageExists = R_ImageExists;
 	re.CountTextureMemory = R_CountTextureMemory;

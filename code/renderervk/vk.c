@@ -1,5 +1,7 @@
 #include "vk.h"
 #include "vk_glcompat.h"
+#include "../sofia/renderervk/vk_sofia_imgui.h"
+#include "../sdl/sdl_window.h"
 #include "vk_pipeline_cache.h"
 #include "vk_shaders_spv.h"
 #include "tr_local.h"
@@ -195,6 +197,7 @@ typedef struct vkFrameSync_s {
 
 static struct {
     qboolean         initialized;
+    PFN_vkGetInstanceProcAddr getInstanceProcAddr;
     VkInstance       instance;
     VkSurfaceKHR     surface;
     VkPhysicalDevice physDevice;
@@ -1431,6 +1434,7 @@ static VkPipeline VK_GetOrCreatePipeline(unsigned int stateBits) {
 
 static qboolean VK_LoadGlobalProcs(PFN_vkGetInstanceProcAddr getInstanceProcAddr) {
     qvkGetInstanceProcAddr = getInstanceProcAddr;
+    s_vk.getInstanceProcAddr = getInstanceProcAddr;
     if (!qvkGetInstanceProcAddr) return qfalse;
 
     qvkEnumerateInstanceVersion = (PFN_vkEnumerateInstanceVersion)qvkGetInstanceProcAddr(NULL, "vkEnumerateInstanceVersion");
@@ -2085,6 +2089,18 @@ qboolean VK_Init(
     glConfig.deviceSupportsGamma = qfalse;
 
     s_vk.initialized = qtrue;
+    VK_SofiaImgui_Init(
+        SDL_window,
+        s_vk.getInstanceProcAddr,
+        s_vk.instance,
+        s_vk.physDevice,
+        s_vk.device,
+        s_vk.graphicsFamily,
+        s_vk.graphicsQueue,
+        s_vk.renderPass,
+        s_vk.swapImageCount,
+        s_vk.pipelineCache
+    );
     return qtrue;
 }
 
@@ -2094,6 +2110,7 @@ void VK_Shutdown(void) {
     if (s_vk.device) {
         qvkDeviceWaitIdle(s_vk.device);
     }
+    VK_SofiaImgui_Shutdown();
 
     VK_DestroyAllTextures();
 
@@ -2373,6 +2390,7 @@ void VK_EndFrame(void) {
 
     f = &s_vk.frames[s_vk.frameIndex];
     VK_EnsureSwapPass();
+    VK_SofiaImgui_Render(f->cmd);
     qvkCmdEndRenderPass(f->cmd);
     s_vk.inSwapPass = qfalse;
 

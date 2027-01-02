@@ -1914,6 +1914,7 @@ void Com_Init( char *commandLine ) {
 	com_microFramePacing = Cvar_Get( "com_microFramePacing", "1", CVAR_ARCHIVE );
 	Cvar_RegisterSofiaDefaults();
 	Cmd_AddCommand( "sofia_health_preset", Cvar_SofiaHealthPreset_f );
+	Cmd_AddCommand( "sofia_save_cvars", Cvar_WriteSofiaVariables );
 	if ( !FS_FileExists_HomeConfig( "sofia_cvars.cfg" ) ) {
 		Cvar_WriteSofiaVariables();
 	}

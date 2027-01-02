@@ -180,6 +180,9 @@ typedef struct {
     void (*FreeRawImage)(byte *pic);
 
     void (*Set2DInitialShaderTime)(float startTime);
+
+    qboolean (*ProcessOverlayEvent)(const void *sdlEvent);
+    qboolean (*IsOverlayOpen)(void);
 } refexport_t;
 
 //

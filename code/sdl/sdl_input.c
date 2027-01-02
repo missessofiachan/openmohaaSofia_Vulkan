@@ -358,6 +358,16 @@ static void IN_ActivateMouse( qboolean isFullscreen )
 	if (!mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
 		return;
 
+	if ( re.IsOverlayOpen && re.IsOverlayOpen() ) {
+		if ( mouseActive ) {
+			SDL_SetWindowRelativeMouseMode( SDL_window, false );
+			SDL_SetWindowMouseGrab( SDL_window, false );
+			SDL_ShowCursor();
+			mouseActive = qfalse;
+		}
+		return;
+	}
+
 	if( !mouseActive )
 	{
 		SDL_SetWindowRelativeMouseMode( SDL_window, true );
@@ -1057,6 +1067,9 @@ static void IN_ProcessEvents( void )
 
 	while( SDL_PollEvent( &e ) )
 	{
+		if ( re.ProcessOverlayEvent && re.ProcessOverlayEvent( &e ) ) {
+			continue;
+		}
 		switch( e.type )
 		{
 			case SDL_EVENT_KEY_DOWN:

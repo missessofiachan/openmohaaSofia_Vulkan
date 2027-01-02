@@ -146,6 +146,9 @@ typedef struct {
     orientation_t (*TIKI_Orientation)(refEntity_t* model, int tagNum);
     qboolean (*TIKI_IsOnGround)(refEntity_t* model, int tagNum, float threshold);
     void (*SetFrameNumber)(int frameNumber);
+
+    qboolean (*ProcessOverlayEvent)(const void *sdlEvent);
+    qboolean (*IsOverlayOpen)(void);
 } refexport_t;
 
 //

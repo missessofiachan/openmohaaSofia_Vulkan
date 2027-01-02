@@ -69,6 +69,13 @@ set(RENDERER_VK_SOURCES
     ${SOURCE_DIR}/renderervk/tr_util.cpp
     ${SOURCE_DIR}/renderervk/tr_vis.cpp
     ${SOURCE_DIR}/renderervk/tr_world.c
+    ${SOURCE_DIR}/sofia/renderervk/vk_sofia_imgui.cpp
+    ${SOURCE_DIR}/thirdparty/imgui/imgui.cpp
+    ${SOURCE_DIR}/thirdparty/imgui/imgui_draw.cpp
+    ${SOURCE_DIR}/thirdparty/imgui/imgui_tables.cpp
+    ${SOURCE_DIR}/thirdparty/imgui/imgui_widgets.cpp
+    ${SOURCE_DIR}/thirdparty/imgui/backends/imgui_impl_sdl3.cpp
+    ${SOURCE_DIR}/thirdparty/imgui/backends/imgui_impl_vulkan.cpp
     ${VK_SHADER_HEADER}
 )
 
@@ -88,8 +95,8 @@ if(USE_RENDERER_DLOPEN)
     add_library(${RENDERER_VK_BINARY} SHARED ${RENDERER_VK_BINARY_SOURCES})
 
     target_link_libraries(      ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_LIBRARIES})
-    target_include_directories( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_INCLUDE_DIRS} ${VK_SHADER_OUT_DIR})
-    target_compile_definitions( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_DEFINITIONS})
+    target_include_directories( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_INCLUDE_DIRS} ${VK_SHADER_OUT_DIR} ${SOURCE_DIR}/thirdparty/imgui ${SOURCE_DIR}/thirdparty/imgui/backends)
+    target_compile_definitions( ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_DEFINITIONS} IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_compile_options(     ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_COMPILE_OPTIONS})
     target_link_options(        ${RENDERER_VK_BINARY} PRIVATE ${RENDERER_LINK_OPTIONS})
 
