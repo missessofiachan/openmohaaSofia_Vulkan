@@ -379,6 +379,8 @@ public:
     qboolean ShouldReload(void);
     void     SetShouldReload(qboolean should_reload);
     void     StartReloading(void);
+    void     CancelReload(void);
+    qboolean IsReloading(void) const { return weaponstate == WEAPON_RELOADING; }
 
     virtual qboolean ReadyToFire(firemode_t mode, qboolean playsound = qtrue);
     qboolean         MuzzleClear(void);

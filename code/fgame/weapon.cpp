@@ -2951,6 +2951,18 @@ void Weapon::DoneReloading(Event *ev)
 }
 
 //======================
+//Weapon::CancelReload
+//======================
+void Weapon::CancelReload(void)
+{
+    CancelEventsOfType(EV_Weapon_DoneReloading);
+    CancelEventsOfType(EV_Weapon_FillClip);
+    CancelEventsOfType(EV_Weapon_AddToClip);
+    SetShouldReload(qfalse);
+    weaponstate = WEAPON_READY;
+}
+
+//======================
 //Weapon::CheckReload
 //======================
 qboolean Weapon::CheckReload(firemode_t mode)

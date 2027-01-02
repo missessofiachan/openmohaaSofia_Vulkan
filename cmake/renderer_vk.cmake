@@ -35,6 +35,7 @@ set(VK_SHADER_SOURCES
     ${VK_SHADER_DIR}/ao_gtao.frag
     ${VK_SHADER_DIR}/ao_ssao.frag
     ${VK_SHADER_DIR}/ao_blur.frag
+    ${VK_SHADER_DIR}/ao_composite.frag
     ${VK_SHADER_DIR}/ao_gtao_ssgi.frag
     ${VK_SHADER_DIR}/scene_mip0.frag
     ${VK_SHADER_DIR}/scene_mip_down.frag

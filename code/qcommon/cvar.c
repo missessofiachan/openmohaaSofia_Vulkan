@@ -145,6 +145,20 @@ char *Cvar_VariableString( const char *var_name ) {
 	return var->string;
 }
 
+/*
+============
+Cvar_VariableLatchedString
+============
+*/
+const char *Cvar_VariableLatchedString( const char *var_name ) {
+	cvar_t *var;
+
+	var = Cvar_FindVar (var_name);
+	if (!var)
+		return "";
+	return var->latchedString ? var->latchedString : var->string;
+}
+
 
 /*
 ============

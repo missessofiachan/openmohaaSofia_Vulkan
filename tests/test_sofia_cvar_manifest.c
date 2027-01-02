@@ -14,6 +14,7 @@ static const char *presetArgument;
 static int presetSetCount;
 static const char *decayValue;
 static const char *regenValue;
+static const char *latchedRenderer = "vulkan";
 
 int Cmd_Argc(void) { return 2; }
 char *Cmd_Argv(int arg) { return (char *)(arg == 1 ? presetArgument : "sofia_health_preset"); }
@@ -35,12 +36,23 @@ char *Cvar_VariableString(const char *name)
     if (!strcmp(name, "g_sofiaAiMP")) {
         return "0";
     }
+    if (!strcmp(name, "cl_renderer")) {
+        return "opengl1";
+    }
     for (i = 0; i < sizeof(s_sofiaCvarManifest) / sizeof(s_sofiaCvarManifest[0]); ++i) {
         if (!strcmp(name, s_sofiaCvarManifest[i].name)) {
             return (char *)s_sofiaCvarManifest[i].defaultValue;
         }
     }
     return "";
+}
+
+const char *Cvar_VariableLatchedString(const char *name)
+{
+    if (!strcmp(name, "cl_renderer")) {
+        return latchedRenderer;
+    }
+    return Cvar_VariableString(name);
 }
 
 size_t QDECL Com_sprintf(char *dest, size_t size, const char *fmt, ...)
@@ -72,7 +84,10 @@ int main(void)
     FILE *file;
 
     assert(mkdtemp(testHome) != NULL);
+    assert(Cvar_SofiaConfigExists() == qfalse);
+    Cvar_SofiaSetStartupSettled(qtrue);
     Cvar_WriteSofiaVariables();
+    assert(Cvar_SofiaConfigExists() == qtrue);
     assert(snprintf(directory, sizeof(directory), "%s/%s", testHome, BASEGAME) > 0);
     assert(snprintf(path, sizeof(path), "%s/sofia_cvars.cfg", directory) > 0);
     file = fopen(path, "rb");
@@ -82,7 +97,20 @@ int main(void)
     contents[length] = '\0';
     assert(fclose(file) == 0);
 
-    assert(strstr(contents, "// --- Engine ---\nseta cl_renderer ") != NULL);
+    assert(strstr(contents, "// --- Engine ---\nseta cl_renderer \"vulkan\"") != NULL);
+
+    /* Simulate expansion startup before startup settles: must not overwrite existing config */
+    Cvar_SofiaSetStartupSettled(qfalse);
+    latchedRenderer = "opengl1";
+    Cvar_WriteSofiaVariables();
+    file = fopen(path, "rb");
+    assert(file != NULL);
+    length = fread(contents, 1, sizeof(contents) - 1, file);
+    contents[length] = '\0';
+    assert(fclose(file) == 0);
+    assert(strstr(contents, "seta cl_renderer \"vulkan\"") != NULL);
+    latchedRenderer = "vulkan";
+    Cvar_SofiaSetStartupSettled(qtrue);
     assert(strstr(contents, "// --- Graphics ---\nseta r_ext_texture_filter_anisotropic ") != NULL);
     assert(strstr(contents, "// --- Health ---\nseta g_sofiaHealthSP \"1\"") != NULL);
     assert(strstr(contents, "seta g_sofiaHealthMP \"1\"") != NULL);

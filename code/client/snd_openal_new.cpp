@@ -2093,7 +2093,6 @@ void S_OPENAL_StopSound(int iEntNum, int iEntChannel)
         openal_channel *pChannel = openal.channel[i];
         if (!pChannel->is_free() && pChannel->iEntNum == iEntNum && pChannel->iEntChannel == iEntChannel) {
             pChannel->end_sample();
-            break;
         }
     }
 }

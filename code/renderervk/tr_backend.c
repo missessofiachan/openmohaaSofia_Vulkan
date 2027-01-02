@@ -20,6 +20,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include "../sofia/renderervk/vk_sofia_ao_split.h"
+#include "../sofia/renderervk/vk_sofia_tonemap.h"
 
 #ifndef GL_SAMPLE_ALPHA_TO_COVERAGE
 #define GL_SAMPLE_ALPHA_TO_COVERAGE 0x809E
@@ -654,6 +656,39 @@ void RB_BeginDrawingView (void) {
 RB_RenderDrawSurfList
 ==================
 */
+static qboolean R_IsTranslucentOrSmokeSurf( const drawSurf_t *drawSurf ) {
+	shader_t *shader;
+	int entityNum, dlightMap;
+	qboolean bStaticModel;
+	unsigned int stageBits[MAX_SHADER_STAGES];
+	int numStages = 0;
+	int i;
+
+	if ( *drawSurf->surface == SF_SPRITE ) {
+		shader = tr.sortedShaders[((refSprite_t *)drawSurf->surface)->shaderNum];
+	} else {
+		R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &dlightMap, &bStaticModel );
+	}
+	if ( !shader ) {
+		return qfalse;
+	}
+	for ( i = 0; i < MAX_SHADER_STAGES && shader->unfoggedStages[i] && shader->unfoggedStages[i]->active; i++ ) {
+		stageBits[numStages++] = shader->unfoggedStages[i]->stateBits;
+	}
+	return R_ClassifySurfaceTranslucent(
+		*drawSurf->surface,
+		(int)shader->sort,
+		numStages,
+		stageBits,
+		SS_DECAL,
+		SS_UNDERWATER,
+		SS_BANNER,
+		SF_SPRITE,
+		SF_POLY,
+		GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS,
+		GLS_DEPTHMASK_TRUE ) ? qtrue : qfalse;
+}
+
 void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	shader_t		*shader, *oldShader;
 	int				entityNum, oldEntityNum;
@@ -684,8 +719,50 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	backEnd.pc.c_surfaces += numDrawSurfs;
 	backEnd.numSpheresUsed = 0;
 
-	for (i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++) {
-		qboolean isParticle = (*drawSurf->surface == SF_SPRITE || *drawSurf->surface == SF_POLY) ? qtrue : qfalse;
+	{
+		qboolean splitAo = (!backEnd.viewParms.isPortal &&
+			!(backEnd.refdef.rdflags & (RDF_NOWORLDMODEL | RDF_HUD)) &&
+			VK_ShouldSplitPreTranslucentAo()) ? qtrue : qfalse;
+		int passCount = splitAo ? 2 : 1;
+		int passIdx;
+		int opaqueCount = 0;
+		int transCount = 0;
+
+		for ( passIdx = 0; passIdx < passCount; passIdx++ ) {
+			if ( splitAo && passIdx == 1 ) {
+				if ( oldShader != NULL ) {
+					RB_EndSurface();
+					oldShader = NULL;
+				}
+				oldEntityNum = -1;
+				oldDlightMap = 0;
+				oldSort = -1;
+				oldbStaticModel = -1;
+				backEnd.isParticleSurface = qfalse;
+				if ( depthRange ) {
+					VK_SetDepthRange( 0.0f, 1.0f );
+					depthRange = qfalse;
+					oldDepthRange = qfalse;
+					backEnd.isDepthHack = qfalse;
+				}
+				VK_RunPreTranslucentAoComposite();
+			}
+
+			for (i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++) {
+				if ( splitAo ) {
+					qboolean isTrans = R_IsTranslucentOrSmokeSurf( drawSurf );
+					if ( passIdx == 0 && isTrans ) {
+						transCount++;
+						continue;
+					}
+					if ( passIdx == 1 && !isTrans ) {
+						continue;
+					}
+					if ( passIdx == 0 ) {
+						opaqueCount++;
+					}
+				}
+				qboolean isParticle = (*drawSurf->surface == SF_SPRITE || *drawSurf->surface == SF_POLY) ? qtrue : qfalse;
 		if ( drawSurf->sort == (unsigned)oldSort && *drawSurf->surface != SF_SPRITE && isParticle == backEnd.isParticleSurface ) {
 			// fast path, same as previous sort
 			rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
@@ -860,6 +937,11 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 
 		// add the triangles for this surface
 		rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
+			}
+		}
+		if ( splitAo ) {
+			VK_SofiaTonemap_SetSplitSurfCounts( opaqueCount, transCount );
+		}
 	}
 
 	// draw the contents of the last shader batch

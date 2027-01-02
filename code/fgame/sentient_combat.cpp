@@ -24,6 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "weapon.h"
 #include "game.h"
 #include "player.h"
+#include "../sofia/game/g_sofia_reload_cancel.h"
+#include "player.h"
 #include "../script/scriptexception.h"
 
 ActiveWeapon::ActiveWeapon()
@@ -1135,6 +1137,14 @@ void Sentient::useWeapon(Weapon *weapon, weaponhand_t hand)
 
     if (activeWeaponList[WEAPON_MAIN] == weapon) {
         return;
+    }
+
+    if (IsSubclassOfPlayer()) {
+        Player *p = (Player *)this;
+        if (g_sofiaReloadCancel && SofiaReloadCancel_AllowSwitchCancel(g_sofiaReloadCancel->integer)
+            && p->IsReloadCancelEligible() && p->IsCurrentlyReloading()) {
+            p->CancelActiveReload(true);
+        }
     }
 
     if (activeWeaponList[WEAPON_MAIN]) {

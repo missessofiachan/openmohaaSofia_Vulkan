@@ -3210,16 +3210,36 @@ void CL_InitRef( void ) {
 
 #ifdef USE_RENDERER_DLOPEN
 	cl_renderer = Cvar_Get("cl_renderer", "vulkan", CVAR_ARCHIVE | CVAR_LATCH);
-
-	Com_sprintf(dllName, sizeof(dllName), "renderer_%s" RENDERER_ARCH_DLL_EXT, cl_renderer->string);
-
-	if(!(rendererLib = Sys_LoadDll(dllName, qfalse)) && strcmp(cl_renderer->string, "opengl1"))
+	if (!cl_renderer->string[0]) {
+		Cvar_Set("cl_renderer", "vulkan");
+	}
+	Cvar_Get("cl_renderer_active", cl_renderer->string, CVAR_ROM);
+	Cvar_Get("cl_renderer_fallback_reason", "", CVAR_ROM);
 	{
-		Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
-		Cvar_Set("cl_renderer", "opengl1");
+		const char *requestedRenderer = cl_renderer->string;
+		char activeRenderer[64];
+		Q_strncpyz(activeRenderer, requestedRenderer, sizeof(activeRenderer));
 
-		Com_sprintf(dllName, sizeof(dllName), "renderer_opengl1" RENDERER_ARCH_DLL_EXT);
-		rendererLib = Sys_LoadDll(dllName, qfalse);
+		Com_sprintf(dllName, sizeof(dllName), "renderer_%s" RENDERER_ARCH_DLL_EXT, requestedRenderer);
+
+		if(!(rendererLib = Sys_LoadDll(dllName, qfalse)) && strcmp(requestedRenderer, "opengl1"))
+		{
+			const char *err = Sys_LibraryError();
+			Com_Printf("[Vulkan Fallback] Renderer '%s' failed to load (%s) — falling back to 'opengl1' for this session (user preference '%s' preserved in sofia_cvars.cfg)\n",
+				requestedRenderer, err ? err : "unknown error", requestedRenderer);
+			Cvar_ForceReset("cl_renderer_active");
+			Cvar_Set("cl_renderer_active", "opengl1");
+			Cvar_Set("cl_renderer_fallback_reason", err ? err : "Sys_LoadDll failed");
+			Q_strncpyz(activeRenderer, "opengl1", sizeof(activeRenderer));
+
+			Com_sprintf(dllName, sizeof(dllName), "renderer_opengl1" RENDERER_ARCH_DLL_EXT);
+			rendererLib = Sys_LoadDll(dllName, qfalse);
+		}
+		else if (rendererLib)
+		{
+			Cvar_Set("cl_renderer_active", activeRenderer);
+			Cvar_Set("cl_renderer_fallback_reason", "");
+		}
 	}
 
 	if(!rendererLib)
@@ -3351,12 +3371,14 @@ void CL_InitRef( void ) {
 	ret = GetRefAPI( REF_API_VERSION, &ri );
 
 #ifdef USE_RENDERER_DLOPEN
-	if ( !ret && strcmp( cl_renderer->string, "opengl1" ) != 0 ) {
-		Com_Printf( "Renderer '%s' failed to initialize, falling back to 'opengl1'\n",
-			cl_renderer->string );
+	if ( !ret && strcmp( Cvar_VariableString( "cl_renderer_active" ), "opengl1" ) != 0 ) {
+		const char *requestedRenderer = cl_renderer->string;
+		Com_Printf( "[Vulkan Fallback] Renderer '%s' failed to initialize (GetRefAPI returned NULL) — falling back to 'opengl1' for this session (user preference '%s' preserved in sofia_cvars.cfg)\n",
+			requestedRenderer, requestedRenderer );
 		Sys_UnloadLibrary( rendererLib );
 		rendererLib = NULL;
-		Cvar_Set( "cl_renderer", "opengl1" );
+		Cvar_Set( "cl_renderer_active", "opengl1" );
+		Cvar_Set( "cl_renderer_fallback_reason", "GetRefAPI initialization failed" );
 		Com_sprintf( dllName, sizeof(dllName), "renderer_opengl1" RENDERER_ARCH_DLL_EXT );
 		rendererLib = Sys_LoadDll( dllName, qfalse );
 		if ( rendererLib ) {

@@ -86,4 +86,7 @@ void         VK_GetGpuTimings(float *outTotalMs, float *out3DMs, float *out2DMs)
 }
 #endif
 
+qboolean VK_ShouldSplitPreTranslucentAo(void);
+void VK_RunPreTranslucentAoComposite(void);
+
 #endif /* VK_H */

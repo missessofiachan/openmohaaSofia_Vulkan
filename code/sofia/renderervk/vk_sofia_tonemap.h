@@ -467,6 +467,20 @@ qboolean VK_SofiaTonemap_GetShadowConfig(
     qboolean *outCastWorld, qboolean *outPlayerSelf, qboolean *outDenoise,
     uint32_t *outMaxEntities, float *outEntityMaxDist, float *outMinElevDeg);
 void     VK_SofiaTonemap_FillShadowUBOParams(sofiaShadowUBO_t *outUBO);
+typedef struct sofiaAoCompositePC_s {
+    float    aoStrength;
+    float    aoLightProtect;
+    float    ssgiStrength;
+    float    ssgiLightProtect;
+
+    float    ssgiAlbedoMod;
+    float    viewmodelCutoff;
+    uint32_t flags;
+    float    zNear;
+} sofiaAoCompositePC_t;
+
+qboolean VK_SofiaTonemap_GetPreTranslucentAoParams(sofiaAoCompositePC_t *outPC);
+void     VK_SofiaTonemap_SetSplitSurfCounts(int opaqueCount, int transCount);
 void     VK_SofiaTonemap_DrawImGuiTab(void);
 
 #ifdef __cplusplus

@@ -355,6 +355,10 @@ public:
     float m_fLastSprintTime;
     float m_fSofiaStamina;
     bool  m_bSofiaSprinting;
+    bool  IsReloadCancelEligible(void) const;
+    bool  IsCurrentlyReloading(void) const;
+    bool  IsSingleRoundReloading(void) const;
+    void  CancelActiveReload(bool forWeaponSwitch);
     bool  m_bSofiaExhausted;
     bool  m_bSofiaWasOnGround;
     float m_fSofiaSlideTime;

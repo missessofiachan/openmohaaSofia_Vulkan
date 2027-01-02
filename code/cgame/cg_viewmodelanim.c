@@ -24,6 +24,38 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // FPS view model animation
 
 #include "cg_local.h"
+#include "../sofia/game/g_sofia_reload_cancel.h"
+
+#define MAX_TRACKED_RELOAD_SOUNDS 16
+static struct {
+    int entnum;
+    int channel;
+} s_trackedReloadSounds[MAX_TRACKED_RELOAD_SOUNDS];
+static int s_numTrackedReloadSounds = 0;
+
+void CG_TrackReloadSound(int entnum, int channel)
+{
+    int i;
+    for (i = 0; i < s_numTrackedReloadSounds; i++) {
+        if (s_trackedReloadSounds[i].entnum == entnum && s_trackedReloadSounds[i].channel == channel) {
+            return;
+        }
+    }
+    if (s_numTrackedReloadSounds < MAX_TRACKED_RELOAD_SOUNDS) {
+        s_trackedReloadSounds[s_numTrackedReloadSounds].entnum  = entnum;
+        s_trackedReloadSounds[s_numTrackedReloadSounds].channel = channel;
+        s_numTrackedReloadSounds++;
+    }
+}
+
+void CG_StopTrackedReloadSounds(void)
+{
+    int i;
+    for (i = 0; i < s_numTrackedReloadSounds; i++) {
+        cgi.S_StopSound(s_trackedReloadSounds[i].entnum, s_trackedReloadSounds[i].channel);
+    }
+    s_numTrackedReloadSounds = 0;
+}
 #include "../corepp/tiki.h"
 
 static const char *AnimPrefixList[] = {
@@ -373,9 +405,19 @@ void CG_ViewModelAnimation(refEntity_t *pModel)
     }
 
     if (cg.snap->ps.iViewModelAnimChanged != cgi.anim->g_iLastVMAnimChanged) {
+        int prevVMAnim = cgi.anim->g_iLastVMAnim;
+        float prevAnimTime = cgi.anim->g_VMFrameInfo[cgi.anim->g_iCurrentVMAnimSlot].time;
+        float prevAnimLen = cgi.Anim_Time(pTiki, cgi.anim->g_VMFrameInfo[cgi.anim->g_iCurrentVMAnimSlot].index);
         bAnimChanged                   = qtrue;
         cgi.anim->g_iLastVMAnim        = cg.snap->ps.iViewModelAnim;
         cgi.anim->g_iLastVMAnimChanged = cg.snap->ps.iViewModelAnimChanged;
+        if (SofiaReloadCancel_ShouldStopReloadSound(prevVMAnim, cgi.anim->g_iLastVMAnim, bWeaponChanged, prevAnimTime, prevAnimLen)) {
+            CG_StopTrackedReloadSounds();
+        } else if (!SofiaReloadCancel_IsReloadAnim(prevVMAnim) && SofiaReloadCancel_IsReloadAnim(cgi.anim->g_iLastVMAnim)) {
+            s_numTrackedReloadSounds = 0;
+        }
+    } else if (bWeaponChanged && SofiaReloadCancel_IsReloadAnim(cgi.anim->g_iLastVMAnim)) {
+        CG_StopTrackedReloadSounds();
     }
 
     if (bAnimChanged) {

@@ -373,6 +373,7 @@ cvar_t *g_reinforce_mult;
 
 cvar_t *g_sofiaSprint;
 cvar_t *g_sofiaSprintMult;
+cvar_t *g_sofiaReloadCancel;
 cvar_t *g_sofiaStaminaMax;
 cvar_t *g_sofiaStaminaDrain;
 cvar_t *g_sofiaStaminaRegen;
@@ -832,6 +833,7 @@ void CVAR_Init(void)
 
     g_sofiaSprint          = gi.Cvar_Get("g_sofiaSprint", "1", CVAR_ARCHIVE);
     g_sofiaSprintMult      = gi.Cvar_Get("g_sofiaSprintMult", "1.4", CVAR_ARCHIVE);
+    g_sofiaReloadCancel    = gi.Cvar_Get("g_sofiaReloadCancel", "1", CVAR_ARCHIVE);
     g_sofiaStaminaMax      = gi.Cvar_Get("g_sofiaStaminaMax", "20", CVAR_ARCHIVE);
     g_sofiaStaminaDrain    = gi.Cvar_Get("g_sofiaStaminaDrain", "1.0", CVAR_ARCHIVE);
     g_sofiaStaminaRegen    = gi.Cvar_Get("g_sofiaStaminaRegen", "0.5", CVAR_ARCHIVE);

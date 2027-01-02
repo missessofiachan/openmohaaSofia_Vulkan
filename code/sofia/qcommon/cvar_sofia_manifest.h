@@ -155,6 +155,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaSlideDuration", "0.75", CVAR_ARCHIVE, "Slide duration in seconds" },
     { "g_sofiaSlideCooldown", "0.6", CVAR_ARCHIVE, "Cooldown in seconds between slides" },
     { "g_sofiaSlideStaminaCost", "3.0", CVAR_ARCHIVE, "Stamina seconds consumed when starting a slide" },
+    { "g_sofiaReloadCancel", "1", CVAR_ARCHIVE, "0=off (vanilla), 1=cancel reload on weapon switch, 2=switch + sprint + single-shell fire" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {
@@ -211,39 +212,107 @@ static inline const char *Cvar_SofiaSection( const char *name ) {
     return NULL;
 }
 
-static inline void Cvar_WriteSofiaVariables( void ) {
-    char         path[MAX_OSPATH];
-    const char  *homePath = Cvar_VariableString( "fs_homeconfigpath" );
+static qboolean s_sofiaCvarsStartupSettled = qfalse;
+
+static inline void Cvar_SofiaSetStartupSettled( qboolean settled ) {
+    s_sofiaCvarsStartupSettled = settled;
+}
+
+static inline qboolean Cvar_SofiaIsStartupSettled( void ) {
+    return s_sofiaCvarsStartupSettled;
+}
+
+static inline qboolean Cvar_SofiaConfigPath( char *outPath, size_t outSize ) {
+    const char *homePath = Cvar_VariableString( "fs_homeconfigpath" );
     if ( !homePath || !homePath[0] ) {
         homePath = Cvar_VariableString( "fs_homepath" );
     }
-    FILE        *f;
-    size_t       i;
+    if ( !homePath || !homePath[0] || !outPath || outSize == 0 ) {
+        return qfalse;
+    }
+    Com_sprintf( outPath, outSize, "%s%c%s%csofia_cvars.cfg", homePath, PATH_SEP, BASEGAME, PATH_SEP );
+    return qtrue;
+}
 
-    if ( !homePath || !homePath[0] ) {
+static inline qboolean Cvar_SofiaConfigExists( void ) {
+    char  path[MAX_OSPATH];
+    FILE *f;
+    long  len;
+
+    if ( !Cvar_SofiaConfigPath( path, sizeof( path ) ) ) {
+        return qfalse;
+    }
+    f = fopen( path, "rb" );
+    if ( !f ) {
+        return qfalse;
+    }
+    if ( fseek( f, 0, SEEK_END ) != 0 ) {
+        fclose( f );
+        return qfalse;
+    }
+    len = ftell( f );
+    fclose( f );
+    return ( len > 0 ) ? qtrue : qfalse;
+}
+
+static inline const char *Cvar_SofiaGetEffectiveValue( const char *name, const char *fallback ) {
+    const char *val = Cvar_VariableLatchedString( name );
+    if ( val && val[0] ) {
+        return val;
+    }
+    val = Cvar_VariableString( name );
+    if ( val && val[0] ) {
+        return val;
+    }
+    return fallback;
+}
+
+static inline void Cvar_WriteSofiaVariables( void ) {
+    char    path[MAX_OSPATH];
+    char    tmpPath[MAX_OSPATH];
+    FILE   *f;
+    size_t  i;
+
+    if ( !Cvar_SofiaConfigPath( path, sizeof( path ) ) ) {
         return;
     }
 
-    Com_sprintf( path, sizeof( path ), "%s%c%s%csofia_cvars.cfg", homePath, PATH_SEP, BASEGAME, PATH_SEP );
+    if ( !s_sofiaCvarsStartupSettled && Cvar_SofiaConfigExists() ) {
+        Com_Printf( "[Sofia CVars] Skipping write before startup settles (preserving %s)\n", path );
+        return;
+    }
+
     FS_CreatePath( path );
-    f = fopen( path, "wb" );
+    Com_sprintf( tmpPath, sizeof( tmpPath ), "%s.tmp", path );
+    f = fopen( tmpPath, "wb" );
     if ( !f ) {
+        Com_Printf( "[Sofia CVars] Failed to open %s for writing\n", tmpPath );
         return;
     }
 
     fprintf( f, "// Sofia Edition — Shared Cross-Expansion CVars (main / mainta / maintt)\n" );
     for ( i = 0; i < sizeof( s_sofiaCvarManifest ) / sizeof( s_sofiaCvarManifest[0] ); i++ ) {
         const char *section = Cvar_SofiaSection( s_sofiaCvarManifest[i].name );
-        const char *val = Cvar_VariableString( s_sofiaCvarManifest[i].name );
+        const char *val = Cvar_SofiaGetEffectiveValue( s_sofiaCvarManifest[i].name, s_sofiaCvarManifest[i].defaultValue );
         if ( section ) {
             fprintf( f, "\n// --- %s ---\n", section );
         }
         fprintf( f, "seta %s \"%s\" // %s\n",
             s_sofiaCvarManifest[i].name,
-            val ? val : s_sofiaCvarManifest[i].defaultValue,
+            val,
             s_sofiaCvarManifest[i].description );
     }
-    fclose( f );
+    if ( ferror( f ) || fclose( f ) != 0 ) {
+        remove( tmpPath );
+        Com_Printf( "[Sofia CVars] Write error on %s, keeping existing config\n", path );
+        return;
+    }
+    if ( rename( tmpPath, path ) != 0 ) {
+        remove( tmpPath );
+        Com_Printf( "[Sofia CVars] Failed to rename %s -> %s\n", tmpPath, path );
+        return;
+    }
+    Com_Printf( "[Sofia CVars] Saved %s\n", path );
 }
 
 #ifdef __cplusplus

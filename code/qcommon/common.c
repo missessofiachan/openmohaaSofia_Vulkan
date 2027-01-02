@@ -1915,13 +1915,50 @@ void Com_Init( char *commandLine ) {
 	Cvar_RegisterSofiaDefaults();
 	Cmd_AddCommand( "sofia_health_preset", Cvar_SofiaHealthPreset_f );
 	Cmd_AddCommand( "sofia_save_cvars", Cvar_WriteSofiaVariables );
-	if ( !FS_FileExists_HomeConfig( "sofia_cvars.cfg" ) ) {
-		Cvar_WriteSofiaVariables();
+	{
+		char sofiaCfgPath[MAX_OSPATH];
+		qboolean sofiaCfgLoaded = qfalse;
+		if ( Cvar_SofiaConfigExists() && Cvar_SofiaConfigPath( sofiaCfgPath, sizeof( sofiaCfgPath ) ) ) {
+			FILE *sf = fopen( sofiaCfgPath, "rb" );
+			if ( sf ) {
+				long sz;
+				fseek( sf, 0, SEEK_END );
+				sz = ftell( sf );
+				fseek( sf, 0, SEEK_SET );
+				if ( sz > 0 && sz < 1024 * 1024 ) {
+					char *buf = (char *)Z_Malloc( (size_t)sz + 2 );
+					if ( buf && (long)fread( buf, 1, (size_t)sz, sf ) == sz ) {
+						buf[sz] = '\n';
+						buf[sz + 1] = '\0';
+						Com_Printf( "[Sofia CVars] Loaded shared config: %s\n", sofiaCfgPath );
+						cvar_global_force = qtrue;
+						Cbuf_ExecuteText( EXEC_NOW, buf );
+						cvar_global_force = qfalse;
+						sofiaCfgLoaded = qtrue;
+					}
+					if ( buf ) {
+						Z_Free( buf );
+					}
+				}
+				fclose( sf );
+			}
+		}
+		if ( !sofiaCfgLoaded && !Cvar_SofiaConfigExists() ) {
+			if ( Cvar_SofiaConfigPath( sofiaCfgPath, sizeof( sofiaCfgPath ) ) ) {
+				Com_Printf( "[Sofia CVars] Creating initial shared config: %s\n", sofiaCfgPath );
+			}
+			Cvar_SofiaSetStartupSettled( qtrue );
+			Cvar_WriteSofiaVariables();
+		}
+		Com_StartupVariable( NULL );
+		if ( !Cvar_VariableString( "cl_renderer" )[0] ) {
+			Cvar_Set( "cl_renderer", "vulkan" );
+		}
+		Cvar_SofiaSetStartupSettled( qtrue );
+		if ( sofiaCfgLoaded ) {
+			Cvar_WriteSofiaVariables();
+		}
 	}
-	Cbuf_AddText( "exec sofia_cvars.cfg\n" );
-	Cbuf_Execute( 0 );
-	Com_StartupVariable( NULL );
-	Cvar_WriteSofiaVariables();
 	Com_SofiaProfiler_Init();
 	deathmatch = Cvar_Get( "deathmatch", "0", 0 );
 	paused = Cvar_Get( "paused", "0", 64 );

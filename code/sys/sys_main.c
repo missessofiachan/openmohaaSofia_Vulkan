@@ -545,6 +545,16 @@ void *Sys_LoadDll(const char *name, qboolean useSystemLib)
 
 		if(!dllhandle)
 		{
+			len = Com_sprintf(libPath, sizeof(libPath), "%s%cRelease%c%s", topDir, PATH_SEP, PATH_SEP, name);
+			if(len < sizeof(libPath))
+			{
+				Com_Printf("Trying to load \"%s\" from \"%s%cRelease\"...\n", name, topDir, PATH_SEP);
+				dllhandle = Sys_LoadLibrary(libPath);
+			}
+		}
+
+		if(!dllhandle)
+		{
 			const char *basePath = Cvar_VariableString("fs_basepath");
 			
 			if(!basePath || !*basePath)

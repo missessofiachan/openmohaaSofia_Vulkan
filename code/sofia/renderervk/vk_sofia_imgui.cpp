@@ -252,6 +252,17 @@ static void SofiaImgui_DrawSettingsTab(void)
     if (ImGui::Button("Apply Latched (vid_restart)")) {
         ri.Cmd_ExecuteText(EXEC_APPEND, "vid_restart\n");
     }
+    {
+        cvar_t *activeR = ri.Cvar_Get("cl_renderer_active", "", 0);
+        cvar_t *fbReason = ri.Cvar_Get("cl_renderer_fallback_reason", "", 0);
+        if (activeR && activeR->string && activeR->string[0]) {
+            ImGui::SameLine();
+            ImGui::Text("Active Renderer: %s", activeR->string);
+            if (fbReason && fbReason->string && fbReason->string[0]) {
+                ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f), "Fallback Reason: %s", fbReason->string);
+            }
+        }
+    }
 
     ImGui::SetNextItemWidth(160.0f);
     ImGui::Combo("##health_preset", &presetIdx, presets, (int)(sizeof(presets) / sizeof(presets[0])));
@@ -311,6 +322,18 @@ static void SofiaImgui_DrawSettingsTab(void)
             if (ImGui::Combo(e->name, &v, modes, 3)) {
                 char buf[16];
                 snprintf(buf, sizeof(buf), "%d", v);
+                ri.Cvar_Set(e->name, buf);
+            }
+        } else if (!strcmp(e->name, "g_sofiaReloadCancel")) {
+            cvar_t *cv = ri.Cvar_Get(e->name, e->defaultValue, 0);
+            int val = cv ? cv->integer : 1;
+            if (val < 0) val = 0;
+            if (val > 2) val = 2;
+            const char *items[] = { "Off (Vanilla)", "Weapon Switch", "Weapon Switch + Sprint/Fire" };
+            ImGui::SetNextItemWidth(220.0f);
+            if (ImGui::Combo("g_sofiaReloadCancel", &val, items, 3)) {
+                char buf[16];
+                Com_sprintf(buf, sizeof(buf), "%d", val);
                 ri.Cvar_Set(e->name, buf);
             }
         } else if (!strcmp(e->name, "g_sofiaSprintMult") ||

@@ -402,6 +402,7 @@ extern cvar_t *g_reinforce_mult;
 
 extern cvar_t *g_sofiaSprint;
 extern cvar_t *g_sofiaSprintMult;
+extern cvar_t *g_sofiaReloadCancel;
 extern cvar_t *g_sofiaStaminaMax;
 extern cvar_t *g_sofiaStaminaDrain;
 extern cvar_t *g_sofiaStaminaRegen;

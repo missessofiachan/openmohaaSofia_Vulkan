@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cg_specialfx.h"
 #include "scriptexception.h"
 #include "../corepp/tiki.h"
+#include "../sofia/game/g_sofia_reload_cancel.h"
+
+extern "C" void CG_TrackReloadSound(int entnum, int channel);
 #include "cg_archive.h"
 #include "memarchiver.h"
 
@@ -3952,6 +3955,9 @@ void ClientGameCommandManager::PlaySound(
     }
 
     if (current_entity_number == -1) {
+        if (SofiaReloadCancel_IsReloadAnim(cgi.anim->g_iLastVMAnim)) {
+            CG_TrackReloadSound(ENTITYNUM_NONE, channel);
+        }
         cgi.S_StartSound(
             origin,
             ENTITYNUM_NONE,
@@ -3964,6 +3970,10 @@ void ClientGameCommandManager::PlaySound(
             soundAlias->streamed
         );
     } else {
+        if (cg.snap && current_entity_number == cg.snap->ps.clientNum
+            && SofiaReloadCancel_IsReloadAnim(cgi.anim->g_iLastVMAnim)) {
+            CG_TrackReloadSound(current_entity_number, channel);
+        }
         cgi.S_StartSound(
             origin,
             current_entity_number,

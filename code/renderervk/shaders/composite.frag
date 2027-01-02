@@ -239,41 +239,43 @@ void main() {
     }
     vec3 sceneLinear = col;
 
-    if ((pc.flags & 8u) != 0u) {
-        float aoDbg = textureLod(uAoTex, fragUV, 0.0).r;
-        float aoVal = mix(1.0, aoDbg, clamp(pc.aoStrength, 0.0, 2.0));
-        vec3 dbg = pow(vec3(clamp(aoVal, 0.0, 1.0)), vec3(1.0 / 2.2));
-        outColor = vec4(dbg, dot(dbg, vec3(0.299, 0.587, 0.114)));
-        return;
-    }
-
-    if (pc.aoStrength > 0.001) {
-        float rawAo = textureLod(uAoTex, fragUV, 0.0).r;
-        float ao = mix(1.0, rawAo, clamp(pc.aoStrength, 0.0, 2.0));
-        float sceneLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        float lightProtect = clamp(sceneLuma * pc.aoLightProtect, 0.0, 0.85);
-        ao = mix(ao, 1.0, lightProtect);
-        if ((pc.flags & 4u) != 0u) {
-            col *= gtaoMultiBounce(ao, clamp(col, vec3(0.0), vec3(1.0)));
-        } else {
-            col *= ao;
+    if ((pc.flags & 64u) == 0u) {
+        if ((pc.flags & 8u) != 0u) {
+            float aoDbg = textureLod(uAoTex, fragUV, 0.0).r;
+            float aoVal = mix(1.0, aoDbg, clamp(pc.aoStrength, 0.0, 2.0));
+            vec3 dbg = pow(vec3(clamp(aoVal, 0.0, 1.0)), vec3(1.0 / 2.2));
+            outColor = vec4(dbg, dot(dbg, vec3(0.299, 0.587, 0.114)));
+            return;
         }
-    }
 
-    if ((pc.flags & 32u) != 0u) {
-        vec3 giDbg = textureLod(uGiTex, fragUV, 0.0).rgb * max(pc.ssgiStrength, 0.0);
-        vec3 dbg = pow(clamp(giDbg, 0.0, 1.0), vec3(1.0 / 2.2));
-        outColor = vec4(dbg, dot(dbg, vec3(0.299, 0.587, 0.114)));
-        return;
-    }
+        if (pc.aoStrength > 0.001) {
+            float rawAo = textureLod(uAoTex, fragUV, 0.0).r;
+            float ao = mix(1.0, rawAo, clamp(pc.aoStrength, 0.0, 2.0));
+            float sceneLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            float lightProtect = clamp(sceneLuma * pc.aoLightProtect, 0.0, 0.85);
+            ao = mix(ao, 1.0, lightProtect);
+            if ((pc.flags & 4u) != 0u) {
+                col *= gtaoMultiBounce(ao, clamp(col, vec3(0.0), vec3(1.0)));
+            } else {
+                col *= ao;
+            }
+        }
 
-    if (pc.ssgiStrength > 0.001) {
-        vec3  gi = textureLod(uGiTex, fragUV, 0.0).rgb;
-        float sLuma = dot(sceneLinear, vec3(0.2126, 0.7152, 0.0722));
-        vec3  albedoProxy = clamp(sceneLinear / max(sLuma, 0.12), 0.0, 1.0);
-        vec3  receiverTint = mix(vec3(1.0), albedoProxy * 0.75 + 0.25, clamp(pc.ssgiAlbedoMod, 0.0, 1.0));
-        float giMask = 1.0 - clamp(sLuma * pc.ssgiLightProtect, 0.0, 1.0) * 0.70;
-        col += gi * receiverTint * (pc.ssgiStrength * giMask);
+        if ((pc.flags & 32u) != 0u) {
+            vec3 giDbg = textureLod(uGiTex, fragUV, 0.0).rgb * max(pc.ssgiStrength, 0.0);
+            vec3 dbg = pow(clamp(giDbg, 0.0, 1.0), vec3(1.0 / 2.2));
+            outColor = vec4(dbg, dot(dbg, vec3(0.299, 0.587, 0.114)));
+            return;
+        }
+
+        if (pc.ssgiStrength > 0.001) {
+            vec3  gi = textureLod(uGiTex, fragUV, 0.0).rgb;
+            float sLuma = dot(sceneLinear, vec3(0.2126, 0.7152, 0.0722));
+            vec3  albedoProxy = clamp(sceneLinear / max(sLuma, 0.12), 0.0, 1.0);
+            vec3  receiverTint = mix(vec3(1.0), albedoProxy * 0.75 + 0.25, clamp(pc.ssgiAlbedoMod, 0.0, 1.0));
+            float giMask = 1.0 - clamp(sLuma * pc.ssgiLightProtect, 0.0, 1.0) * 0.70;
+            col += gi * receiverTint * (pc.ssgiStrength * giMask);
+        }
     }
 
     if (atmo.shadowTintAndIntensity.w > 0.001) {

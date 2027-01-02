@@ -56,6 +56,7 @@ typedef struct {
     float            aoDepthSharpness;
     bool             aoMultiBounce;
     bool             aoDebugView;
+    bool             aoPreTranslucent;
     bool             autoExpEnabled;
     float            aeMinLogLum;
     float            aeMaxLogLum;
@@ -236,6 +237,7 @@ static sofiaPostProfile_t SofiaTonemap_MakeVanillaDefault(void)
     prof.aoDepthSharpness        = 30.0f;
     prof.aoMultiBounce           = true;
     prof.aoDebugView             = false;
+    prof.aoPreTranslucent        = true;
     prof.autoExpEnabled          = false;
     prof.aeMinLogLum             = -8.0f;
     prof.aeMaxLogLum             = 4.0f;
@@ -527,7 +529,8 @@ static void SofiaTonemap_WriteSection(FILE *fp, const char *name, const sofiaPos
     fprintf(fp, "aoBlurRadius=%d\n", prof.aoBlurRadius);
     fprintf(fp, "aoDepthSharpness=%.4f\n", prof.aoDepthSharpness);
     fprintf(fp, "aoMultiBounce=%d\n", prof.aoMultiBounce ? 1 : 0);
-    fprintf(fp, "aoDebugView=%d\n\n", prof.aoDebugView ? 1 : 0);
+    fprintf(fp, "aoDebugView=%d\n", prof.aoDebugView ? 1 : 0);
+    fprintf(fp, "aoPreTranslucent=%d\n\n", prof.aoPreTranslucent ? 1 : 0);
 }
 
 static void SofiaTonemap_SaveIni(void)
@@ -731,6 +734,7 @@ static void SofiaTonemap_LoadIni(void)
         else if (!strcmp(key, "aoDepthSharpness")) cur.aoDepthSharpness = (float)atof(val);
         else if (!strcmp(key, "aoMultiBounce")) cur.aoMultiBounce = (atoi(val) != 0);
         else if (!strcmp(key, "aoDebugView")) cur.aoDebugView = (atoi(val) != 0);
+        else if (!strcmp(key, "aoPreTranslucent")) cur.aoPreTranslucent = (atoi(val) != 0);
         else if (!strcmp(key, "tint")) {
             sscanf(val, "%f %f %f", &cur.tonemap.tint[0], &cur.tonemap.tint[1], &cur.tonemap.tint[2]);
         }
@@ -897,6 +901,35 @@ void VK_SofiaTonemap_GetSmaaParams(sofiaSmaaPC_t *outPC)
 {
     if (!outPC) return;
     *outPC = s_tm.initialized ? s_tm.active.smaa : SofiaTonemap_MakeVanillaDefault().smaa;
+}
+
+static int s_splitOpaqueSurfs = 0;
+static int s_splitTransSurfs  = 0;
+
+void VK_SofiaTonemap_SetSplitSurfCounts(int opaqueCount, int transCount)
+{
+    s_splitOpaqueSurfs = opaqueCount;
+    s_splitTransSurfs  = transCount;
+}
+
+qboolean VK_SofiaTonemap_GetPreTranslucentAoParams(sofiaAoCompositePC_t *outPC)
+{
+    if (!outPC) return qfalse;
+    if (s_tm.bypassCompare || !s_tm.active.aoPreTranslucent || s_tm.active.aoMode == SOFIA_AO_OFF) {
+        return qfalse;
+    }
+    memset(outPC, 0, sizeof(*outPC));
+    outPC->aoStrength       = s_tm.active.tonemap.aoStrength;
+    outPC->aoLightProtect   = s_tm.active.tonemap.aoLightProtect;
+    outPC->ssgiStrength     = (s_tm.active.aoMode == SOFIA_AO_GTAO_SSGI) ? s_tm.active.tonemap.ssgiStrength : 0.0f;
+    outPC->ssgiLightProtect = s_tm.active.tonemap.ssgiLightProtect;
+    outPC->ssgiAlbedoMod    = s_tm.active.tonemap.ssgiAlbedoMod;
+    outPC->viewmodelCutoff  = s_tm.active.aoViewmodelCutoff;
+    outPC->flags            = (s_tm.active.aoMultiBounce ? 2u : 0u) |
+                              (s_tm.active.aoDebugView ? 4u : 0u) |
+                              ((s_tm.active.aoMode == SOFIA_AO_GTAO_SSGI && s_tm.active.ssgiDebugView && !s_tm.active.aoDebugView) ? 8u : 0u);
+    outPC->zNear            = 4.0f;
+    return qtrue;
 }
 
 qboolean VK_SofiaTonemap_GetAoParams(uint32_t *outMode, qboolean *outHalfRes,
@@ -1285,6 +1318,12 @@ void VK_SofiaTonemap_DrawImGuiTab(void)
             if (ImGui::Checkbox("Debug View (AO Only)", &s_tm.active.aoDebugView)) {
                 if (s_tm.active.aoDebugView) s_tm.active.ssgiDebugView = false;
             }
+            ImGui::Checkbox("Hide Behind Smoke / Translucents (Pre-Translucent)", &s_tm.active.aoPreTranslucent);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Applies SSAO/GTAO/SSGI before smoke, explosions, fire, and particles so wall AO never bleeds through smoke clouds.");
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("(Opaque: %d | Translucent/Smoke: %d surfs)", s_splitOpaqueSurfs, s_splitTransSurfs);
 
             ImGui::SliderFloat("AO Strength",         &s_tm.active.tonemap.aoStrength,     0.0f, 2.0f,   "%.2f");
             ImGui::SliderFloat("Radius (units)",      &s_tm.active.aoRadius,               8.0f, 128.0f, "%.1f");
