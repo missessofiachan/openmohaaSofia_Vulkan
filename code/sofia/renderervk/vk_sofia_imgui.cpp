@@ -348,6 +348,18 @@ static void SofiaImgui_DrawSettingsTab(void)
             ImGui::SameLine();
             if (ImGui::SmallButton("1000")) { ri.Cvar_Set(e->name, "1000"); }
             ImGui::Unindent(12.0f);
+            {
+                cvar_t *vs = ri.Cvar_Get("r_swapInterval", "0", 0);
+                int si = vs ? vs->integer : 0;
+                if (si < 0 || si > 2) si = 0;
+                const char *vsItems[] = { "0: Off (Immediate / Uncapped)", "1: VSync (FIFO)", "2: Mailbox (Fast VSync)" };
+                ImGui::SetNextItemWidth(220.0f);
+                if (ImGui::Combo("VSync / Present Mode", &si, vsItems, 3)) {
+                    char buf[16];
+                    snprintf(buf, sizeof(buf), "%d", si);
+                    ri.Cvar_Set("r_swapInterval", buf);
+                }
+            }
         } else if (!strcmp(e->name, "g_sofiaReloadCancel")) {
             cvar_t *cv = ri.Cvar_Get(e->name, e->defaultValue, 0);
             int val = cv ? cv->integer : 1;

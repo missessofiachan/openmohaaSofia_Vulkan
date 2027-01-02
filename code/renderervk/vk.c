@@ -271,6 +271,7 @@ static struct {
     float                 lastRenderScale;
     int                   lastHdr;
     int                   lastMsaa;
+    int                   lastSwapInterval;
 
     VkImage               sceneColorImage;
     VkDeviceMemory        sceneColorMemory;
@@ -1951,18 +1952,38 @@ static qboolean VK_CreateSwapchain(void) {
     free(fmts);
 
     qvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.physDevice, s_vk.surface, &pmCount, NULL);
-    if (pmCount > 0) {
-        pms = (VkPresentModeKHR *)malloc(pmCount * sizeof(VkPresentModeKHR));
-        qvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.physDevice, s_vk.surface, &pmCount, pms);
-        if (r_swapInterval && r_swapInterval->integer == 0) {
-            for (i = 0; i < pmCount; i++) {
-                if (pms[i] == VK_PRESENT_MODE_IMMEDIATE_KHR || pms[i] == VK_PRESENT_MODE_MAILBOX_KHR) {
-                    chosenPM = pms[i];
-                    if (pms[i] == VK_PRESENT_MODE_MAILBOX_KHR) break;
+    {
+        int swapInt = r_swapInterval ? r_swapInterval->integer : 0;
+        s_vk.lastSwapInterval = swapInt;
+        if (pmCount > 0) {
+            pms = (VkPresentModeKHR *)malloc(pmCount * sizeof(VkPresentModeKHR));
+            qvkGetPhysicalDeviceSurfacePresentModesKHR(s_vk.physDevice, s_vk.surface, &pmCount, pms);
+            if (swapInt == 0) {
+                for (i = 0; i < pmCount; i++) {
+                    if (pms[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                        chosenPM = pms[i];
+                        break;
+                    }
+                    if (pms[i] == VK_PRESENT_MODE_MAILBOX_KHR) {
+                        chosenPM = pms[i];
+                    }
+                }
+            } else if (swapInt == 2) {
+                for (i = 0; i < pmCount; i++) {
+                    if (pms[i] == VK_PRESENT_MODE_MAILBOX_KHR) {
+                        chosenPM = pms[i];
+                        break;
+                    }
+                    if (pms[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) {
+                        chosenPM = pms[i];
+                    }
                 }
             }
+            free(pms);
         }
-        free(pms);
+        ri.Printf(PRINT_ALL, "Vulkan: swapchain presentMode = %s\n",
+                  chosenPM == VK_PRESENT_MODE_IMMEDIATE_KHR ? "IMMEDIATE" :
+                  chosenPM == VK_PRESENT_MODE_MAILBOX_KHR   ? "MAILBOX" : "FIFO");
     }
 
     imageCount = caps.minImageCount + 1;
@@ -5332,7 +5353,8 @@ void VK_BeginFrame(void) {
 
     if (s_vk.swapchainOutOfDate ||
         (int)s_vk.swapExtent.width != glConfig.vidWidth ||
-        (int)s_vk.swapExtent.height != glConfig.vidHeight) {
+        (int)s_vk.swapExtent.height != glConfig.vidHeight ||
+        (r_swapInterval ? r_swapInterval->integer : 0) != s_vk.lastSwapInterval) {
         VK_RecreateSwapchain();
     } else if (fabsf(curScale - s_vk.lastRenderScale) > 0.001f ||
                curHdr != s_vk.lastHdr || curMsaa != s_vk.lastMsaa) {
