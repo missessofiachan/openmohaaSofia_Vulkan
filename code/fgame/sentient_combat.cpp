@@ -1139,14 +1139,6 @@ void Sentient::useWeapon(Weapon *weapon, weaponhand_t hand)
         return;
     }
 
-    if (IsSubclassOfPlayer()) {
-        Player *p = (Player *)this;
-        if (g_sofiaReloadCancel && SofiaReloadCancel_AllowSwitchCancel(g_sofiaReloadCancel->integer)
-            && p->IsReloadCancelEligible() && p->IsCurrentlyReloading()) {
-            p->CancelActiveReload(true);
-        }
-    }
-
     if (activeWeaponList[WEAPON_MAIN]) {
         activeWeaponList[WEAPON_MAIN]->PutAway();
     }

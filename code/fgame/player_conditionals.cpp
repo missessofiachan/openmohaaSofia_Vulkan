@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 
 #include "player.h"
+#include "../sofia/game/g_sofia_reload_cancel.h"
 #include "weapturret.h"
 #include "weaputils.h"
 
@@ -777,6 +778,10 @@ qboolean Player::CondReload(Conditional& condition)
     weapon = GetActiveWeapon(WEAPON_MAIN);
 
     if (!weapon) {
+        return qfalse;
+    }
+
+    if (g_sofiaReloadCancel && SofiaReloadCancel_AllowSprintCancel(g_sofiaReloadCancel->integer, m_bSofiaSprinting ? 1 : 0)) {
         return qfalse;
     }
 

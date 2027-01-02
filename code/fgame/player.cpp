@@ -5573,7 +5573,37 @@ void Player::EvaluateState(State *forceTorso, State *forceLegs)
             if (forceTorso) {
                 currentState_Torso = forceTorso;
             } else {
-                currentState_Torso = currentState_Torso->Evaluate(*this, &torso_conditionals);
+                State *cancelTarget = NULL;
+                if (g_sofiaReloadCancel && g_sofiaReloadCancel->integer > 0 && IsReloadCancelEligible()) {
+                    const char *sname = currentState_Torso->getName();
+                    if (sname && Q_stristr(sname, "RELOAD") && Q_stricmpn(sname, "RELOAD_INTERUPTED", 17) != 0) {
+                        Weapon *activeWeap = GetActiveWeapon(WEAPON_MAIN);
+                        bool switchCancel = SofiaReloadCancel_AllowSwitchCancel(g_sofiaReloadCancel->integer)
+                            && (GetNewActiveWeapon() != NULL || (activeWeap && activeWeap->GetPutaway()));
+                        bool sprintCancel = SofiaReloadCancel_AllowSprintCancel(
+                            g_sofiaReloadCancel->integer, m_bSofiaSprinting ? 1 : 0);
+                        bool fireCancel = (last_ucmd.buttons & BUTTON_ATTACKLEFT) && IsSingleRoundReloading()
+                            && activeWeap && SofiaReloadCancel_AllowSingleFireCancel(
+                                g_sofiaReloadCancel->integer, 1, activeWeap->HasAmmoInClip(FIRE_PRIMARY) ? 1 : 0);
+                        if (switchCancel || sprintCancel || fireCancel) {
+                            if (activeWeap) {
+                                activeWeap->CancelReload();
+                            }
+                            cancelTarget = statemap_Torso ? statemap_Torso->FindState("RELOAD_INTERUPTED_CORRECT_ATTACHMENTS") : NULL;
+                            if (!cancelTarget && statemap_Torso) {
+                                cancelTarget = statemap_Torso->FindState("RELOAD_INTERUPTED");
+                            }
+                            if (!cancelTarget && statemap_Torso) {
+                                cancelTarget = statemap_Torso->FindState("STAND");
+                            }
+                        }
+                    }
+                }
+                if (cancelTarget && cancelTarget != currentState_Torso) {
+                    currentState_Torso = cancelTarget;
+                } else {
+                    currentState_Torso = currentState_Torso->Evaluate(*this, &torso_conditionals);
+                }
             }
         } else {
             // Added in 2.0
@@ -8327,11 +8357,6 @@ void Player::HolsterToggle(Event *ev)
         return;
     }
 
-    if (g_sofiaReloadCancel && SofiaReloadCancel_AllowSwitchCancel(g_sofiaReloadCancel->integer)
-        && IsReloadCancelEligible() && IsCurrentlyReloading()) {
-        CancelActiveReload(true);
-    }
-
     if (WeaponsOut()) {
         // fucking compiler bug
         // it won't call the parent's override function
@@ -8343,11 +8368,6 @@ void Player::HolsterToggle(Event *ev)
 
 void Player::Holster(Event *ev)
 {
-    if (g_sofiaReloadCancel && SofiaReloadCancel_AllowSwitchCancel(g_sofiaReloadCancel->integer)
-        && IsReloadCancelEligible() && IsCurrentlyReloading()) {
-        CancelActiveReload(true);
-    }
-
     SafeHolster(ev->GetBoolean(1));
 }
 
@@ -12201,53 +12221,8 @@ bool Player::IsSingleRoundReloading(void) const
     return false;
 }
 
-void Player::CancelActiveReload(bool forWeaponSwitch)
-{
-    Weapon *weapon = GetActiveWeapon(WEAPON_MAIN);
-    if (weapon) {
-        weapon->CancelReload();
-        if (forWeaponSwitch) {
-            weapon->PutAway();
-        } else {
-            weapon->ForceIdle();
-        }
-    }
-
-    animdone_Torso = true;
-    StopPartAnimating(torso);
-
-    if (currentState_Torso) {
-        const char *sname = currentState_Torso->getName();
-        if (sname && Q_stristr(sname, "RELOAD")) {
-            State *standState = statemap_Torso ? statemap_Torso->FindState("STAND") : NULL;
-            if (standState && standState != currentState_Torso) {
-                EvaluateState(standState, NULL);
-            }
-        }
-    }
-
-    if (IsZoomed()) {
-        ZoomOff();
-    }
-
-    if (forWeaponSwitch) {
-        ViewModelAnim("putaway", qtrue, qtrue);
-    } else {
-        ViewModelAnim("idle", qtrue, qtrue);
-    }
-}
-
 void Player::TickSprint(float dt)
 {
-    if (g_sofiaReloadCancel && (last_ucmd.buttons & BUTTON_ATTACKLEFT)
-        && IsReloadCancelEligible() && IsSingleRoundReloading()) {
-        Weapon *activeWeap = GetActiveWeapon(WEAPON_MAIN);
-        if (activeWeap && SofiaReloadCancel_AllowSingleFireCancel(
-                g_sofiaReloadCancel->integer, 1, activeWeap->HasAmmoInClip(FIRE_PRIMARY) ? 1 : 0)) {
-            CancelActiveReload(false);
-        }
-    }
-
     if (g_sofiaSprint && g_sofiaSprint->integer) {
         const float maxSt        = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
         const bool  onGround     = groundentity != NULL;
@@ -12353,10 +12328,6 @@ void Player::TickSprint(float dt)
         } else {
             m_bSofiaSprinting = want && !m_bSofiaExhausted && m_fSofiaStamina > 0.0f;
             if (m_bSofiaSprinting) {
-                if (g_sofiaReloadCancel && SofiaReloadCancel_AllowSprintCancel(g_sofiaReloadCancel->integer, 1)
-                    && IsReloadCancelEligible() && IsCurrentlyReloading()) {
-                    CancelActiveReload(false);
-                }
                 m_fSofiaSlideSprintGrace = 0.25f;
                 m_fSofiaStamina -= (g_sofiaStaminaDrain ? g_sofiaStaminaDrain->value : 1.0f) * dt;
                 if (m_fSofiaStamina <= 0.0f) {
