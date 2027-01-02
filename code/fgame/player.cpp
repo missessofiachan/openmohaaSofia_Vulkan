@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "g_local.h"
 #include "../sofia/game/g_sofia_reload_cancel.h"
+#include "../sofia/qcommon/sofia_simple_zoom.h"
 #include "bg_local.h"
 #include "g_spawn.h"
 #include "g_phys.h"
@@ -600,6 +601,15 @@ Event EV_Player_SafeZoom
     "zoomin",
     "0 turns off zoom,"
     "and 1 returns zoom to previous setting"
+);
+Event EV_Player_SofiaMelee
+(
+    "sofia_melee",
+    EV_CONSOLE,
+    NULL,
+    NULL,
+    "Perform secondary melee attack (rifle butt / pistol whip).",
+    EV_NORMAL
 );
 Event EV_Player_ZoomOff
 (
@@ -1843,6 +1853,7 @@ CLASS_DECLARATION(Sentient, Player, "player") {
     {&EV_Player_Holster,                  &Player::HolsterToggle                },
     {&EV_Player_SafeHolster,              &Player::Holster                      },
     {&EV_Player_SafeZoom,                 &Player::SafeZoomed                   },
+    {&EV_Player_SofiaMelee,               &Player::EventSofiaMelee              },
     {&EV_Player_ZoomOff,                  &Player::ZoomOffEvent                 },
     {&EV_Player_StartUseObject,           &Player::StartUseObject               },
     {&EV_Player_FinishUseObject,          &Player::FinishUseObject              },
@@ -2188,6 +2199,7 @@ Player::Player()
     m_fLastSprintTime   = 0;
     m_fSofiaStamina     = g_sofiaStaminaMax ? g_sofiaStaminaMax->value : 20.0f;
     m_bSofiaSprinting   = false;
+    m_bSofiaSimpleZoom  = false;
     m_bSofiaExhausted   = false;
     m_bSofiaWasOnGround = true;
     m_fSofiaSlideTime        = 0.0f;
@@ -4158,6 +4170,12 @@ void Player::ClientMove(usercmd_t *ucmd)
                 //
                 if (!IsZoomed()) {
                     client->ps.speed = (float)client->ps.speed * pWeap->GetMovementSpeed();
+                    if (m_bSofiaSimpleZoom) {
+                        const float zoomMoveMult = SofiaSimpleZoom_ClampMoveMult(
+                            g_sofiaZoomMoveMult ? g_sofiaZoomMoveMult->value : 0.80f
+                        );
+                        client->ps.speed = (int)((float)client->ps.speed * zoomMoveMult);
+                    }
                 } else {
                     client->ps.speed = (float)client->ps.speed * pWeap->GetZoomMovement();
                 }
@@ -4615,6 +4633,7 @@ void Player::ClientThink(void)
     last_ucmd = *current_ucmd;
 
     TickSprint((float)ucmdMsec * 0.001f);
+    UpdateSofiaSimpleZoom();
 
     new_buttons = current_ucmd->buttons & ~buttons;
     if (new_buttons & G_GetWeaponCommandMask()) {
@@ -12363,6 +12382,7 @@ void Player::TickSprint(float dt)
         m_fLastSprintTime   = 0;
     m_fSofiaStamina     = g_sofiaStaminaMax ? g_sofiaStaminaMax->value : 20.0f;
     m_bSofiaSprinting   = false;
+    m_bSofiaSimpleZoom  = false;
     m_bSofiaExhausted   = false;
     m_bSofiaWasOnGround = true;
     m_fSofiaSlideTime        = 0.0f;
@@ -12377,6 +12397,7 @@ void Player::TickSprint(float dt)
         m_fLastSprintTime   = 0;
     m_fSofiaStamina     = g_sofiaStaminaMax ? g_sofiaStaminaMax->value : 20.0f;
     m_bSofiaSprinting   = false;
+    m_bSofiaSimpleZoom  = false;
     m_bSofiaExhausted   = false;
     m_bSofiaWasOnGround = true;
     m_fSofiaSlideTime        = 0.0f;
@@ -12386,6 +12407,64 @@ void Player::TickSprint(float dt)
     m_vSofiaSlideDir         = vec_zero;
     m_fSofiaSlideStartSpeed  = 0.0f;
     }
+}
+
+void Player::UpdateSofiaSimpleZoom(void)
+{
+    Weapon *pWeap = GetActiveWeapon(WEAPON_MAIN);
+    int     weaponEligible = 0;
+    int     reloadingOrSwitching = 0;
+    int     wantSprint = 0;
+    int     canZoom;
+
+    if (pWeap) {
+        weaponEligible = SofiaSimpleZoom_IsWeaponEligible(
+            pWeap->getName().c_str(),
+            pWeap->model.c_str(),
+            pWeap->GetZoom() != 0 ? 1 : 0,
+            pWeap->IsSubclassOfInventoryItem() ? 1 : 0,
+            pWeap->IsSubclassOfTurretGun() ? 1 : 0,
+            (pWeap->GetFireType(FIRE_PRIMARY) != FT_BULLET) ? 1 : 0
+        );
+    }
+
+    if (client) {
+        const int vmAnim = client->ps.iViewModelAnim;
+        reloadingOrSwitching = IsCurrentlyReloading()
+            || vmAnim == VM_ANIM_PUTAWAY;
+    }
+
+    wantSprint = (g_sofiaSprint && g_sofiaSprint->integer)
+        && (last_ucmd.buttons & BUTTON_SOFIA_SPRINT)
+        && last_ucmd.forwardmove > 0;
+
+    canZoom = SofiaSimpleZoom_CanBeActive(
+        (g_sofiaSimpleZoom && g_sofiaSimpleZoom->integer) ? 1 : 0,
+        (edict && (edict->r.svFlags & SVF_BOT)) ? 0 : 1,
+        deadflag ? 1 : 0,
+        (client && client->ps.pm_type != PM_NORMAL) ? 1 : 0,
+        (level.cinematic || level.intermissiontime) ? 1 : 0,
+        (movetype != MOVETYPE_WALK) ? 1 : 0,
+        m_pVehicle ? 1 : 0,
+        m_pTurret ? 1 : 0,
+        IsZoomed() ? 1 : 0,
+        (m_bSofiaSprinting || wantSprint) ? 1 : 0,
+        (m_fSofiaSlideTime > 0.0f) ? 1 : 0,
+        reloadingOrSwitching,
+        weaponEligible
+    );
+
+    const bool wantZoomBtn = ((last_ucmd.buttons & BUTTON_SOFIA_ZOOM) != 0)
+        || (g_sofiaSimpleZoom && g_sofiaSimpleZoom->integer == 2 && (last_ucmd.buttons & BUTTON_ATTACKRIGHT) != 0);
+    m_bSofiaSimpleZoom = canZoom && wantZoomBtn;
+}
+
+void Player::EventSofiaMelee(Event *ev)
+{
+    if (deadflag || m_pVehicle || m_pTurret) {
+        return;
+    }
+    Sentient::FireWeapon(WEAPON_MAIN, FIRE_SECONDARY);
 }
 
 float Player::GetRunSpeed() const
@@ -12423,6 +12502,19 @@ void Player::FireWeapon(int number, firemode_t mode)
         //  If there is a weapon command (like DROP), then just don't fire
         //  this prevent tricky behaviors, like silent firing
         return;
+    }
+
+    if (mode == FIRE_SECONDARY && g_sofiaSimpleZoom && g_sofiaSimpleZoom->integer == 2) {
+        Weapon *pWeap = GetActiveWeapon(WEAPON_MAIN);
+        if (pWeap && SofiaSimpleZoom_IsWeaponEligible(
+                pWeap->getName().c_str(),
+                pWeap->model.c_str(),
+                pWeap->GetZoom() != 0 ? 1 : 0,
+                pWeap->IsSubclassOfInventoryItem() ? 1 : 0,
+                pWeap->IsSubclassOfTurretGun() ? 1 : 0,
+                (pWeap->GetFireType(FIRE_PRIMARY) != FT_BULLET) ? 1 : 0)) {
+            return;
+        }
     }
 
     Sentient::FireWeapon(number, mode);

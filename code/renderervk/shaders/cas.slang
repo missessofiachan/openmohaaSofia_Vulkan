@@ -55,7 +55,7 @@ float4 fsMain(FullscreenVSOut input) : SV_Target0
     radial *= radial;
     if (pc.caStrength > 0.0001 && radial > 0.0)
     {
-        float2 shift = d * (radial * pc.caStrength * 12.0) * px;
+        float2 shift = d * (radial * pc.caStrength * 0.015);
         outCol.r = uInputTex.SampleLevel(clamp(uv + shift, 0.0, 1.0), 0.0).r;
         outCol.b = uInputTex.SampleLevel(clamp(uv - shift, 0.0, 1.0), 0.0).b;
     }

@@ -22,6 +22,7 @@ file(GLOB_RECURSE CGAME_SOURCES
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_blood_particles.cpp
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_blood_pools.cpp
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_crosshair.cpp
+    ${SOURCE_DIR}/sofia/cgame/cg_sofia_zoom.cpp
     ${SOURCE_DIR}/sofia/cgame/cg_sofia_overlay.cpp
 )
 

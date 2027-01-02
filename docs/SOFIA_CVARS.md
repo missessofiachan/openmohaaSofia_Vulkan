@@ -20,6 +20,7 @@ All Sofia Edition CVars are registered centrally in [cvar_sofia_manifest.h](file
 | :--- | :--- | :--- | :--- |
 | `r_hdr` | `1` | `0` / `1` | Vulkan 16-bit HDR offscreen scene target with 8-bit IGN dithering. |
 | `r_sofiaRenderScale` | `1.0` | `0.5`–`2.0` | Vulkan internal 3D render scale (supersampling/downsampling). |
+| `r_sofiaViewmodelFov` | `0` | `0` / `50`–`115` | Independent Vulkan viewmodel FOV (`0` = match world `cg_fov`). |
 | `r_sofiaViewDistScale` | `1.25` | `1.0`–`8.0` | Vulkan outdoor fog/view-distance multiplier (`1.0` = vanilla). |
 | `r_sofiaPopInFix` | `1` | `0` / `1` | Pad farplane culling past fog and relax terrain/model/curve LOD pop-in. |
 | `r_sofiaNoVis` | `-1` | `-1` / `0` / `1` | Bypass BSP PVS leaf culling (`-1`=auto at `>= 2.0x`, `0`=off, `1`=on). |
@@ -176,3 +177,18 @@ These settings are shared across expansions. The SP and MP master switches are i
 | `cl_sofiaDiscordEmojis` | `1` | `0` / `1` | Enable curated Unicode emojis in Discord Rich Presence. |
 | `cl_sofiaDiscordTimerMode` | `1` | `0` / `1` | `0`=session elapsed timer, `1`=reset timer per map/match. |
 | `cl_sofiaDiscordShowServer` | `1` | `0` / `1` | Show sanitized MP server hostname in Discord Rich Presence. |
+
+## Simple Zoom (Focus Aim)
+
+Bind `+sofia_zoom` (hold/toggle) or `sofia_zoom_toggle` to smoothly zoom in with non-scoped firearms (rifles, SMGs, pistols, shotguns, LMGs) without affecting `+attacksecondary` melee or native sniper scopes.
+
+| CVar | Default | Range / Values | Description |
+| :--- | :--- | :--- | :--- |
+| `g_sofiaSimpleZoom` | `1` | `0` / `1` / `2` | `0` = off (vanilla), `1` = dedicated `+sofia_zoom` / `sofia_zoom_toggle` only, `2` = dedicated + right-click (`+attacksecondary` on eligible non-scoped firearms; bind `sofia_melee` for rifle-butt/pistol-whip melee). |
+| `cg_sofiaZoomHold` | `1` | `0` / `1` | `1` = hold-to-zoom, `0` = toggle-to-zoom for `+sofia_zoom`. |
+| `cg_sofiaZoomFovScale` | `0.72` | `0.45`–`0.95` | Target FOV multiplier relative to base `cg_fov`. |
+| `cg_sofiaZoomSpeed` | `10.0` | `2.0`–`30.0` | Smooth FPS-independent FOV and viewmodel interpolation speed. |
+| `cg_sofiaZoomSensScale` | `1.0` | `0.25`–`2.0` | Extra mouse sensitivity multiplier on top of focal-length scaling. |
+| `cg_sofiaZoomViewmodel` | `1` | `0` / `1` | `1` = subtle shoulder-aim viewmodel tuck and reduced sway. |
+| `g_sofiaZoomSpreadMult` | `0.75` | `0.35`–`1.0` | Spread multiplier while simple-zoomed (non-scoped firearms). |
+| `g_sofiaZoomMoveMult` | `0.80` | `0.50`–`1.0` | Movement speed multiplier while simple-zoomed. |

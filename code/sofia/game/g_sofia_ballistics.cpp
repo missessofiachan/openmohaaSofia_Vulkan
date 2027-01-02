@@ -4,6 +4,7 @@
 
 #include "g_sofia_ballistics.h"
 #include "g_sofia_stealth.h"
+#include "../qcommon/sofia_simple_zoom.h"
 #include "../ai/g_sofia_ai.h"
 #include "../../fgame/g_local.h"
 #include "../../fgame/gamecvars.h"
@@ -276,6 +277,14 @@ qboolean G_SofiaBallistics_FireBullet(
         spreadRad = SofiaBallistics_ComputeSpreadRad(
             &prof, bloom01, horizSpeed, isCrouched, isZoomed, isAirborne, isTurret
         );
+        if (owner && owner->IsSubclassOfPlayer() && !isZoomed) {
+            Player *pl = (Player *)owner;
+            if (pl->IsSofiaSimpleZoomed()) {
+                spreadRad *= SofiaSimpleZoom_ClampSpreadMult(
+                    g_sofiaZoomSpreadMult ? g_sofiaZoomSpreadMult->value : 0.75f
+                );
+            }
+        }
         if (!owner || !owner->IsSubclassOfPlayer()) {
             spreadRad *= G_SofiaAI_GetSpreadMult(ownerNum);
         }

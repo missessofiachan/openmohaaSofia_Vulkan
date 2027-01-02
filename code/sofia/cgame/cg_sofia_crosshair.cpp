@@ -1,4 +1,5 @@
 #include "cg_sofia_crosshair.h"
+#include "cg_sofia_zoom.h"
 
 #if USE_SOFIA_BALLISTICS
 
@@ -96,6 +97,9 @@ extern "C" qboolean CG_SofiaCrosshair_Draw(int targetRelation)
     spreadRad = SofiaBallistics_ComputeSpreadRad(
         &prof, s_clientBloom, horizSpeed, isCrouched, isZoomed, isAirborne, isTurret
     );
+    if (!isZoomed) {
+        spreadRad *= CG_SofiaSimpleZoom_GetSpreadMult();
+    }
 
     fovY       = (cg.refdef.fov_y > 1.0f) ? cg.refdef.fov_y : 75.0f;
     tanHalfFov = tanf(DEG2RAD(fovY * 0.5f));

@@ -355,6 +355,7 @@ public:
     float m_fLastSprintTime;
     float m_fSofiaStamina;
     bool  m_bSofiaSprinting;
+    bool  m_bSofiaSimpleZoom;
     bool  IsReloadCancelEligible(void) const;
     bool  IsCurrentlyReloading(void) const;
     bool  IsSingleRoundReloading(void) const;
@@ -922,6 +923,9 @@ public:
     //====
     // Added in 2.0
     void  TickSprint(float dt);
+    void  UpdateSofiaSimpleZoom(void);
+    void  EventSofiaMelee(Event *ev);
+    bool  IsSofiaSimpleZoomed(void) const { return m_bSofiaSimpleZoom; }
     float GetRunSpeed() const;
     void  FireWeapon(int number, firemode_t mode) override;
     void  SetInvulnerable();

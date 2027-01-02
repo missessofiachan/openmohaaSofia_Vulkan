@@ -360,6 +360,62 @@ static void SofiaImgui_DrawSettingsTab(void)
                     ri.Cvar_Set("r_swapInterval", buf);
                 }
             }
+        } else if (!strcmp(e->name, "r_sofiaViewmodelFov")) {
+            cvar_t *fovCv = ri.Cvar_Get("cg_fov", "80", CVAR_ARCHIVE);
+            float worldFov = fovCv ? fovCv->value : 80.0f;
+            if (worldFov < 65.0f) worldFov = 65.0f;
+            if (worldFov > 120.0f) worldFov = 120.0f;
+            ImGui::SetNextItemWidth(160.0f);
+            if (ImGui::SliderFloat("Field of View (cg_fov)", &worldFov, 65.0f, 120.0f, "%.0f deg")) {
+                char buf[16];
+                snprintf(buf, sizeof(buf), "%.0f", worldFov);
+                ri.Cvar_Set("cg_fov", buf);
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("80##fov")) { ri.Cvar_Set("cg_fov", "80"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("90##fov")) { ri.Cvar_Set("cg_fov", "90"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("100##fov")) { ri.Cvar_Set("cg_fov", "100"); }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("110##fov")) { ri.Cvar_Set("cg_fov", "110"); }
+
+            float vmFov = cv->value;
+            if (vmFov < 0.0f) vmFov = 0.0f;
+            if (vmFov > 115.0f) vmFov = 115.0f;
+            ImGui::SetNextItemWidth(160.0f);
+            if (ImGui::SliderFloat(e->name, &vmFov, 0.0f, 115.0f, vmFov <= 0.0f ? "Match World (0)" : "%.0f deg")) {
+                char buf[16];
+                if (vmFov > 0.0f && vmFov < 50.0f) vmFov = 50.0f;
+                snprintf(buf, sizeof(buf), "%.0f", vmFov);
+                ri.Cvar_Set(e->name, buf);
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Match World##vmfov")) { ri.Cvar_Set(e->name, "0"); }
+        } else if (!strcmp(e->name, "g_sofiaSimpleZoom")) {
+            int val = cv->integer;
+            if (val < 0) val = 0;
+            if (val > 2) val = 2;
+            const char *items[] = { "0: Off (Vanilla)", "1: Dedicated Key Only", "2: Dedicated Key + Right-Click" };
+            ImGui::SetNextItemWidth(220.0f);
+            if (ImGui::Combo("Simple Zoom Mode (g_sofiaSimpleZoom)", &val, items, 3)) {
+                char buf[16];
+                snprintf(buf, sizeof(buf), "%d", val);
+                ri.Cvar_Set(e->name, buf);
+            }
+            ImGui::TextDisabled("Bind +sofia_zoom / sofia_zoom_toggle; in mode 2 bind sofia_melee for rifle-butt melee");
+        } else if (!strcmp(e->name, "cg_sofiaZoomHold")) {
+            int val = (cv->integer != 0) ? 1 : 0;
+            const char *items[] = { "Toggle (0)", "Hold (1)" };
+            ImGui::SetNextItemWidth(160.0f);
+            if (ImGui::Combo("Zoom Input Mode (cg_sofiaZoomHold)", &val, items, 2)) {
+                ri.Cvar_Set(e->name, val ? "1" : "0");
+            }
+        } else if (!strcmp(e->name, "cg_sofiaZoomViewmodel")) {
+            bool on = (cv->integer != 0);
+            if (ImGui::Checkbox("Subtle Viewmodel Tuck & Reduced Sway (cg_sofiaZoomViewmodel)", &on)) {
+                ri.Cvar_Set(e->name, on ? "1" : "0");
+            }
         } else if (!strcmp(e->name, "g_sofiaReloadCancel")) {
             cvar_t *cv = ri.Cvar_Get(e->name, e->defaultValue, 0);
             int val = cv ? cv->integer : 1;
@@ -380,7 +436,12 @@ static void SofiaImgui_DrawSettingsTab(void)
                    !strcmp(e->name, "g_sofiaSlideSpeedMult") ||
                    !strcmp(e->name, "g_sofiaSlideDuration") ||
                    !strcmp(e->name, "g_sofiaSlideCooldown") ||
-                   !strcmp(e->name, "g_sofiaSlideStaminaCost")) {
+                   !strcmp(e->name, "g_sofiaSlideStaminaCost") ||
+                   !strcmp(e->name, "cg_sofiaZoomFovScale") ||
+                   !strcmp(e->name, "cg_sofiaZoomSpeed") ||
+                   !strcmp(e->name, "cg_sofiaZoomSensScale") ||
+                   !strcmp(e->name, "g_sofiaZoomSpreadMult") ||
+                   !strcmp(e->name, "g_sofiaZoomMoveMult")) {
             float minV = 0.0f, maxV = 10.0f;
             const char *fmt = "%.2f";
             if (!strcmp(e->name, "g_sofiaSprintMult")) { minV = 1.0f; maxV = 2.5f; }
@@ -392,6 +453,11 @@ static void SofiaImgui_DrawSettingsTab(void)
             else if (!strcmp(e->name, "g_sofiaSlideDuration")) { minV = 0.25f; maxV = 2.0f; fmt = "%.2f s"; }
             else if (!strcmp(e->name, "g_sofiaSlideCooldown")) { minV = 0.0f; maxV = 3.0f; fmt = "%.2f s"; }
             else if (!strcmp(e->name, "g_sofiaSlideStaminaCost")) { minV = 0.0f; maxV = 10.0f; fmt = "%.1f"; }
+            else if (!strcmp(e->name, "cg_sofiaZoomFovScale")) { minV = 0.45f; maxV = 0.95f; fmt = "%.2fx"; }
+            else if (!strcmp(e->name, "cg_sofiaZoomSpeed")) { minV = 2.0f; maxV = 30.0f; fmt = "%.1f"; }
+            else if (!strcmp(e->name, "cg_sofiaZoomSensScale")) { minV = 0.25f; maxV = 2.0f; fmt = "%.2fx"; }
+            else if (!strcmp(e->name, "g_sofiaZoomSpreadMult")) { minV = 0.35f; maxV = 1.0f; fmt = "%.2fx"; }
+            else if (!strcmp(e->name, "g_sofiaZoomMoveMult")) { minV = 0.50f; maxV = 1.0f; fmt = "%.2fx"; }
             float f = cv->value;
             ImGui::SetNextItemWidth(160.0f);
             if (ImGui::SliderFloat(e->name, &f, minV, maxV, fmt)) {

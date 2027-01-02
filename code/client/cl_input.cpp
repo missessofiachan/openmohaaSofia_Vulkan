@@ -50,7 +50,9 @@ at the same time.
 
 kbutton_t	in_left, in_right, in_forward, in_back;
 kbutton_t	in_lookup, in_lookdown, in_moveleft, in_moveright;
-kbutton_t	in_strafe, in_speed, in_sofiaSprint;
+kbutton_t	in_strafe, in_speed, in_sofiaSprint, in_sofiaZoom;
+static qboolean s_sofiaZoomToggled = qfalse;
+static qboolean s_sofiaZoomPrevActive = qfalse;
 
 qboolean	in_guimouse;
 
@@ -261,6 +263,14 @@ void IN_SpeedDown(void) {IN_KeyDown(&in_speed);}
 void IN_SpeedUp(void) {IN_KeyUp(&in_speed);}
 void IN_SofiaSprintDown(void) {IN_KeyDown(&in_sofiaSprint);}
 void IN_SofiaSprintUp(void) {IN_KeyUp(&in_sofiaSprint);}
+void IN_SofiaZoomDown(void) {IN_KeyDown(&in_sofiaZoom);}
+void IN_SofiaZoomUp(void) {IN_KeyUp(&in_sofiaZoom);}
+void IN_SofiaZoomToggle(void)
+{
+	if (clc.state == CA_ACTIVE && !UI_MenuActive() && !UI_ConsoleIsOpen()) {
+		s_sofiaZoomToggled = !s_sofiaZoomToggled;
+	}
+}
 void IN_StrafeDown(void) {IN_KeyDown(&in_strafe);}
 void IN_StrafeUp(void) {IN_KeyUp(&in_strafe);}
 
@@ -548,6 +558,29 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 		}
 		if ( sprintHeld ) {
 			cmd->buttons |= BUTTON_RUN | BUTTON_SOFIA_SPRINT;
+			s_sofiaZoomToggled = qfalse;
+		}
+		if (UI_MenuActive() || UI_ConsoleIsOpen() || clc.state != CA_ACTIVE ||
+		    !Cvar_VariableIntegerValue("g_sofiaSimpleZoom")) {
+			s_sofiaZoomToggled = qfalse;
+			s_sofiaZoomPrevActive = qfalse;
+		} else {
+			qboolean holdMode = (Cvar_VariableIntegerValue("cg_sofiaZoomHold") != 0);
+			qboolean zoomHeld = (in_sofiaZoom.active != 0);
+			qboolean zoomWant = qfalse;
+			if (!holdMode) {
+				if (zoomHeld && !s_sofiaZoomPrevActive) {
+					s_sofiaZoomToggled = !s_sofiaZoomToggled;
+				}
+				s_sofiaZoomPrevActive = zoomHeld;
+				zoomWant = s_sofiaZoomToggled;
+			} else {
+				s_sofiaZoomPrevActive = zoomHeld;
+				zoomWant = (zoomHeld || s_sofiaZoomToggled) ? qtrue : qfalse;
+			}
+			if (zoomWant && !sprintHeld) {
+				cmd->buttons |= BUTTON_SOFIA_ZOOM;
+			}
 		}
 	}
 
@@ -722,6 +755,29 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 		}
 		if ( sprintHeld ) {
 			cmd->buttons |= BUTTON_RUN | BUTTON_SOFIA_SPRINT;
+			s_sofiaZoomToggled = qfalse;
+		}
+		if (UI_MenuActive() || UI_ConsoleIsOpen() || clc.state != CA_ACTIVE ||
+		    !Cvar_VariableIntegerValue("g_sofiaSimpleZoom")) {
+			s_sofiaZoomToggled = qfalse;
+			s_sofiaZoomPrevActive = qfalse;
+		} else {
+			qboolean holdMode = (Cvar_VariableIntegerValue("cg_sofiaZoomHold") != 0);
+			qboolean zoomHeld = (in_sofiaZoom.active != 0);
+			qboolean zoomWant = qfalse;
+			if (!holdMode) {
+				if (zoomHeld && !s_sofiaZoomPrevActive) {
+					s_sofiaZoomToggled = !s_sofiaZoomToggled;
+				}
+				s_sofiaZoomPrevActive = zoomHeld;
+				zoomWant = s_sofiaZoomToggled;
+			} else {
+				s_sofiaZoomPrevActive = zoomHeld;
+				zoomWant = (zoomHeld || s_sofiaZoomToggled) ? qtrue : qfalse;
+			}
+			if (zoomWant && !sprintHeld) {
+				cmd->buttons |= BUTTON_SOFIA_ZOOM;
+			}
 		}
 	}
 
@@ -1214,6 +1270,9 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand("-speed", IN_SpeedUp);
 	Cmd_AddCommand("+sprint", IN_SofiaSprintDown);
 	Cmd_AddCommand("-sprint", IN_SofiaSprintUp);
+	Cmd_AddCommand("+sofia_zoom", IN_SofiaZoomDown);
+	Cmd_AddCommand("-sofia_zoom", IN_SofiaZoomUp);
+	Cmd_AddCommand("sofia_zoom_toggle", IN_SofiaZoomToggle);
 	Cmd_AddCommand("+button0", IN_Button0Down);
 	Cmd_AddCommand("-button0", IN_Button0Up);
 	Cmd_AddCommand("+button1", IN_Button1Down);
@@ -1291,6 +1350,9 @@ void CL_ShutdownInput(void)
 	Cmd_RemoveCommand("-speed");
 	Cmd_RemoveCommand("+sprint");
 	Cmd_RemoveCommand("-sprint");
+	Cmd_RemoveCommand("+sofia_zoom");
+	Cmd_RemoveCommand("-sofia_zoom");
+	Cmd_RemoveCommand("sofia_zoom_toggle");
 	Cmd_RemoveCommand("+attack");
 	Cmd_RemoveCommand("-attack");
 	Cmd_RemoveCommand("+button0");

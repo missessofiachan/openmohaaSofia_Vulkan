@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "cg_local.h"
+#include "../sofia/cgame/cg_sofia_zoom.h"
 #include "cg_parsemsg.h"
 
 //============================================================================
@@ -493,12 +494,25 @@ static int CG_CalcFov(void)
     int   inwater;
     float fov_ratio;
 
+    float baseCameraFov;
+    float effectiveCameraFov;
+    float baseFovX, baseFovY;
+
+    CG_SofiaSimpleZoom_Update((float)cg.frametime * 0.001f);
+    baseCameraFov      = cg.camera_fov;
+    effectiveCameraFov = CG_SofiaSimpleZoom_ApplyFov(baseCameraFov);
+
     fov_ratio = (float)cg.refdef.width / (float)cg.refdef.height * (3.0 / 4.0);
     if (fov_ratio == 1) {
-        fov_x = cg.camera_fov;
+        baseFovX = baseCameraFov;
+        fov_x    = effectiveCameraFov;
     } else {
-        fov_x = RAD2DEG(atan(tan(DEG2RAD(cg.camera_fov / 2.0)) * fov_ratio)) * 2.0;
+        baseFovX = RAD2DEG(atan(tan(DEG2RAD(baseCameraFov / 2.0)) * fov_ratio)) * 2.0;
+        fov_x    = RAD2DEG(atan(tan(DEG2RAD(effectiveCameraFov / 2.0)) * fov_ratio)) * 2.0;
     }
+
+    x        = cg.refdef.width / tan(baseFovX / 360 * M_PI);
+    baseFovY = atan2(cg.refdef.height, x) * 360 / M_PI;
 
     x = cg.refdef.width / tan(fov_x / 360 * M_PI);
     fov_y = atan2(cg.refdef.height, x);
@@ -523,7 +537,24 @@ static int CG_CalcFov(void)
     cg.fRefFovXSin     = sin(fov_x / 114.0f);
     cg.fRefFovYCos     = cos(fov_y / 114.0f);
     cg.fRefFovYSin     = sin(fov_y / 114.0f);
-    cg.zoomSensitivity = cg.refdef.fov_y / 75.0;
+    if (CG_SofiaSimpleZoom_GetFrac() > 0.0f && !cg.predicted_player_state.stats[STAT_INZOOM]) {
+        cg.zoomSensitivity = (baseFovY / 75.0f) * CG_SofiaSimpleZoom_ComputeSensitivity(fov_y, baseFovY);
+    } else {
+        cg.zoomSensitivity = cg.refdef.fov_y / 75.0;
+    }
+    {
+        static float s_lastHitCaPulse = -1.0f;
+        float kick  = VectorLength(cg.predicted_player_state.damage_angles);
+        float pulse = kick / 8.0f;
+        if (pulse < 0.0f) pulse = 0.0f;
+        if (pulse > 1.0f) pulse = 1.0f;
+        if (pulse > 0.001f || s_lastHitCaPulse > 0.001f) {
+            char buf[16];
+            Com_sprintf(buf, sizeof(buf), "%.3f", pulse);
+            cgi.Cvar_Set("r_sofiaHitCaPulse", buf);
+            s_lastHitCaPulse = pulse;
+        }
+    }
     return inwater;
 }
 

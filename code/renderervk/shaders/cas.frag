@@ -42,7 +42,7 @@ void main() {
     float radial = smoothstep(pc.caDeadzone * 0.5, 0.75, r);
     radial *= radial;
     if (pc.caStrength > 0.0001 && radial > 0.0) {
-        vec2 shift = d * (radial * pc.caStrength * 12.0) * px;
+        vec2 shift = d * (radial * pc.caStrength * 0.015);
         outCol.r = textureLod(uInputTex, clamp(uv + shift, 0.0, 1.0), 0.0).r;
         outCol.b = textureLod(uInputTex, clamp(uv - shift, 0.0, 1.0), 0.0).b;
     }

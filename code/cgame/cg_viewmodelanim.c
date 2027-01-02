@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // FPS view model animation
 
 #include "cg_local.h"
+#include "../sofia/cgame/cg_sofia_zoom.h"
 #include "../sofia/game/g_sofia_reload_cancel.h"
 
 #define MAX_TRACKED_RELOAD_SOUNDS 16
@@ -662,7 +663,12 @@ void CG_CalcViewModelMovement(float fViewBobPhase, float fViewBobAmp, vec_t *vVe
         }
     }
 
-    VectorAdd(vMovement, cgi.anim->g_vCurrentVMPosOffset, vMovement);
+    {
+        vec3_t vZoomOfs;
+        CG_SofiaSimpleZoom_ApplyViewmodelMovement(vMovement, vZoomOfs);
+        VectorAdd(vMovement, cgi.anim->g_vCurrentVMPosOffset, vMovement);
+        VectorAdd(vMovement, vZoomOfs, vMovement);
+    }
     if (cg.predicted_player_state.fLeanAngle) {
         vMovement[2] -= fabs(cg.predicted_player_state.fLeanAngle) * vm_lean_lower->value;
     }

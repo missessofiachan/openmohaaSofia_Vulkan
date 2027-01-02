@@ -1500,6 +1500,7 @@ extern cvar_t	*r_ext_max_anisotropy;
 extern cvar_t	*r_mipLodBias;
 extern cvar_t	*r_alphaToCoverage;
 extern cvar_t	*r_sofiaRenderScale;
+extern cvar_t	*r_sofiaViewmodelFov;
 extern cvar_t	*r_sofiaViewDistScale;
 extern cvar_t	*r_sofiaPopInFix;
 extern cvar_t	*r_sofiaNoVis;

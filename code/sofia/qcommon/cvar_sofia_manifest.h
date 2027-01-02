@@ -65,6 +65,7 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "r_ext_multisample",    "0", CVAR_ARCHIVE | CVAR_LATCH, "0/2/4/8: Hardware MSAA sample count (default 0; TODO: fix MSAA+A2C)" },
     { "r_alphaToCoverage",    "0", CVAR_ARCHIVE, "0/1: Alpha-to-coverage smoothing for foliage/fences under MSAA (default 0)" },
     { "r_sofiaRenderScale",   "1.0", CVAR_ARCHIVE, "0.5-2.0: Vulkan internal 3D render scale (supersampling/downsampling)" },
+    { "r_sofiaViewmodelFov",  "0", CVAR_ARCHIVE, "0=match world FOV, 50-115: Independent Vulkan viewmodel FOV" },
     { "r_sofiaViewDistScale", "1.25", CVAR_ARCHIVE, "1.0-8.0: Vulkan outdoor fog/view-distance multiplier (1.0=vanilla)" },
     { "r_sofiaPopInFix",      "1", CVAR_ARCHIVE, "0/1: Pad farplane culling past fog and relax terrain/model LOD pop-in" },
     { "r_sofiaNoVis",         "-1", CVAR_ARCHIVE, "-1/0/1: Bypass BSP PVS leaf culling (-1=auto at >=2.0x, 0=off, 1=on)" },
@@ -157,6 +158,14 @@ static const sofiaCvarEntry_t s_sofiaCvarManifest[] = {
     { "g_sofiaSlideCooldown", "0.6", CVAR_ARCHIVE, "Cooldown in seconds between slides" },
     { "g_sofiaSlideStaminaCost", "3.0", CVAR_ARCHIVE, "Stamina seconds consumed when starting a slide" },
     { "g_sofiaReloadCancel", "1", CVAR_ARCHIVE, "0=off (vanilla), 1=cancel reload on weapon switch, 2=switch + sprint + single-shell fire" },
+    { "g_sofiaSimpleZoom", "1", CVAR_ARCHIVE, "0=off (vanilla), 1=dedicated +sofia_zoom only, 2=dedicated + right-click (bind sofia_melee for melee)" },
+    { "cg_sofiaZoomHold", "1", CVAR_ARCHIVE, "1=hold-to-zoom, 0=toggle-to-zoom for +sofia_zoom" },
+    { "cg_sofiaZoomFovScale", "0.72", CVAR_ARCHIVE, "0.45-0.95: Target FOV multiplier relative to base cg_fov" },
+    { "cg_sofiaZoomSpeed", "10.0", CVAR_ARCHIVE, "2.0-30.0: Smooth FOV and viewmodel zoom interpolation speed" },
+    { "cg_sofiaZoomSensScale", "1.0", CVAR_ARCHIVE, "0.25-2.0: Extra mouse sensitivity multiplier on top of focal-length scaling" },
+    { "cg_sofiaZoomViewmodel", "1", CVAR_ARCHIVE, "0=FOV zoom only, 1=subtle shoulder-aim viewmodel tuck and reduced sway" },
+    { "g_sofiaZoomSpreadMult", "0.75", CVAR_ARCHIVE, "0.35-1.0: Spread multiplier while simple-zoomed (non-scoped firearms)" },
+    { "g_sofiaZoomMoveMult", "0.80", CVAR_ARCHIVE, "0.50-1.0: Movement speed multiplier while simple-zoomed" },
 };
 
 static inline void Cvar_RegisterSofiaDefaults( void ) {
@@ -203,6 +212,7 @@ static inline const char *Cvar_SofiaSection( const char *name ) {
         { "g_sofiaAiMP", "Sofia AI" },
         { "g_airespawn", "AI Respawn and Reinforcements" },
         { "g_sofiaSprint", "Sprint and Stamina" },
+        { "g_sofiaSimpleZoom", "Simple Zoom (Focus Aim)" },
     };
     size_t i;
     for ( i = 0; i < sizeof( sections ) / sizeof( sections[0] ); i++ ) {

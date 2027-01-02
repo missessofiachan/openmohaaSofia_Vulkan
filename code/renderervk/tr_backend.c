@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include "vk_depth_math.h"
 #include "../sofia/renderervk/vk_sofia_ao_split.h"
 #include "../sofia/renderervk/vk_sofia_tonemap.h"
 
@@ -864,8 +865,36 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			if ( oldDepthRange != depthRange ) {
 				if ( depthRange ) {
 					VK_SetDepthRange( 0.7f, 1.0f );
+					if ( r_sofiaViewmodelFov && r_sofiaViewmodelFov->value > 0.0f &&
+					     !backEnd.viewParms.isPortal && !backEnd.viewParms.isPortalSky &&
+					     backEnd.viewParms.viewportWidth > 0 && backEnd.viewParms.viewportHeight > 0 ) {
+						float vmFov43 = r_sofiaViewmodelFov->value;
+						float fovRatio;
+						float fovX, fovY;
+						float zNear, zFar, xmax, ymax;
+						float vmProj[16];
+						if ( vmFov43 < 50.0f ) vmFov43 = 50.0f;
+						if ( vmFov43 > 115.0f ) vmFov43 = 115.0f;
+						fovRatio = (float)backEnd.viewParms.viewportWidth / (float)backEnd.viewParms.viewportHeight * (3.0f / 4.0f);
+						if ( fovRatio == 1.0f ) {
+							fovX = vmFov43;
+						} else {
+							fovX = RAD2DEG( atanf( tanf( DEG2RAD( vmFov43 * 0.5f ) ) * fovRatio ) ) * 2.0f;
+						}
+						{
+							float x = (float)backEnd.viewParms.viewportWidth / tanf( fovX / 360.0f * (float)M_PI );
+							fovY = atan2f( (float)backEnd.viewParms.viewportHeight, x ) * 360.0f / (float)M_PI;
+						}
+						zNear = r_znear->value;
+						zFar  = backEnd.viewParms.zFar;
+						ymax  = zNear * tanf( fovY * (float)M_PI / 360.0f );
+						xmax  = zNear * tanf( fovX * (float)M_PI / 360.0f );
+						VK_BuildReversedZProjection( vmProj, -xmax, xmax, -ymax, ymax, zNear, zFar );
+						VK_SetProjectionMatrix( vmProj );
+					}
 				} else {
 					VK_SetDepthRange( 0.0f, 1.0f );
+					VK_SetProjectionMatrix( backEnd.viewParms.vkProjectionMatrix );
 				}
 				oldDepthRange = depthRange;
 				backEnd.isDepthHack = depthRange;

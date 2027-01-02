@@ -80,6 +80,8 @@ typedef struct {
     bool             ssgiDebugView;
     uint32_t         upscalerMode;
     bool             rcasDenoise;
+    bool             caOnHit;
+    float            caHitStrength;
 
     /* Sun, Height Fog & God Rays */
     uint32_t         sunMode;
@@ -261,6 +263,8 @@ static sofiaPostProfile_t SofiaTonemap_MakeVanillaDefault(void)
     prof.ssgiDebugView           = false;
     prof.upscalerMode            = SOFIA_UPSCALER_BILINEAR;
     prof.rcasDenoise             = true;
+    prof.caOnHit                 = false;
+    prof.caHitStrength           = 0.65f;
 
     prof.sunMode                 = SOFIA_SUN_AUTO;
     prof.sunAzimuthDeg           = 45.0f;
@@ -449,6 +453,8 @@ static void SofiaTonemap_WriteSection(FILE *fp, const char *name, const sofiaPos
     fprintf(fp, "sharpenMode=%u\n", prof.cas.sharpenMode);
     fprintf(fp, "rcasSharpness=%.4f\n", prof.cas.rcasSharpness);
     fprintf(fp, "rcasDenoise=%d\n", prof.rcasDenoise ? 1 : 0);
+    fprintf(fp, "caOnHit=%d\n", prof.caOnHit ? 1 : 0);
+    fprintf(fp, "caHitStrength=%.4f\n", prof.caHitStrength);
     fprintf(fp, "sunMode=%u\n", prof.sunMode);
     fprintf(fp, "sunAzimuthDeg=%.2f\n", prof.sunAzimuthDeg);
     fprintf(fp, "sunElevationDeg=%.2f\n", prof.sunElevationDeg);
@@ -653,6 +659,8 @@ static void SofiaTonemap_LoadIni(void)
         else if (!strcmp(key, "sharpenMode")) cur.cas.sharpenMode = (uint32_t)atoi(val);
         else if (!strcmp(key, "rcasSharpness")) cur.cas.rcasSharpness = (float)atof(val);
         else if (!strcmp(key, "rcasDenoise")) cur.rcasDenoise = (atoi(val) != 0);
+        else if (!strcmp(key, "caOnHit")) cur.caOnHit = (atoi(val) != 0);
+        else if (!strcmp(key, "caHitStrength")) cur.caHitStrength = (float)atof(val);
         else if (!strcmp(key, "sunMode")) cur.sunMode = (uint32_t)atoi(val);
         else if (!strcmp(key, "sunAzimuthDeg")) cur.sunAzimuthDeg = (float)atof(val);
         else if (!strcmp(key, "sunElevationDeg")) cur.sunElevationDeg = (float)atof(val);
@@ -885,8 +893,16 @@ qboolean VK_SofiaTonemap_GetCasParams(sofiaCasPC_t *outPC)
     }
     if (s_tm.active.rcasDenoise) f |= 8u;
     outPC->flags = f;
+    if (s_tm.active.caOnHit) {
+        cvar_t *pulseCv = ri.Cvar_Get("r_sofiaHitCaPulse", "0", 0);
+        float   pulse   = pulseCv ? pulseCv->value : 0.0f;
+        if (pulse < 0.0f) pulse = 0.0f;
+        if (pulse > 1.0f) pulse = 1.0f;
+        outPC->caStrength += pulse * s_tm.active.caHitStrength;
+        if (outPC->caStrength > 1.5f) outPC->caStrength = 1.5f;
+    }
     return (outPC->sharpenMode != SOFIA_SHARPEN_OFF ||
-            s_tm.active.cas.caStrength > 0.0001f ||
+            outPC->caStrength > 0.0001f ||
             s_tm.active.cas.vignetteStrength > 0.0001f ||
             s_tm.active.cas.grainStrength > 0.0001f) ? qtrue : qfalse;
 }
@@ -1679,6 +1695,10 @@ void VK_SofiaTonemap_DrawImGuiTab(void)
     if (ImGui::CollapsingHeader("Lens & Film Effects (CA / Vignette / Grain)")) {
         ImGui::SliderFloat("Radial CA Strength",  &s_tm.active.cas.caStrength,         0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("CA Center Deadzone",  &s_tm.active.cas.caDeadzone,         0.0f, 0.9f, "%.2f");
+        ImGui::Checkbox("CA Pulse on Player Hit", &s_tm.active.caOnHit);
+        if (s_tm.active.caOnHit) {
+            ImGui::SliderFloat("Hit CA Strength", &s_tm.active.caHitStrength,          0.0f, 1.0f, "%.2f");
+        }
         ImGui::Separator();
         ImGui::SliderFloat("Vignette Strength",   &s_tm.active.cas.vignetteStrength,   0.0f, 1.0f, "%.2f");
         ImGui::SliderFloat("Vignette Smoothness", &s_tm.active.cas.vignetteSmoothness, 0.1f, 1.0f, "%.2f");

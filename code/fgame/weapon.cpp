@@ -1446,6 +1446,11 @@ void Weapon::Shoot(Event *ev)
                             if (player->IsSubclassOfPlayer() && player->IsZoomed()) {
                                 vSpread *= 1.0f + fSpreadFactor * (m_fZoomSpreadMult - 1.0f);
                             }
+                        } else if (player->IsSubclassOfPlayer() && !player->IsZoomed() && player->IsSofiaSimpleZoomed()) {
+                            float zm = g_sofiaZoomSpreadMult ? g_sofiaZoomSpreadMult->value : 0.75f;
+                            if (zm < 0.35f) zm = 0.35f;
+                            if (zm > 1.0f) zm = 1.0f;
+                            vSpread *= zm;
                         }
                     }
                 } else {
@@ -1520,6 +1525,11 @@ void Weapon::Shoot(Event *ev)
                             if (player->IsSubclassOfPlayer() && player->IsZoomed()) {
                                 vSpread *= 1.0f + fSpreadFactor * (m_fZoomSpreadMult - 1.0f);
                             }
+                        } else if (player->IsSubclassOfPlayer() && !player->IsZoomed() && player->IsSofiaSimpleZoomed()) {
+                            float zm = g_sofiaZoomSpreadMult ? g_sofiaZoomSpreadMult->value : 0.75f;
+                            if (zm < 0.35f) zm = 0.35f;
+                            if (zm > 1.0f) zm = 1.0f;
+                            vSpread *= zm;
                         }
                     }
                 } else {
