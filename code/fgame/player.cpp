@@ -4515,13 +4515,18 @@ void Player::ClientThink(void)
         return;
     }
 
-    TickSprint();
+    int ucmdMsec = current_ucmd->serverTime - client->ps.commandTime;
+    if (ucmdMsec > 200) {
+        ucmdMsec = 200;
+    }
 
     if (g_gametype->integer != GT_SINGLE_PLAYER && dm_team == TEAM_SPECTATOR && !IsSpectator()) {
         Spectator();
     }
 
     last_ucmd = *current_ucmd;
+
+    TickSprint((float)ucmdMsec * 0.001f);
 
     new_buttons = current_ucmd->buttons & ~buttons;
     if (new_buttons & G_GetWeaponCommandMask()) {
@@ -12053,11 +12058,10 @@ bool Player::HasVotedNo() const
     return !voted;
 }
 
-void Player::TickSprint()
+void Player::TickSprint(float dt)
 {
     if (g_sofiaSprint && g_sofiaSprint->integer) {
         const float maxSt    = (g_sofiaStaminaMax && g_sofiaStaminaMax->value > 0.1f) ? g_sofiaStaminaMax->value : 20.0f;
-        const float dt       = level.frametime;
         const bool  onGround = groundentity != NULL;
         const bool  crouched = (m_iMovePosFlags & MPF_POSITION_CROUCHING) != 0;
         const bool  moving   = last_ucmd.forwardmove || last_ucmd.rightmove;

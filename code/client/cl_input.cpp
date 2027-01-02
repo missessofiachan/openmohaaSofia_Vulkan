@@ -501,6 +501,31 @@ void CL_UpdateMouse() {
     IN_GetMousePosition(&cl.mousex, &cl.mousey);
 }
 
+extern qboolean Key_IsDown(int keynum);
+extern const char *Key_GetBinding(int keynum);
+
+static qboolean CL_SofiaSprintHeld( qboolean *outShiftSprint ) {
+	qboolean shiftSprint = ( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ? qtrue : qfalse;
+	if ( outShiftSprint ) {
+		*outShiftSprint = shiftSprint;
+	}
+	if ( in_sofiaSprint.active ) {
+		return qtrue;
+	}
+	if ( shiftSprint ) {
+		if ( in_speed.active ) {
+			return qtrue;
+		}
+		if ( Key_GetCatcher() == 0 && Key_IsDown( K_SHIFT ) ) {
+			const char *bind = Key_GetBinding( K_SHIFT );
+			if ( !bind || !bind[0] || !Q_stricmp( bind, "+speed" ) || !Q_stricmp( bind, "+sprint" ) ) {
+				return qtrue;
+			}
+		}
+	}
+	return qfalse;
+}
+
 /*
 =================
 CL_JoystickMove
@@ -516,8 +541,8 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 	float up      = j_up->value      * cl.joystickAxis[j_up_axis->integer];
 
 	{
-		qboolean shiftSprint = ( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ? qtrue : qfalse;
-		qboolean sprintHeld  = ( in_sofiaSprint.active || ( shiftSprint && in_speed.active ) ) ? qtrue : qfalse;
+		qboolean shiftSprint = qfalse;
+		qboolean sprintHeld  = CL_SofiaSprintHeld( &shiftSprint );
 		if ( shiftSprint ? cl_run->integer : ( in_speed.active ^ cl_run->integer ) ) {
 			cmd->buttons |= BUTTON_RUN;
 		}
@@ -690,8 +715,8 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 	}
 	
 	{
-		qboolean shiftSprint = ( cl_sofiaShiftSprint && cl_sofiaShiftSprint->integer ) ? qtrue : qfalse;
-		qboolean sprintHeld  = ( in_sofiaSprint.active || ( shiftSprint && in_speed.active ) ) ? qtrue : qfalse;
+		qboolean shiftSprint = qfalse;
+		qboolean sprintHeld  = CL_SofiaSprintHeld( &shiftSprint );
 		if ( shiftSprint ? cl_run->integer : ( in_speed.active ^ cl_run->integer ) ) {
 			cmd->buttons |= BUTTON_RUN;
 		}
