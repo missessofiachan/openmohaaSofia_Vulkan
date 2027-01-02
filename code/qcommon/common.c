@@ -1932,7 +1932,8 @@ void Com_Init( char *commandLine ) {
 						buf[sz + 1] = '\0';
 						Com_Printf( "[Sofia CVars] Loaded shared config: %s\n", sofiaCfgPath );
 						cvar_global_force = qtrue;
-						Cbuf_ExecuteText( EXEC_NOW, buf );
+						Cbuf_AddText( buf );
+						Cbuf_Execute( 0 );
 						cvar_global_force = qfalse;
 						sofiaCfgLoaded = qtrue;
 					}
